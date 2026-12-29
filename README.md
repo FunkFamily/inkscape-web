@@ -37,9 +37,11 @@ bash scripts/run-mcp.sh
 
 The server listens on `http://127.0.0.1:3333/mcp`. Every request needs the header `Authorization: Bearer` followed by your token.
 
+An agent that draws with HTML should read the guide in [`docs/AGENT_HTML_GUIDE.md`](docs/AGENT_HTML_GUIDE.md). The same guide is the MCP prompt `html_drawing_guide` and the resource `guide://html-drawing`. A short version is returned when the server starts a session.
+
 A Docker image for the MCP server is in `Dockerfile`. Pass the token when the container starts. Do not put the token in the image.
 
-PNG export from MCP is a picture of the SVG made by the shared engine. The browser editor still makes its own PNG in the browser.
+PNG export from MCP is a picture of the SVG made by the shared engine. The browser editor still makes its own PNG in the browser. The MCP server can export SVG and PNG today. PDF and the rest of the Inkscape export list are a later task.
 
 ## How to try the editor
 

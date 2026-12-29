@@ -7,6 +7,13 @@ const { readToken, tokenMatches, originAllowed } = require("./auth");
 const { createEngine } = require("./engine");
 const { TOOLS, callTool } = require("./tools");
 const { closeBrowser } = require("./browser");
+const {
+  SHORT_INSTRUCTIONS,
+  listPrompts,
+  getPrompt,
+  listResources,
+  readResource,
+} = require("./guide");
 
 const PROTOCOL = "2025-03-26";
 const MAX_BODY = 1024 * 1024;
@@ -137,8 +144,9 @@ async function main() {
           id: message.id,
           result: {
             protocolVersion: PROTOCOL,
-            capabilities: { tools: {} },
+            capabilities: { tools: {}, prompts: {}, resources: {} },
             serverInfo: { name: "inkscape-web-mcp", version: "0.1.0" },
+            instructions: SHORT_INSTRUCTIONS,
           },
         }, { "Mcp-Session-Id": sessionId });
         return;
@@ -155,6 +163,52 @@ async function main() {
           id: message.id,
           result: { tools: TOOLS },
         }, { "Mcp-Session-Id": sessionId });
+        return;
+      }
+
+      if (message.method === "prompts/list") {
+        sendJson(res, 200, {
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { prompts: listPrompts() },
+        }, { "Mcp-Session-Id": sessionId });
+        return;
+      }
+
+      if (message.method === "prompts/get") {
+        const name = message.params && message.params.name;
+        try {
+          sendJson(res, 200, {
+            jsonrpc: "2.0",
+            id: message.id,
+            result: getPrompt(name),
+          }, { "Mcp-Session-Id": sessionId });
+        } catch (err) {
+          sendJson(res, 200, rpcError(message.id, -32602, err.message || "Unknown prompt"), { "Mcp-Session-Id": sessionId });
+        }
+        return;
+      }
+
+      if (message.method === "resources/list") {
+        sendJson(res, 200, {
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { resources: listResources() },
+        }, { "Mcp-Session-Id": sessionId });
+        return;
+      }
+
+      if (message.method === "resources/read") {
+        const uri = message.params && message.params.uri;
+        try {
+          sendJson(res, 200, {
+            jsonrpc: "2.0",
+            id: message.id,
+            result: readResource(uri),
+          }, { "Mcp-Session-Id": sessionId });
+        } catch (err) {
+          sendJson(res, 200, rpcError(message.id, -32602, err.message || "Unknown resource"), { "Mcp-Session-Id": sessionId });
+        }
         return;
       }
 

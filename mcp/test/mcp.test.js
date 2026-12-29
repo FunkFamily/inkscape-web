@@ -30,6 +30,7 @@ describe("MCP server", () => {
     const { init, session } = await openSession(server.port);
     assert.equal(init.status, 200);
     assert.equal(init.json.result.serverInfo.name, "inkscape-web-mcp");
+    assert.match(String(init.json.result.instructions || ""), /apply_html/);
     assert.ok(session);
 
     const listed = await rpc(server.port, { jsonrpc: "2.0", id: 2, method: "tools/list" }, { "Mcp-Session-Id": session });
