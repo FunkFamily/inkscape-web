@@ -148,32 +148,59 @@ def compare_png(a: Path, b: Path):
 
 
 def browser_render(svg_path: Path, png_path: Path):
+    """Draw the saved file with the same Cairo filter renderer the editor canvas uses."""
     from playwright.sync_api import sync_playwright
     import base64
+    import urllib.request
 
-    html = f"""<!DOCTYPE html><html><body style="margin:0">
-<canvas id="c" width="200" height="200"></canvas>
-<script>
-const svg = {json.dumps(svg_path.read_text())};
-const img = new Image();
-img.onload = () => {{
-  const c = document.getElementById('c');
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0,0,200,200);
-  ctx.drawImage(img, 0, 0, 200, 200);
-  window.__png = c.toDataURL('image/png');
-  document.body.dataset.ready = '1';
-}};
-img.src = URL.createObjectURL(new Blob([svg], {{type:'image/svg+xml'}}));
-</script></body></html>"""
-    page_path = OUT / (svg_path.stem + "-render.html")
-    page_path.write_text(html)
+    svg = svg_path.read_text()
+    defs = re.search(r"<defs[\s\S]*?</defs>", svg)
+    filt = re.search(r"filter:url\(#([^)]+)\)", svg)
+    rect = re.search(r'<rect\b[^>]*\bx="([^"]+)"[^>]*\by="([^"]+)"[^>]*\bwidth="([^"]+)"[^>]*\bheight="([^"]+)"', svg)
+    if not defs or not filt or not rect:
+        raise RuntimeError(f"Could not read the filtered rectangle from {svg_path}")
+    x, y, w, h = (float(rect.group(i)) for i in range(1, 5))
+    path = f"M {x:g} {y:g} H {x + w:g} V {y + h:g} H {x:g} Z"
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/engine/inkscape-filter.js", timeout=2)
+    except Exception as exc:
+        raise RuntimeError("Start bash scripts/serve.sh before the browser picture check") from exc
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 200, "height": 200})
-        page.goto(page_path.as_uri())
-        page.wait_for_function("() => document.body.dataset.ready === '1'")
-        data = page.evaluate("() => window.__png")
+        page = browser.new_page()
+        page.goto("http://127.0.0.1:8080/", wait_until="domcontentloaded")
+        page.wait_for_function("() => window.InkscapeFilter")
+        data = page.evaluate(
+            """async ({defs, id, path}) => {
+              const mod = await InkscapeFilter();
+              const rc = mod.ccall(
+                "ink_filter_render",
+                "number",
+                ["string", "string", "string", "number", "number", "string", "string"],
+                [path, "#4f8cc9", "#1b1b1b", 1.5, 1, defs, id]
+              );
+              if (rc !== 0) throw new Error("filter renderer returned " + rc);
+              const x = mod._ink_filter_x();
+              const y = mod._ink_filter_y();
+              const w = mod._ink_filter_w();
+              const h = mod._ink_filter_h();
+              const ptr = mod._ink_filter_pixels();
+              const tile = document.createElement("canvas");
+              tile.width = w;
+              tile.height = h;
+              const tctx = tile.getContext("2d");
+              const image = tctx.createImageData(w, h);
+              image.data.set(mod.HEAPU8.subarray(ptr, ptr + w * h * 4));
+              tctx.putImageData(image, 0, 0);
+              const canvas = document.createElement("canvas");
+              canvas.width = 200;
+              canvas.height = 200;
+              canvas.getContext("2d").drawImage(tile, x, y);
+              return canvas.toDataURL("image/png");
+            }""",
+            {"defs": defs.group(0), "id": filt.group(1), "path": path},
+        )
         browser.close()
     png_path.write_bytes(base64.b64decode(data.split(",", 1)[1]))
 

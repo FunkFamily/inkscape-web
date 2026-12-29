@@ -32,6 +32,8 @@
         <select id="fe-add-type"></select>
         <button type="button" id="fe-add-prim">Add Effect</button>
         <button type="button" id="fe-dup-prim">Duplicate</button>
+        <button type="button" id="fe-up-prim">Up</button>
+        <button type="button" id="fe-down-prim">Down</button>
         <button type="button" id="fe-del-prim">Remove</button>
       </div>
       <ul class="filter-prim-list" id="fe-prim-list"></ul>
@@ -325,6 +327,16 @@
       if (added.primitive) state.primId = added.primitive.attrs.id;
       await window.InkEditor.syncFromEngine();
     };
+    async function moveSelectedPrimitive(delta) {
+      if (!state.filterId || !state.primId) return;
+      let defs = await InkEngine.query("defs");
+      defs = InkFilters.movePrimitive(defs, state.filterId, state.primId, delta);
+      defs = InkFilters.applyAutoRegion(defs, state.filterId, selectedObjects());
+      await InkFilters.saveDefs(defs);
+      await window.InkEditor.syncFromEngine();
+    }
+    document.getElementById("fe-up-prim").onclick = () => moveSelectedPrimitive(-1);
+    document.getElementById("fe-down-prim").onclick = () => moveSelectedPrimitive(1);
     document.getElementById("fe-dup-prim").onclick = async () => {
       if (!state.filterId || !state.primId) return;
       let defs = await InkEngine.query("defs");

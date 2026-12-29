@@ -253,6 +253,20 @@
     return writeDefs(defs);
   }
 
+  function movePrimitive(defsXml, filterId, primId, delta) {
+    const defs = defsRoot(defsXml);
+    const filter = findFirst(defs, (n) => localName(n.name) === "filter" && n.attrs.id === filterId);
+    if (!filter) return writeDefs(defs);
+    const kids = filter.children || [];
+    const index = kids.findIndex((n) => n.attrs && n.attrs.id === primId);
+    const next = index + delta;
+    if (index < 0 || next < 0 || next >= kids.length) return writeDefs(defs);
+    const swap = kids[index];
+    kids[index] = kids[next];
+    kids[next] = swap;
+    return writeDefs(defs);
+  }
+
   function duplicatePrimitive(defsXml, filterId, primId) {
     const defs = defsRoot(defsXml);
     const filter = findFirst(defs, (n) => localName(n.name) === "filter" && n.attrs.id === filterId);
@@ -496,6 +510,7 @@
     updateFilter,
     updatePrimitive,
     removePrimitive,
+    movePrimitive,
     duplicatePrimitive,
     applyAutoRegion,
     autoRegionFor,
