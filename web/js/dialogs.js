@@ -110,15 +110,31 @@
 
   body("export", `
     <label>Format
-      <select id="export-format">
-        <option value="svg">Inkscape SVG</option>
-        <option value="png">PNG</option>
-      </select>
+      <select id="export-format"></select>
     </label>
     <label>Filename <input type="text" id="export-name" value="drawing"></label>
-    <label>PNG scale <input type="number" id="export-scale" min="0.1" max="8" step="0.1" value="1"></label>
+    <label>Area
+      <select id="export-area">
+        <option value="page">Page</option>
+        <option value="drawing">Drawing</option>
+        <option value="selection">Selection</option>
+      </select>
+    </label>
+    <label>DPI <input type="number" id="export-dpi" min="1" max="10000" value="96"></label>
+    <label>Width <input type="number" id="export-width" min="1" placeholder="auto"></label>
+    <label>Height <input type="number" id="export-height" min="1" placeholder="auto"></label>
+    <label>Background <input type="color" id="export-background" value="#ffffff"></label>
+    <label class="check"><input type="checkbox" id="export-transparent" checked> Transparent background</label>
+    <label>PDF version
+      <select id="export-pdf-version">
+        <option value="1.5">PDF 1.5</option>
+        <option value="1.4">PDF 1.4</option>
+      </select>
+    </label>
+    <label>Bleed (mm) <input type="number" id="export-bleed" min="0" step="0.1" value="0"></label>
+    <label class="check"><input type="checkbox" id="export-text-path"> Convert text to paths</label>
+    <p id="export-note" class="hint">The file is made in this browser. Nothing is sent to a server.</p>
     <button type="button" id="export-do">Export</button>
-    <p class="hint">SVG and PNG export from this dialog. Other Inkscape formats are not in the browser yet.</p>
   `);
 
   body("document", `
@@ -446,17 +462,61 @@
       await ed.syncFromEngine();
     };
 
+    function fillExportFormats() {
+      const select = document.getElementById("export-format");
+      if (!select || !window.InkExportFormats) return;
+      const listed = InkExportFormats.listExportFormats().formats;
+      const previous = select.value;
+      select.innerHTML = "";
+      for (const format of listed) {
+        const option = document.createElement("option");
+        option.value = format.id;
+        option.textContent = format.available ? format.name : format.name + " (not available yet)";
+        option.disabled = !format.available;
+        select.appendChild(option);
+      }
+      if (previous) select.value = previous;
+      updateExportNote();
+    }
+
+    function updateExportNote() {
+      const note = document.getElementById("export-note");
+      if (!note || !window.InkExportFormats) return;
+      const format = InkExportFormats.resolveFormat(document.getElementById("export-format").value);
+      if (!format) {
+        note.textContent = "";
+        return;
+      }
+      note.textContent = format.available
+        ? (format.note || "This format is made in your browser.")
+        : (format.unavailableReason || "Not available yet.");
+    }
+
+    function exportOptionsFromDialog() {
+      const width = document.getElementById("export-width").value;
+      const height = document.getElementById("export-height").value;
+      const transparent = document.getElementById("export-transparent").checked;
+      return {
+        area: document.getElementById("export-area").value,
+        dpi: Number(document.getElementById("export-dpi").value) || 96,
+        width: width ? Number(width) : undefined,
+        height: height ? Number(height) : undefined,
+        background: transparent ? undefined : document.getElementById("export-background").value,
+        pdfVersion: document.getElementById("export-pdf-version").value,
+        bleed: Number(document.getElementById("export-bleed").value) || 0,
+        textToPath: document.getElementById("export-text-path").checked ? "paths" : "embed",
+      };
+    }
+
+    fillExportFormats();
+    document.getElementById("export-format").onchange = updateExportNote;
     document.getElementById("export-do").onclick = async () => {
       const fmt = document.getElementById("export-format").value;
       const name = document.getElementById("export-name").value || "drawing";
-      if (fmt === "png") {
-        await ed.exportPng();
-      } else {
-        const blob = new Blob([await InkEngine.saveSvg()], { type: "image/svg+xml" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = name + ".svg";
-        a.click();
+      try {
+        await ed.exportFormat(fmt, exportOptionsFromDialog(), name);
+      } catch (err) {
+        ed.setStatus(err.message || "Export failed.");
       }
     };
 

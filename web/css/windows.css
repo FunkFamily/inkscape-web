@@ -355,6 +355,7 @@ body {
   color: white;
   border: 1px solid #111;
   padding: 3px;
+  max-width: 12rem;
 }
 .hint { color: var(--muted); font-size: 12px; line-height: 1.35; }
 .placeholder-banner {

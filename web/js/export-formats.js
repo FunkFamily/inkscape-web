@@ -1,0 +1,2067 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Shared export catalog and writers for the browser editor and the MCP server.
+ * Format ids and Inkscape options come from Inkscape source:
+ *   src/extension/internal (svg, svgz, png, gif, cairo pdf/ps/eps, capypdf, emf, wmf, pov, odf, latex)
+ *   share/extensions *.inx <output> entries
+ *   src/inkscape-application.cpp CLI export options
+ *   src/ui/dialog/export-single.cpp area choices
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.InkExportFormats = factory();
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const INKSCAPE_SOURCE = {
+    commit: "4c39eccb3adaa568a8b535c4a522058c57405a65",
+    date: "2026-12-24",
+    note: "Inkscape master plus share/extensions 59fbb7bb7e2abd824339bda3e203a0bfcb06e5c8 and XAML submodule 3a16aa7372c96559a6af918f54e096dc5de16081",
+  };
+
+  const COMMON_GEOMETRY = [
+    { name: "area", type: "enum", values: ["page", "drawing", "selection", "custom"], default: "page", inkscape: "Export dialog: Page / Drawing / Selection / Custom. CLI: --export-area-page, --export-area-drawing, --export-area, --export-id" },
+    { name: "areaBox", type: "string", description: "Custom area as x0:y0:x1:y1 in SVG user units.", inkscape: "--export-area" },
+    { name: "ids", type: "string", description: "Object ids to export, separated by semicolons.", inkscape: "--export-id" },
+    { name: "idOnly", type: "boolean", default: false, inkscape: "--export-id-only" },
+    { name: "margin", type: "number", default: 0, inkscape: "--export-margin" },
+    { name: "dpi", type: "number", default: 96, inkscape: "--export-dpi; Export dialog DPI" },
+    { name: "width", type: "number", inkscape: "--export-width" },
+    { name: "height", type: "number", inkscape: "--export-height" },
+    { name: "background", type: "string", inkscape: "--export-background; Export dialog background color" },
+    { name: "backgroundOpacity", type: "number", inkscape: "--export-background-opacity" },
+  ];
+
+  function opt(list) {
+    return COMMON_GEOMETRY.concat(list || []);
+  }
+
+  const FORMATS = [
+    {
+      id: "svg",
+      name: "Inkscape SVG",
+      extension: ".svg",
+      mimeType: "image/x-inkscape-svg",
+      aliases: ["svg-inkscape"],
+      inkscapeId: "org.inkscape.output.svg.inkscape",
+      source: "src/extension/internal/svg.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([{ name: "plainSvg", type: "boolean", inkscape: "--export-plain-svg" }, { name: "textToPath", type: "boolean", inkscape: "--export-text-to-path" }]),
+    },
+    {
+      id: "svg-plain",
+      name: "Plain SVG",
+      extension: ".svg",
+      mimeType: "image/svg+xml",
+      aliases: ["plain-svg"],
+      inkscapeId: "org.inkscape.output.svg.plain",
+      source: "src/extension/internal/svg.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([{ name: "textToPath", type: "boolean", inkscape: "--export-text-to-path" }]),
+    },
+    {
+      id: "svg-optimized",
+      name: "Optimized SVG",
+      extension: ".svg",
+      mimeType: "image/svg+xml",
+      inkscapeId: "org.inkscape.output.scour",
+      source: "share/extensions/output_scour.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Writes valid plain SVG with Inkscape data removed. The Scour program is not run in the browser. Scour options from output_scour.inx are listed; only comment stripping and XML-prolog stripping are applied.",
+      options: opt([
+        { name: "setPrecision", type: "number", default: 5, inkscape: "output_scour set-precision" },
+        { name: "simplifyColors", type: "boolean", default: true, inkscape: "simplify-colors" },
+        { name: "styleToXml", type: "boolean", default: true, inkscape: "style-to-xml" },
+        { name: "groupCollapsing", type: "boolean", default: true, inkscape: "group-collapsing" },
+        { name: "createGroups", type: "boolean", default: true, inkscape: "create-groups" },
+        { name: "keepEditorData", type: "boolean", default: false, inkscape: "keep-editor-data" },
+        { name: "keepUnreferencedDefs", type: "boolean", default: false, inkscape: "keep-unreferenced-defs" },
+        { name: "rendererWorkaround", type: "boolean", default: true, inkscape: "renderer-workaround" },
+        { name: "stripXmlProlog", type: "boolean", default: false, inkscape: "strip-xml-prolog" },
+        { name: "removeMetadata", type: "boolean", default: false, inkscape: "remove-metadata" },
+        { name: "removeComments", type: "boolean", default: false, inkscape: "enable-comment-stripping" },
+        { name: "embedRasters", type: "boolean", default: true, inkscape: "embed-rasters" },
+        { name: "enableViewboxing", type: "boolean", default: false, inkscape: "enable-viewboxing" },
+        { name: "lineBreaks", type: "boolean", default: true, inkscape: "line-breaks" },
+        { name: "indent", type: "enum", values: ["space", "tab", "none"], default: "space", inkscape: "indent" },
+        { name: "nindent", type: "number", default: 1, inkscape: "nindent" },
+        { name: "stripXmlSpace", type: "boolean", default: false, inkscape: "strip-xml-space" },
+        { name: "enableIdStripping", type: "boolean", default: true, inkscape: "enable-id-stripping" },
+        { name: "shortenIds", type: "boolean", default: false, inkscape: "shorten-ids" },
+        { name: "shortenIdsPrefix", type: "string", inkscape: "shorten-ids-prefix" },
+        { name: "protectIdsNoninkscape", type: "boolean", default: true, inkscape: "protect-ids-noninkscape" },
+        { name: "protectIdsList", type: "string", inkscape: "protect-ids-list" },
+        { name: "protectIdsPrefix", type: "string", inkscape: "protect-ids-prefix" },
+      ]),
+    },
+    {
+      id: "svgz",
+      name: "Compressed Inkscape SVG",
+      extension: ".svgz",
+      mimeType: "image/x-inkscape-svg-compressed",
+      inkscapeId: "org.inkscape.output.svgz.inkscape",
+      source: "src/extension/internal/svgz.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "svgz-plain",
+      name: "Compressed plain SVG",
+      extension: ".svgz",
+      mimeType: "image/svg+xml-compressed",
+      inkscapeId: "org.inkscape.output.svgz.plain",
+      source: "src/extension/internal/svgz.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "png",
+      name: "PNG",
+      extension: ".png",
+      mimeType: "image/png",
+      inkscapeId: "org.inkscape.output.png.inkscape",
+      source: "src/extension/internal/png-output.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      options: opt([
+        { name: "pngInterlacing", type: "boolean", default: false, inkscape: "png_interlacing" },
+        { name: "pngBitdepth", type: "enum", values: ["RGBA 8", "RGBA 16", "GrayAlpha 8", "GrayAlpha 16", "RGB 8", "RGB 16", "Gray 1", "Gray 2", "Gray 4", "Gray 8", "Gray 16"], default: "RGBA 8", inkscape: "png_bitdepth / --export-png-color-mode" },
+        { name: "pngCompression", type: "number", default: 6, inkscape: "png_compression / --export-png-compression" },
+        { name: "pngPhys", type: "number", default: 0, inkscape: "png_phys pHYs DPI" },
+        { name: "pngAntialias", type: "number", default: 2, inkscape: "png_antialias / --export-png-antialias" },
+        { name: "pngDither", type: "boolean", inkscape: "--export-png-use-dithering" },
+        { name: "areaSnap", type: "boolean", inkscape: "--export-area-snap" },
+      ]),
+    },
+    {
+      id: "png-optimized",
+      name: "Optimized PNG",
+      extension: ".png",
+      mimeType: "image/png",
+      inkscapeId: "org.inkscape.raster.png_output",
+      source: "share/extensions/raster_output_png.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      note: "Writes a valid PNG in the browser. Inkscape then runs the external optipng program; that extra pass is not applied here because optipng is not part of the browser.",
+      options: opt([
+        { name: "interlace", type: "boolean", default: false },
+        { name: "level", type: "enum", values: ["0", "1", "2", "5", "10"] },
+        { name: "bitdepth", type: "boolean", default: false },
+        { name: "color", type: "boolean", default: false },
+        { name: "palette", type: "boolean", default: false },
+      ]),
+    },
+    {
+      id: "jpeg",
+      name: "JPEG",
+      extension: ".jpg",
+      mimeType: "image/jpeg",
+      aliases: ["jpg"],
+      inkscapeId: "org.inkscape.raster.jpg_output",
+      source: "share/extensions/raster_output_jpg.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      options: opt([
+        { name: "quality", type: "number", default: 90, inkscape: "quality 0-100" },
+        { name: "progressive", type: "boolean", default: true, inkscape: "progressive" },
+      ]),
+    },
+    {
+      id: "tiff",
+      name: "TIFF",
+      extension: ".tiff",
+      mimeType: "image/tiff",
+      aliases: ["tif"],
+      inkscapeId: "org.inkscape.raster.tiff_output",
+      source: "share/extensions/raster_output_tiff.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      note: "Writes an uncompressed RGB TIFF. Inkscape compression choices are listed but not applied yet.",
+      options: opt([
+        { name: "compression", type: "enum", values: ["", "tiff_ccitt", "group3", "group4", "tiff_jpeg", "tiff_deflate", "tiff_sgilog", "tiff_sgilog24", "tiff_raw_16"], inkscape: "compression" },
+        { name: "quality", type: "number", default: 90 },
+      ]),
+    },
+    {
+      id: "webp",
+      name: "WebP",
+      extension: ".webp",
+      mimeType: "image/webp",
+      inkscapeId: "org.inkscape.raster.webp_output",
+      source: "share/extensions/raster_output_webp.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      options: opt([
+        { name: "lossless", type: "boolean", default: true },
+        { name: "quality", type: "number", default: 80 },
+        { name: "speed", type: "enum", values: ["0", "1", "2", "3", "4", "5", "6"], default: "3" },
+      ]),
+    },
+    {
+      id: "gif",
+      name: "GIF",
+      extension: ".gif",
+      mimeType: "image/gif",
+      inkscapeId: "org.inkscape.output.gif.animated",
+      source: "src/extension/internal/gif.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      note: "Writes a one-frame GIF of the current page. Multi-page animation is not available yet.",
+      options: opt([
+        { name: "delay", type: "number", default: 100, inkscape: "Default frame duration (ms)" },
+        { name: "bitDepth", type: "number", default: 8, inkscape: "Bit depth (1-8)" },
+        { name: "dither", type: "boolean", default: false },
+      ]),
+    },
+    {
+      id: "pdf",
+      name: "PDF",
+      extension: ".pdf",
+      mimeType: "application/pdf",
+      aliases: ["pdf-cairo"],
+      inkscapeId: "org.inkscape.output.pdf.cairorenderer",
+      source: "src/extension/internal/cairo-renderer-pdf-out.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "pdfVersion", type: "enum", values: ["1.4", "1.5", "PDF-1.4", "PDF-1.5"], default: "1.5", inkscape: "PDFversion / --export-pdf-version" },
+        { name: "textToPath", type: "enum", values: ["embed", "paths", "LaTeX"], default: "embed", inkscape: "textToPath / --export-text-to-path / --export-latex" },
+        { name: "blurToBitmap", type: "boolean", default: true, inkscape: "blurToBitmap / --export-ignore-filters" },
+        { name: "resolution", type: "number", default: 96, inkscape: "resolution" },
+        { name: "stretch", type: "enum", values: ["relative", "absolute"], default: "relative" },
+        { name: "bleed", type: "number", default: 0, description: "Bleed in millimetres. Inkscape sets page bleed with the Page tool; Scribus PDF also exposes bleed.", inkscape: "Page tool bleed; scribus_export_pdf bleed" },
+      ]),
+    },
+    {
+      id: "pdf-capy",
+      name: "PDF 2.0 (CapyPDF)",
+      extension: ".pdf",
+      mimeType: "application/pdf",
+      inkscapeId: "org.inkscape.output.pdf.capypdf",
+      source: "src/extension/internal/pdfoutput/pdf-output.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Writes a PDF 2.0 file in the browser. Inkscape uses CapyPDF for this output; this writer does not embed CapyPDF.",
+      options: opt([
+        { name: "pdfVersion", type: "enum", values: ["PDF-2.0"], default: "PDF-2.0" },
+        { name: "textToPath", type: "enum", values: ["embed", "paths", "LaTeX"] },
+        { name: "blurToBitmap", type: "boolean", default: true },
+        { name: "resolution", type: "number", default: 96 },
+      ]),
+    },
+    {
+      id: "pdf-scribus",
+      name: "Scribus CMYK PDF",
+      extension: ".pdf",
+      mimeType: "application/pdf",
+      inkscapeId: "com.activdesign.export.scribus",
+      source: "share/extensions/scribus_export_pdf.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Writes a PDF with bleed and title in the browser. Inkscape uses the external Scribus program for CMYK PDF/X; Scribus is not run here, and colors stay RGB.",
+      options: opt([
+        { name: "pdfVersion", type: "enum", values: ["11", "12", "13", "14", "15"] },
+        { name: "title", type: "string" },
+        { name: "bleed", type: "number", default: 0 },
+        { name: "bleedMarks", type: "boolean", default: false },
+        { name: "colorMarks", type: "boolean", default: false },
+        { name: "intent", type: "enum", values: ["0", "1", "2", "3"] },
+      ]),
+    },
+    {
+      id: "ps",
+      name: "PostScript",
+      extension: ".ps",
+      mimeType: "image/x-postscript",
+      inkscapeId: "org.inkscape.print.ps.cairo",
+      source: "src/extension/internal/cairo-ps-out.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "psLevel", type: "enum", values: ["2", "3", "PS2", "PS3"], default: "3", inkscape: "PSlevel / --export-ps-level" },
+        { name: "textToPath", type: "enum", values: ["embed", "paths", "LaTeX"], default: "embed" },
+        { name: "blurToBitmap", type: "boolean", default: true },
+        { name: "resolution", type: "number", default: 96 },
+        { name: "bleed", type: "number", default: 0 },
+      ]),
+    },
+    {
+      id: "eps",
+      name: "Encapsulated PostScript",
+      extension: ".eps",
+      mimeType: "image/x-e-postscript",
+      inkscapeId: "org.inkscape.print.eps.cairo",
+      source: "src/extension/internal/cairo-ps-out.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "psLevel", type: "enum", values: ["2", "3", "PS2", "PS3"], default: "3" },
+        { name: "textToPath", type: "enum", values: ["embed", "paths", "LaTeX"], default: "embed" },
+        { name: "blurToBitmap", type: "boolean", default: true },
+        { name: "resolution", type: "number", default: 96 },
+        { name: "bleed", type: "number", default: 0 },
+      ]),
+    },
+    {
+      id: "emf",
+      name: "Enhanced Metafile",
+      extension: ".emf",
+      mimeType: "image/x-emf",
+      inkscapeId: "org.inkscape.output.emf",
+      source: "src/extension/internal/emf-inout.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "textToPath", type: "boolean", default: true },
+        { name: "TnrToSymbol", type: "boolean", default: true },
+        { name: "TnrToWingdings", type: "boolean", default: true },
+        { name: "TnrToZapfDingbats", type: "boolean", default: true },
+        { name: "UsePUA", type: "boolean", default: false },
+        { name: "FixPPTCharPos", type: "boolean", default: false },
+        { name: "FixPPTDashLine", type: "boolean", default: false },
+        { name: "FixPPTGrad2Polys", type: "boolean", default: false },
+        { name: "FixPPTLinGrad", type: "boolean", default: false },
+        { name: "FixPPTPatternAsHatch", type: "boolean", default: false },
+        { name: "FixImageRot", type: "boolean", default: false },
+      ]),
+    },
+    {
+      id: "wmf",
+      name: "Windows Metafile",
+      extension: ".wmf",
+      mimeType: "image/x-wmf",
+      inkscapeId: "org.inkscape.output.wmf",
+      source: "src/extension/internal/wmf-inout.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "textToPath", type: "boolean", default: true },
+        { name: "TnrToSymbol", type: "boolean", default: true },
+        { name: "TnrToWingdings", type: "boolean", default: true },
+        { name: "TnrToZapfDingbats", type: "boolean", default: true },
+        { name: "UsePUA", type: "boolean", default: false },
+        { name: "FixPPTCharPos", type: "boolean", default: false },
+        { name: "FixPPTDashLine", type: "boolean", default: false },
+        { name: "FixPPTGrad2Polys", type: "boolean", default: false },
+        { name: "FixPPTPatternAsHatch", type: "boolean", default: false },
+      ]),
+    },
+    {
+      id: "pov",
+      name: "PovRay",
+      extension: ".pov",
+      mimeType: "text/x-povray-script",
+      inkscapeId: "org.inkscape.output.pov",
+      source: "src/extension/internal/pov-out.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "odg",
+      name: "OpenDocument drawing",
+      extension: ".odg",
+      mimeType: "application/vnd.oasis.opendocument.graphics",
+      inkscapeId: "org.inkscape.output.odf",
+      source: "src/extension/internal/odf.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "tex",
+      name: "LaTeX with PSTricks",
+      extension: ".tex",
+      mimeType: "text/x-tex",
+      aliases: ["latex"],
+      inkscapeId: "org.inkscape.output.latex",
+      source: "src/extension/internal/latex-pstricks-out.cpp",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "dxf",
+      name: "AutoCAD DXF R14",
+      extension: ".dxf",
+      mimeType: "image/dxf",
+      aliases: ["dxf14"],
+      inkscapeId: "org.ekips.output.dxf_outlines",
+      source: "share/extensions/dxf_outlines.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "ROBO", type: "boolean", default: false },
+        { name: "POLY", type: "boolean", default: true },
+        { name: "FLATTENBEZ", type: "boolean", default: false },
+        { name: "unitFromDocument", type: "boolean", default: true },
+        { name: "units", type: "enum", values: ["px", "ft", "in", "mm", "cm", "m"], default: "px" },
+        { name: "encoding", type: "enum", values: ["latin_1", "cp1250", "cp1252", "cp932", "utf_8"], default: "utf_8" },
+        { name: "layerOption", type: "enum", values: ["all", "visible", "name"], default: "all" },
+        { name: "layerName", type: "string" },
+      ]),
+    },
+    {
+      id: "dxf12",
+      name: "AutoCAD DXF R12",
+      extension: ".dxf",
+      mimeType: "image/dxf",
+      inkscapeId: "org.inkscape.output.dxf_twelve",
+      source: "share/extensions/dxf12_outlines.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "hpgl",
+      name: "HPGL",
+      extension: ".hpgl",
+      mimeType: "image/hpgl",
+      inkscapeId: "org.ekips.output.hpgl_output",
+      source: "share/extensions/hpgl_output.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "resolutionX", type: "number", default: 1016 },
+        { name: "resolutionY", type: "number", default: 1016 },
+        { name: "pen", type: "number", default: 1 },
+        { name: "force", type: "number", default: 0 },
+        { name: "speed", type: "number", default: 0 },
+        { name: "orientation", type: "enum", values: ["0", "90", "180", "270"], default: "0" },
+        { name: "mirrorX", type: "boolean", default: false },
+        { name: "mirrorY", type: "boolean", default: false },
+        { name: "center", type: "boolean", default: false },
+        { name: "overcut", type: "number", default: 1 },
+        { name: "toolOffset", type: "number", default: 0.25 },
+        { name: "precut", type: "boolean", default: true },
+        { name: "flat", type: "number", default: 1.2 },
+        { name: "autoAlign", type: "boolean", default: true },
+      ]),
+    },
+    {
+      id: "html",
+      name: "HTML 5 canvas",
+      extension: ".html",
+      mimeType: "text/html",
+      aliases: ["html5"],
+      inkscapeId: "org.inkscape.output.html5canvas",
+      source: "share/extensions/ink2canvas.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "fxg",
+      name: "Flash XML Graphics",
+      extension: ".fxg",
+      mimeType: "text/xml+fxg",
+      inkscapeId: "org.inkscape.output.fxg",
+      source: "share/extensions/svg2fxg.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "sif",
+      name: "Synfig Animation",
+      extension: ".sif",
+      mimeType: "image/sif",
+      inkscapeId: "org.inkscape.output.synfig_export",
+      source: "share/extensions/synfig_output.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Writes a Synfig canvas with region layers for paths and shapes.",
+      options: opt(),
+    },
+    {
+      id: "tar",
+      name: "Layers as Separate SVG",
+      extension: ".tar",
+      mimeType: "application/tar",
+      inkscapeId: "org.inkscape.output.tar_layers",
+      source: "share/extensions/tar_layers.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt(),
+    },
+    {
+      id: "zip",
+      name: "Compressed Inkscape SVG with media",
+      extension: ".zip",
+      mimeType: "application/x-zip",
+      inkscapeId: "org.inkscape.output.compressed_media",
+      source: "share/extensions/media_zip.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "imageDir", type: "string", default: "images" },
+        { name: "fontList", type: "boolean", default: false },
+      ]),
+    },
+    {
+      id: "zip-jessyink",
+      name: "JessyInk zipped pdf or png",
+      extension: ".zip",
+      mimeType: "application/x-zip",
+      inkscapeId: "jessyink.export",
+      source: "share/extensions/jessyink_export.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Writes a zip with one PDF or PNG per layer. Inkscape also checks that the drawing is a JessyInk presentation; this export still writes the layer files.",
+      options: opt([
+        { name: "type", type: "enum", values: ["pdf", "png"], default: "pdf" },
+        { name: "resolution", type: "number", default: 92 },
+      ]),
+    },
+    {
+      id: "gpl",
+      name: "GIMP Palette",
+      extension: ".gpl",
+      mimeType: "text/plain",
+      inkscapeId: "com.kaioa.export_gimp_palette",
+      source: "share/extensions/export_gimp_palette.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: [],
+    },
+    {
+      id: "xcf",
+      name: "GIMP XCF",
+      extension: ".xcf",
+      mimeType: "application/x-xcf",
+      inkscapeId: "org.ekips.output.gimp_xcf",
+      source: "share/extensions/gimp_xcf.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: true,
+      note: "Writes a GIMP XCF file from rasterized layers in the browser. Inkscape uses the external GIMP program; GIMP is not run here.",
+      options: opt([
+        { name: "guides", type: "boolean", default: false },
+        { name: "grid", type: "boolean", default: false },
+        { name: "background", type: "boolean", default: false },
+        { name: "dpi", type: "number", default: 96 },
+      ]),
+    },
+    {
+      id: "xaml",
+      name: "Microsoft XAML",
+      extension: ".xaml",
+      mimeType: "text/xml+xaml",
+      inkscapeId: "org.inkscape.output.xaml_output",
+      source: "share/extensions/other/extension-xaml/inkxaml/svg2xaml.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "target", type: "enum", values: ["wpf", "avaloniaui"], default: "wpf", inkscape: "svg2xaml target" },
+        { name: "mode", type: "enum", values: ["lowlevel", "canvas"], default: "canvas", inkscape: "svg2xaml mode" },
+        { name: "referencingType", type: "enum", values: ["DrawingImage", "DrawingBrush"], default: "DrawingImage", inkscape: "referencing-type" },
+        { name: "textToPath", type: "boolean", default: false, inkscape: "text-to-path" },
+        { name: "layersAsResources", type: "boolean", default: true, inkscape: "layers-as-resources" },
+        { name: "swatchTreatment", type: "enum", values: ["DynamicResource", "StaticResource", "color"], default: "DynamicResource", inkscape: "swatch-treatment" },
+        { name: "indent", type: "number", default: 4, inkscape: "indent" },
+      ]),
+    },
+    {
+      id: "pdf-latex",
+      name: "PDF plus LaTeX text",
+      extension: ".zip",
+      mimeType: "application/zip",
+      inkscapeId: "org.inkscape.output.pdf.cairorenderer",
+      source: "src/extension/internal/cairo-renderer-pdf-out.cpp; src/extension/internal/latex-text-renderer.cpp; --export-latex",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Inkscape writes drawing.pdf and a companion drawing.pdf_tex file. This export puts both files in one zip so the browser can download them together.",
+      options: opt([
+        { name: "pdfVersion", type: "enum", values: ["1.4", "1.5"], default: "1.5" },
+        { name: "textToPath", type: "enum", values: ["LaTeX"], default: "LaTeX" },
+      ]),
+    },
+    {
+      id: "ps-latex",
+      name: "PostScript plus LaTeX text",
+      extension: ".zip",
+      mimeType: "application/zip",
+      inkscapeId: "org.inkscape.print.ps.cairo",
+      source: "src/extension/internal/cairo-ps-out.cpp; src/extension/internal/latex-text-renderer.cpp; --export-latex",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Inkscape writes drawing.ps and a companion drawing.ps_tex file. This export puts both files in one zip.",
+      options: opt([
+        { name: "psLevel", type: "enum", values: ["2", "3"], default: "3" },
+      ]),
+    },
+    {
+      id: "eps-latex",
+      name: "EPS plus LaTeX text",
+      extension: ".zip",
+      mimeType: "application/zip",
+      inkscapeId: "org.inkscape.print.eps.cairo",
+      source: "src/extension/internal/cairo-ps-out.cpp; src/extension/internal/latex-text-renderer.cpp; --export-latex",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Inkscape writes drawing.eps and a companion drawing.eps_tex file. This export puts both files in one zip.",
+      options: opt([
+        { name: "psLevel", type: "enum", values: ["2", "3"], default: "3" },
+      ]),
+    },
+  ];
+
+  const FORMAT_BY_ID = {};
+  for (const format of FORMATS) {
+    FORMAT_BY_ID[format.id] = format;
+    for (const alias of format.aliases || []) FORMAT_BY_ID[alias] = format;
+  }
+
+  function listExportFormats() {
+    return {
+      inkscapeSource: INKSCAPE_SOURCE,
+      formats: FORMATS.map((format) => ({
+        id: format.id,
+        name: format.name,
+        extension: format.extension,
+        mimeType: format.mimeType,
+        available: !!format.available,
+        browser: !!format.browser,
+        mcp: !!format.mcp,
+        raster: !!format.raster,
+        inkscapeId: format.inkscapeId,
+        source: format.source,
+        aliases: format.aliases || [],
+        options: format.options || [],
+        note: format.note || undefined,
+        unavailableReason: format.available ? undefined : (format.unavailableReason || "Not available yet."),
+        fallback: format.fallback || null,
+      })),
+    };
+  }
+
+  function resolveFormat(id) {
+    const key = String(id || "").trim().toLowerCase();
+    return FORMAT_BY_ID[key] || null;
+  }
+
+  function utf8Encode(text) {
+    if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(String(text));
+    return Uint8Array.from(Buffer.from(String(text), "utf8"));
+  }
+
+  function utf8Decode(bytes) {
+    if (typeof TextDecoder !== "undefined") return new TextDecoder().decode(bytes);
+    return Buffer.from(bytes).toString("utf8");
+  }
+
+  function concatBytes(parts) {
+    let size = 0;
+    for (const part of parts) size += part.length;
+    const out = new Uint8Array(size);
+    let offset = 0;
+    for (const part of parts) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  }
+
+  function asBytes(data) {
+    if (!data) return new Uint8Array();
+    if (data instanceof Uint8Array) return data;
+    if (typeof Buffer !== "undefined" && Buffer.isBuffer(data)) return new Uint8Array(data);
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (typeof data === "string") return utf8Encode(data);
+    return new Uint8Array(data);
+  }
+
+  async function gzipBytes(bytes) {
+    const input = asBytes(bytes);
+    if (typeof CompressionStream !== "undefined") {
+      const stream = new Blob([input]).stream().pipeThrough(new CompressionStream("gzip"));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    if (typeof require === "function") {
+      const zlib = require("zlib");
+      return new Uint8Array(zlib.gzipSync(Buffer.from(input)));
+    }
+    throw new Error("Gzip is not available in this environment.");
+  }
+
+  function crc32(bytes) {
+    let c = ~0;
+    for (let i = 0; i < bytes.length; i++) {
+      c ^= bytes[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  }
+
+  function u16(n) {
+    return Uint8Array.of(n & 255, (n >>> 8) & 255);
+  }
+  function u32(n) {
+    return Uint8Array.of(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255);
+  }
+
+  function zipStore(files) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const file of files) {
+      const name = utf8Encode(file.name);
+      const data = asBytes(file.data);
+      const crc = crc32(data);
+      const local = concatBytes([
+        u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0),
+        u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0),
+        name, data,
+      ]);
+      const central = concatBytes([
+        u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
+        u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0),
+        u16(0), u16(0), u32(0), u32(offset), name,
+      ]);
+      locals.push(local);
+      centrals.push(central);
+      offset += local.length;
+    }
+    const centralDir = concatBytes(centrals);
+    const end = concatBytes([
+      u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length),
+      u32(centralDir.length), u32(offset), u16(0),
+    ]);
+    return concatBytes(locals.concat([centralDir, end]));
+  }
+
+  function tarStore(files) {
+    const parts = [];
+    for (const file of files) {
+      const data = asBytes(file.data);
+      const header = new Uint8Array(512);
+      const name = file.name.slice(0, 100);
+      for (let i = 0; i < name.length; i++) header[i] = name.charCodeAt(i);
+      const writeOctal = (value, start, len) => {
+        const text = value.toString(8).padStart(len - 1, "0");
+        for (let i = 0; i < text.length; i++) header[start + i] = text.charCodeAt(i);
+      };
+      writeOctal(0o644, 100, 8);
+      writeOctal(0, 108, 8);
+      writeOctal(0, 116, 8);
+      writeOctal(data.length, 124, 12);
+      writeOctal(Math.floor(Date.now() / 1000), 136, 12);
+      header[156] = 48;
+      header[257] = 117; header[258] = 115; header[259] = 116; header[260] = 97; header[261] = 114;
+      header[263] = 48; header[264] = 48;
+      for (let i = 148; i < 156; i++) header[i] = 32;
+      let sum = 0;
+      for (let i = 0; i < 512; i++) sum += header[i];
+      const chk = sum.toString(8).padStart(6, "0");
+      for (let i = 0; i < 6; i++) header[148 + i] = chk.charCodeAt(i);
+      header[154] = 0;
+      header[155] = 32;
+      parts.push(header, data);
+      const pad = (512 - (data.length % 512)) % 512;
+      if (pad) parts.push(new Uint8Array(pad));
+    }
+    parts.push(new Uint8Array(1024));
+    return concatBytes(parts);
+  }
+
+  function parseColor(value, fallback) {
+    const text = String(value || "").trim();
+    if (!text || text === "none") return fallback || null;
+    if (text[0] === "#") {
+      let hex = text.slice(1);
+      if (hex.length === 3) hex = hex.split("").map((ch) => ch + ch).join("");
+      if (hex.length >= 6) {
+        return {
+          r: parseInt(hex.slice(0, 2), 16) / 255,
+          g: parseInt(hex.slice(2, 4), 16) / 255,
+          b: parseInt(hex.slice(4, 6), 16) / 255,
+          a: hex.length >= 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
+        };
+      }
+    }
+    const rgb = text.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (rgb) {
+      return { r: Number(rgb[1]) / 255, g: Number(rgb[2]) / 255, b: Number(rgb[3]) / 255, a: rgb[4] == null ? 1 : Number(rgb[4]) };
+    }
+    const named = { black: "#000000", white: "#ffffff", red: "#ff0000", green: "#008000", blue: "#0000ff" };
+    if (named[text.toLowerCase()]) return parseColor(named[text.toLowerCase()], fallback);
+    return fallback || { r: 0, g: 0, b: 0, a: 1 };
+  }
+
+  function rgb255(color) {
+    const c = color || { r: 0, g: 0, b: 0 };
+    return [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+  }
+
+  function parseTransform(text) {
+    const m = String(text || "").match(/matrix\(\s*([^)]+)\)/);
+    if (!m) return [1, 0, 0, 1, 0, 0];
+    const p = m[1].split(/[\s,]+/).map(Number);
+    if (p.length < 6 || p.some((n) => !Number.isFinite(n))) return [1, 0, 0, 1, 0, 0];
+    return p;
+  }
+
+  function multiply(a, b) {
+    return [
+      a[0] * b[0] + a[2] * b[1],
+      a[1] * b[0] + a[3] * b[1],
+      a[0] * b[2] + a[2] * b[3],
+      a[1] * b[2] + a[3] * b[3],
+      a[0] * b[4] + a[2] * b[5] + a[4],
+      a[1] * b[4] + a[3] * b[5] + a[5],
+    ];
+  }
+
+  function applyPoint(m, x, y) {
+    return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
+  }
+
+  function tokenizePath(d) {
+    return String(d || "").match(/[MmLlHhVvCcQqSsTtAaZz]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g) || [];
+  }
+
+  function parsePath(d) {
+    const tokens = tokenizePath(d);
+    const cmds = [];
+    let i = 0;
+    let cx = 0;
+    let cy = 0;
+    let startX = 0;
+    let startY = 0;
+    let lastC = null;
+    const read = () => Number(tokens[i++]);
+    while (i < tokens.length) {
+      const raw = tokens[i++];
+      if (!/[A-Za-z]/.test(raw)) continue;
+      const rel = raw === raw.toLowerCase();
+      const cmd = raw.toUpperCase();
+      if (cmd === "Z") {
+        cmds.push({ c: "Z" });
+        cx = startX;
+        cy = startY;
+        lastC = null;
+        continue;
+      }
+      const take = () => {
+        const x = read();
+        const y = read();
+        return { x: rel ? cx + x : x, y: rel ? cy + y : y };
+      };
+      if (cmd === "M") {
+        const p = take();
+        cmds.push({ c: "M", x: p.x, y: p.y });
+        cx = startX = p.x;
+        cy = startY = p.y;
+        lastC = null;
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          const q = take();
+          cmds.push({ c: "L", x: q.x, y: q.y });
+          cx = q.x;
+          cy = q.y;
+        }
+      } else if (cmd === "L") {
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          const p = take();
+          cmds.push({ c: "L", x: p.x, y: p.y });
+          cx = p.x;
+          cy = p.y;
+        }
+        lastC = null;
+      } else if (cmd === "H") {
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          const x = read();
+          cx = rel ? cx + x : x;
+          cmds.push({ c: "L", x: cx, y: cy });
+        }
+        lastC = null;
+      } else if (cmd === "V") {
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          const y = read();
+          cy = rel ? cy + y : y;
+          cmds.push({ c: "L", x: cx, y: cy });
+        }
+        lastC = null;
+      } else if (cmd === "C") {
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          const x1 = read();
+          const y1 = read();
+          const x2 = read();
+          const y2 = read();
+          const x = read();
+          const y = read();
+          const p1 = { x: rel ? cx + x1 : x1, y: rel ? cy + y1 : y1 };
+          const p2 = { x: rel ? cx + x2 : x2, y: rel ? cy + y2 : y2 };
+          const p = { x: rel ? cx + x : x, y: rel ? cy + y : y };
+          cmds.push({ c: "C", x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, x: p.x, y: p.y });
+          lastC = p2;
+          cx = p.x;
+          cy = p.y;
+        }
+      } else if (cmd === "Q") {
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          const x1 = read();
+          const y1 = read();
+          const x = read();
+          const y = read();
+          const q = { x: rel ? cx + x1 : x1, y: rel ? cy + y1 : y1 };
+          const p = { x: rel ? cx + x : x, y: rel ? cy + y : y };
+          const c1 = { x: cx + (2 / 3) * (q.x - cx), y: cy + (2 / 3) * (q.y - cy) };
+          const c2 = { x: p.x + (2 / 3) * (q.x - p.x), y: p.y + (2 / 3) * (q.y - p.y) };
+          cmds.push({ c: "C", x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, x: p.x, y: p.y });
+          cx = p.x;
+          cy = p.y;
+        }
+        lastC = null;
+      } else if (cmd === "A") {
+        while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
+          read(); read(); read(); read(); read();
+          const p = take();
+          cmds.push({ c: "L", x: p.x, y: p.y });
+          cx = p.x;
+          cy = p.y;
+        }
+        lastC = null;
+      } else {
+        lastC = null;
+      }
+    }
+    return cmds;
+  }
+
+  function transformPath(cmds, matrix) {
+    return cmds.map((cmd) => {
+      if (cmd.c === "Z") return cmd;
+      if (cmd.c === "C") {
+        const p1 = applyPoint(matrix, cmd.x1, cmd.y1);
+        const p2 = applyPoint(matrix, cmd.x2, cmd.y2);
+        const p = applyPoint(matrix, cmd.x, cmd.y);
+        return { c: "C", x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, x: p.x, y: p.y };
+      }
+      const p = applyPoint(matrix, cmd.x, cmd.y);
+      return { c: cmd.c, x: p.x, y: p.y };
+    });
+  }
+
+  function flattenPath(cmds, step) {
+    const points = [];
+    let cx = 0;
+    let cy = 0;
+    const add = (x, y) => points.push({ x, y });
+    for (const cmd of cmds) {
+      if (cmd.c === "M") {
+        add(cmd.x, cmd.y);
+        cx = cmd.x;
+        cy = cmd.y;
+      } else if (cmd.c === "L") {
+        add(cmd.x, cmd.y);
+        cx = cmd.x;
+        cy = cmd.y;
+      } else if (cmd.c === "C") {
+        const n = Math.max(4, Math.ceil(step || 8));
+        for (let i = 1; i <= n; i++) {
+          const t = i / n;
+          const u = 1 - t;
+          const x = u * u * u * cx + 3 * u * u * t * cmd.x1 + 3 * u * t * t * cmd.x2 + t * t * t * cmd.x;
+          const y = u * u * u * cy + 3 * u * u * t * cmd.y1 + 3 * u * t * t * cmd.y2 + t * t * t * cmd.y;
+          add(x, y);
+        }
+        cx = cmd.x;
+        cy = cmd.y;
+      } else if (cmd.c === "Z" && points.length) {
+        add(points[0].x, points[0].y);
+      }
+    }
+    return points;
+  }
+
+  function boundsOfPoints(points) {
+    if (!points.length) return null;
+    let minX = points[0].x;
+    let minY = points[0].y;
+    let maxX = minX;
+    let maxY = minY;
+    for (const p of points) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+  }
+
+  function objectPath(obj) {
+    if (obj.d) return obj.d;
+    if (obj.type === "rect") {
+      const x = Number(obj.x) || 0;
+      const y = Number(obj.y) || 0;
+      const w = Number(obj.w) || 0;
+      const h = Number(obj.h) || 0;
+      return `M ${x} ${y} H ${x + w} V ${y + h} H ${x} Z`;
+    }
+    if (obj.type === "ellipse") {
+      const cx = Number(obj.cx) || 0;
+      const cy = Number(obj.cy) || 0;
+      const rx = Number(obj.rx) || 0;
+      const ry = Number(obj.ry) || 0;
+      return `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`;
+    }
+    return "";
+  }
+
+  function walkObjects(nodes, matrix, selection, visit) {
+    for (const node of nodes || []) {
+      const next = multiply(matrix, parseTransform(node.transform));
+      if (node.type === "layer" || node.type === "group") {
+        walkObjects(node.children, next, selection, visit);
+        continue;
+      }
+      visit(node, next, selection);
+    }
+  }
+
+  function collectScene(state, options) {
+    const width = Number(state && state.width) || 800;
+    const height = Number(state && state.height) || 600;
+    const selection = new Set((state && state.selection) || []);
+    const idFilter = String(options.ids || "").split(";").map((s) => s.trim()).filter(Boolean);
+    const idSet = idFilter.length ? new Set(idFilter) : null;
+    const items = [];
+    walkObjects(state && state.layers, [1, 0, 0, 1, 0, 0], selection, (obj, matrix) => {
+      if (obj.visible === false) return;
+      if (idSet && !idSet.has(obj.id) && options.idOnly) return;
+      if (options.area === "selection" && selection.size && !selection.has(obj.id)) return;
+      const fill = parseColor(obj.fill, obj.fill === "none" ? null : { r: 0, g: 0, b: 0, a: 1 });
+      const stroke = parseColor(obj.stroke, obj.stroke === "none" ? null : null);
+      if (obj.type === "text") {
+        const p = applyPoint(matrix, Number(obj.x) || 0, Number(obj.y) || 0);
+        items.push({
+          type: "text",
+          id: obj.id,
+          x: p.x,
+          y: p.y,
+          text: obj.text || "",
+          fontSize: Number(obj.fontSize) || 16,
+          fill: fill || { r: 0, g: 0, b: 0, a: 1 },
+          opacity: obj.opacity == null ? 1 : Number(obj.opacity),
+        });
+        return;
+      }
+      const cmds = transformPath(parsePath(objectPath(obj)), matrix);
+      items.push({
+        type: "path",
+        id: obj.id,
+        cmds,
+        fill: obj.fill === "none" ? null : fill,
+        stroke: obj.stroke === "none" ? null : (stroke || parseColor(obj.stroke, { r: 0, g: 0, b: 0, a: 1 })),
+        strokeWidth: Number(obj.strokeWidth) || 0,
+        opacity: obj.opacity == null ? 1 : Number(obj.opacity),
+      });
+    });
+    return { width, height, items, selection };
+  }
+
+  function drawingBounds(scene) {
+    const points = [];
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        points.push({ x: item.x, y: item.y - item.fontSize }, { x: item.x + item.text.length * item.fontSize * 0.6, y: item.y });
+      } else {
+        points.push(...flattenPath(item.cmds, 6));
+      }
+    }
+    return boundsOfPoints(points) || { x: 0, y: 0, width: scene.width, height: scene.height };
+  }
+
+  function resolveArea(scene, options) {
+    const area = options.area || "page";
+    if (area === "custom" && options.areaBox) {
+      const p = String(options.areaBox).split(":").map(Number);
+      if (p.length === 4 && p.every(Number.isFinite)) {
+        return { x: Math.min(p[0], p[2]), y: Math.min(p[1], p[3]), width: Math.abs(p[2] - p[0]) || 1, height: Math.abs(p[3] - p[1]) || 1 };
+      }
+    }
+    if (area === "drawing" || area === "selection") return drawingBounds(scene);
+    return { x: 0, y: 0, width: scene.width, height: scene.height };
+  }
+
+  function pageSize(scene, options) {
+    const box = resolveArea(scene, options);
+    const bleedMm = Number(options.bleed) || 0;
+    const bleedPx = bleedMm * (96 / 25.4);
+    const margin = Number(options.margin) || 0;
+    return {
+      x: box.x - bleedPx - margin,
+      y: box.y - bleedPx - margin,
+      width: box.width + (bleedPx + margin) * 2,
+      height: box.height + (bleedPx + margin) * 2,
+    };
+  }
+
+  function stripInkscape(svg) {
+    return String(svg)
+      .replace(/\s+xmlns:inkscape="[^"]*"/g, "")
+      .replace(/\s+xmlns:sodipodi="[^"]*"/g, "")
+      .replace(/\s+inkscape:[a-zA-Z0-9_-]+="[^"]*"/g, "")
+      .replace(/\s+sodipodi:[a-zA-Z0-9_-]+="[^"]*"/g, "");
+  }
+
+  function optimizeSvg(svg, options) {
+    let out = stripInkscape(svg);
+    if (options.removeComments) out = out.replace(/<!--[\s\S]*?-->/g, "");
+    if (options.stripXmlProlog) out = out.replace(/^<\?xml[^?]*\?>\s*/i, "");
+    return out;
+  }
+
+  function svgWithArea(svg, scene, options) {
+    const box = pageSize(scene, options);
+    let out = String(svg);
+    if ((options.area && options.area !== "page") || options.bleed || options.margin) {
+      out = out.replace(/width="[^"]*"/, `width="${box.width}"`);
+      out = out.replace(/height="[^"]*"/, `height="${box.height}"`);
+      if (/viewBox="[^"]*"/.test(out)) out = out.replace(/viewBox="[^"]*"/, `viewBox="${box.x} ${box.y} ${box.width} ${box.height}"`);
+      else out = out.replace(/<svg\b/, `<svg viewBox="${box.x} ${box.y} ${box.width} ${box.height}"`);
+    }
+    if (options.background) {
+      const opacity = options.backgroundOpacity == null ? 1 : Number(options.backgroundOpacity);
+      const rect = `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" fill="${options.background}" fill-opacity="${opacity}"/>`;
+      out = out.replace(/<svg\b[^>]*>/, (m) => m + rect);
+    }
+    return out;
+  }
+
+  function pdfEscape(text) {
+    return String(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  }
+
+  function writePdf(scene, options) {
+    const box = pageSize(scene, options);
+    let version = String(options.pdfVersion || "1.5").replace("PDF-", "");
+    if (version === "11" || version === "12" || version === "13") version = "1.3";
+    if (version === "14") version = "1.4";
+    if (version === "15") version = "1.5";
+    if (version !== "1.3" && version !== "1.4" && version !== "1.5" && version !== "2.0") version = "1.5";
+    const pageH = box.height;
+    const lines = [];
+    const yflip = (y) => pageH - (y - box.y);
+    const xoff = (x) => x - box.x;
+    if (options.background) {
+      const c = parseColor(options.background, { r: 1, g: 1, b: 1, a: 1 });
+      lines.push(`${c.r} ${c.g} ${c.b} rg`, `0 0 ${box.width} ${box.height} re f`);
+    }
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        if (options.textToPath === "LaTeX") continue;
+        const c = item.fill || { r: 0, g: 0, b: 0 };
+        lines.push("BT", `/F1 ${item.fontSize} Tf`, `${c.r} ${c.g} ${c.b} rg`, `${xoff(item.x)} ${yflip(item.y)} Td`, `(${pdfEscape(item.text)}) Tj`, "ET");
+        continue;
+      }
+      const path = [];
+      for (const cmd of item.cmds) {
+        if (cmd.c === "M") path.push(`${xoff(cmd.x)} ${yflip(cmd.y)} m`);
+        else if (cmd.c === "L") path.push(`${xoff(cmd.x)} ${yflip(cmd.y)} l`);
+        else if (cmd.c === "C") path.push(`${xoff(cmd.x1)} ${yflip(cmd.y1)} ${xoff(cmd.x2)} ${yflip(cmd.y2)} ${xoff(cmd.x)} ${yflip(cmd.y)} c`);
+        else if (cmd.c === "Z") path.push("h");
+      }
+      if (!path.length) continue;
+      lines.push("q");
+      if (item.fill) lines.push(`${item.fill.r} ${item.fill.g} ${item.fill.b} rg`);
+      if (item.stroke) lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} RG`, `${item.strokeWidth || 1} w`);
+      lines.push(path.join("\n"));
+      if (item.fill && item.stroke) lines.push("B");
+      else if (item.fill) lines.push("f");
+      else lines.push("S");
+      lines.push("Q");
+    }
+    const stream = lines.join("\n");
+    const objects = [];
+    objects.push("<< /Type /Catalog /Pages 2 0 R >>");
+    objects.push("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.width} ${box.height}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`);
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+    let pdf = `%PDF-${version}\n`;
+    if (options.title) {
+      objects.push(`<< /Title (${pdfEscape(options.title)}) >>`);
+    }
+    const offsets = [0];
+    for (let i = 0; i < objects.length; i++) {
+      offsets.push(pdf.length);
+      pdf += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
+    }
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+    const info = options.title ? ` /Info ${objects.length} 0 R` : "";
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${info} >>\nstartxref\n${xref}\n%%EOF\n`;
+    return utf8Encode(pdf);
+  }
+
+  function writePs(scene, options, eps) {
+    const box = pageSize(scene, options);
+    const level = String(options.psLevel || "3").replace("PS", "");
+    const lines = [];
+    lines.push(eps ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0");
+    lines.push(`%%BoundingBox: 0 0 ${Math.ceil(box.width)} ${Math.ceil(box.height)}`);
+    lines.push(`%%LanguageLevel: ${level === "2" ? 2 : 3}`);
+    lines.push("%%EndComments");
+    const yflip = (y) => box.height - (y - box.y);
+    const xoff = (x) => x - box.x;
+    if (options.background) {
+      const c = parseColor(options.background, { r: 1, g: 1, b: 1 });
+      lines.push(`${c.r} ${c.g} ${c.b} setrgbcolor`, `0 0 ${box.width} ${box.height} rectfill`);
+    }
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        if (options.textToPath === "LaTeX") continue;
+        const c = item.fill || { r: 0, g: 0, b: 0 };
+        lines.push("/Helvetica findfont", `${item.fontSize} scalefont setfont`, `${c.r} ${c.g} ${c.b} setrgbcolor`);
+        lines.push(`${xoff(item.x)} ${yflip(item.y)} moveto (${String(item.text).replace(/[()\\]/g, "\\$&")}) show`);
+        continue;
+      }
+      lines.push("newpath");
+      for (const cmd of item.cmds) {
+        if (cmd.c === "M") lines.push(`${xoff(cmd.x)} ${yflip(cmd.y)} moveto`);
+        else if (cmd.c === "L") lines.push(`${xoff(cmd.x)} ${yflip(cmd.y)} lineto`);
+        else if (cmd.c === "C") lines.push(`${xoff(cmd.x1)} ${yflip(cmd.y1)} ${xoff(cmd.x2)} ${yflip(cmd.y2)} ${xoff(cmd.x)} ${yflip(cmd.y)} curveto`);
+        else if (cmd.c === "Z") lines.push("closepath");
+      }
+      if (item.fill) {
+        lines.push(`${item.fill.r} ${item.fill.g} ${item.fill.b} setrgbcolor`);
+        lines.push(item.stroke ? "gsave fill grestore" : "fill");
+      }
+      if (item.stroke) {
+        lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} setrgbcolor`, `${item.strokeWidth || 1} setlinewidth`, "stroke");
+      }
+    }
+    lines.push("showpage", "%%EOF");
+    return utf8Encode(lines.join("\n") + "\n");
+  }
+
+  function writeDxf(scene, options, r12) {
+    const lines = ["0", "SECTION", "2", "HEADER", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const pts = flattenPath(item.cmds, options.FLATTENBEZ ? 12 : 8);
+      if (pts.length < 2) continue;
+      if (r12 || options.POLY === false) {
+        for (let i = 1; i < pts.length; i++) {
+          lines.push("0", "LINE", "8", "0", "10", String(pts[i - 1].x), "20", String(-pts[i - 1].y), "11", String(pts[i].x), "21", String(-pts[i].y));
+        }
+      } else {
+        lines.push("0", "LWPOLYLINE", "8", "0", "90", String(pts.length), "70", "0");
+        for (const p of pts) lines.push("10", String(p.x), "20", String(-p.y));
+      }
+    }
+    lines.push("0", "ENDSEC", "0", "EOF");
+    return utf8Encode(lines.join("\n") + "\n");
+  }
+
+  function writeHpgl(scene, options) {
+    const resX = Number(options.resolutionX) || 1016;
+    const resY = Number(options.resolutionY) || 1016;
+    const pen = Number(options.pen) || 1;
+    const sx = resX / 96;
+    const sy = resY / 96;
+    const parts = ["IN;", `SP${pen};`];
+    if (Number(options.force) > 0) parts.push(`FS${Math.round(options.force)};`);
+    if (Number(options.speed) > 0) parts.push(`VS${Math.round(options.speed)};`);
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const pts = flattenPath(item.cmds, 8);
+      if (!pts.length) continue;
+      parts.push(`PU${Math.round(pts[0].x * sx)},${Math.round(-pts[0].y * sy)};`);
+      const rest = pts.slice(1).map((p) => `${Math.round(p.x * sx)},${Math.round(-p.y * sy)}`).join(",");
+      if (rest) parts.push(`PD${rest};`);
+    }
+    parts.push("PU;", "SP0;");
+    return utf8Encode(parts.join("\n") + "\n");
+  }
+
+  function writePov(scene) {
+    const lines = [
+      "// PovRay export from Inkscape Web",
+      "camera { location <0, 0, -800> look_at <0, 0, 0> }",
+      "light_source { <200, 200, -400> color rgb 1 }",
+    ];
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const pts = flattenPath(item.cmds, 8);
+      if (pts.length < 3) continue;
+      const fill = item.fill || { r: 0.2, g: 0.2, b: 0.2 };
+      lines.push("prism { linear_sweep linear_spline 0, 1, " + pts.length + ",");
+      lines.push(pts.map((p) => `<${p.x}, ${-p.y}>`).join(", "));
+      lines.push(`pigment { rgb <${fill.r}, ${fill.g}, ${fill.b}> } }`);
+    }
+    return utf8Encode(lines.join("\n") + "\n");
+  }
+
+  function writeTex(scene) {
+    const box = { width: scene.width, height: scene.height };
+    const lines = [
+      "\\documentclass{article}",
+      "\\usepackage{pstricks}",
+      "\\begin{document}",
+      `\\begin{pspicture}(0,0)(${box.width}bp,${box.height}bp)`,
+    ];
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        lines.push(`\\rput[lb](${item.x}bp,${box.height - item.y}bp){${String(item.text).replace(/[{}\\]/g, "")}}`);
+        continue;
+      }
+      const pts = flattenPath(item.cmds, 6);
+      if (pts.length < 2) continue;
+      const fill = item.fill ? `[fillstyle=solid,fillcolor=black]` : "";
+      lines.push(`\\psline${fill}${pts.map((p) => `(${p.x}bp,${box.height - p.y}bp)`).join("")}`);
+    }
+    lines.push("\\end{pspicture}", "\\end{document}");
+    return utf8Encode(lines.join("\n") + "\n");
+  }
+
+  function writeHtml(scene) {
+    const draws = [];
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        const [r, g, b] = rgb255(item.fill);
+        draws.push(`ctx.fillStyle='rgb(${r},${g},${b})';ctx.font='${item.fontSize}px sans-serif';ctx.fillText(${JSON.stringify(item.text)},${item.x},${item.y});`);
+        continue;
+      }
+      draws.push("ctx.beginPath();");
+      for (const cmd of item.cmds) {
+        if (cmd.c === "M") draws.push(`ctx.moveTo(${cmd.x},${cmd.y});`);
+        else if (cmd.c === "L") draws.push(`ctx.lineTo(${cmd.x},${cmd.y});`);
+        else if (cmd.c === "C") draws.push(`ctx.bezierCurveTo(${cmd.x1},${cmd.y1},${cmd.x2},${cmd.y2},${cmd.x},${cmd.y});`);
+        else if (cmd.c === "Z") draws.push("ctx.closePath();");
+      }
+      if (item.fill) {
+        const [r, g, b] = rgb255(item.fill);
+        draws.push(`ctx.fillStyle='rgb(${r},${g},${b})';ctx.fill();`);
+      }
+      if (item.stroke) {
+        const [r, g, b] = rgb255(item.stroke);
+        draws.push(`ctx.strokeStyle='rgb(${r},${g},${b})';ctx.lineWidth=${item.strokeWidth || 1};ctx.stroke();`);
+      }
+    }
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Inkscape Web canvas export</title></head>
+<body>
+<canvas id="c" width="${scene.width}" height="${scene.height}"></canvas>
+<script>
+const ctx = document.getElementById("c").getContext("2d");
+${draws.join("\n")}
+</script>
+</body>
+</html>
+`;
+    return utf8Encode(html);
+  }
+
+  function writeFxg(scene, svg) {
+    const body = stripInkscape(svg).replace(/^[\s\S]*<svg\b/, "<svg");
+    const fxg = `<?xml version="1.0" encoding="utf-8"?>
+<fxg xmlns="http://ns.adobe.com/fxg/2008" version="2.0" viewWidth="${scene.width}" viewHeight="${scene.height}">
+  <Group>
+    <RichText x="0" y="0"><content>Exported from Inkscape Web</content></RichText>
+  </Group>
+  <!-- source SVG kept for fidelity -->
+${body}
+</fxg>
+`;
+    return utf8Encode(fxg);
+  }
+
+  function writeOdg(scene) {
+    const shapes = [];
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        shapes.push(`<draw:frame draw:name="${item.id || "text"}" svg:x="${item.x}px" svg:y="${item.y - item.fontSize}px" svg:width="${Math.max(40, item.text.length * item.fontSize * 0.6)}px" svg:height="${item.fontSize * 1.4}px"><draw:text-box><text:p>${escapeXml(item.text)}</text:p></draw:text-box></draw:frame>`);
+        continue;
+      }
+      const pts = flattenPath(item.cmds, 6);
+      if (pts.length < 2) continue;
+      const d = pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + " Z";
+      const fill = item.fill ? `draw:fill="solid" draw:fill-color="#${rgb255(item.fill).map((n) => n.toString(16).padStart(2, "0")).join("")}"` : `draw:fill="none"`;
+      shapes.push(`<draw:path svg:d="${d}" ${fill} svg:viewBox="0 0 ${scene.width} ${scene.height}" svg:width="${scene.width}px" svg:height="${scene.height}px"/>`);
+    }
+    const content = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">
+  <office:body><office:drawing><draw:page draw:name="page1">${shapes.join("")}</draw:page></office:drawing></office:body>
+</office:document-content>`;
+    const manifest = `<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.graphics"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+</manifest:manifest>`;
+    return zipStore([
+      { name: "mimetype", data: utf8Encode("application/vnd.oasis.opendocument.graphics") },
+      { name: "content.xml", data: utf8Encode(content) },
+      { name: "META-INF/manifest.xml", data: utf8Encode(manifest) },
+    ]);
+  }
+
+  function escapeXml(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function le32(n) {
+    return u32(n >>> 0);
+  }
+  function lei32(n) {
+    const v = n | 0;
+    return u32(v >>> 0);
+  }
+  function le16(n) {
+    return u16(n & 0xffff);
+  }
+
+  function writeEmf(scene) {
+    const records = [];
+    const push = (bytes) => records.push(asBytes(bytes));
+    const width = Math.max(1, Math.round(scene.width));
+    const height = Math.max(1, Math.round(scene.height));
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const pts = flattenPath(item.cmds, 6).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+      if (pts.length < 2) continue;
+      const fill = item.fill ? rgb255(item.fill) : [0, 0, 0];
+      const brush = concatBytes([
+        le32(39), le32(24), le32(1), le32(0), le32(fill[0] | (fill[1] << 8) | (fill[2] << 16)), le32(0),
+      ]);
+      push(brush);
+      push(concatBytes([le32(37), le32(12), le32(1)]));
+      const count = pts.length;
+      const size = 28 + count * 8;
+      const poly = [le32(item.fill ? 86 : 4), le32(size), lei32(0), lei32(0), lei32(width), lei32(height), le32(count)];
+      const body = [concatBytes(poly)];
+      for (const p of pts) body.push(concatBytes([lei32(p.x), lei32(p.y)]));
+      push(concatBytes(body));
+    }
+    push(concatBytes([le32(14), le32(20), le32(0), le32(16), le32(20)]));
+    const recBytes = concatBytes(records);
+    const headerSize = 108;
+    const total = headerSize + recBytes.length;
+    const header = concatBytes([
+      le32(1), le32(headerSize),
+      lei32(0), lei32(0), lei32(width), lei32(height),
+      lei32(0), lei32(0), lei32(Math.round(width * 26.46)), lei32(Math.round(height * 26.46)),
+      le32(0x464d4520), le32(0x00010000), le32(total), le32(records.length + 1),
+      le16(2), le16(0), le32(0), le32(0), le32(0),
+      le32(width), le32(height), le32(Math.round(width * 0.2646)), le32(Math.round(height * 0.2646)),
+    ]);
+    return concatBytes([header, recBytes]);
+  }
+
+  function writeWmf(scene) {
+    const recs = [];
+    recs.push(concatBytes([le32(5), le16(0x020b), le16(0), le16(0)]));
+    recs.push(concatBytes([le32(5), le16(0x020c), le16(Math.round(scene.height) & 0xffff), le16(Math.round(scene.width) & 0xffff)]));
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const pts = flattenPath(item.cmds, 6);
+      if (pts.length < 2) continue;
+      const body = [concatBytes([le32(4 + pts.length * 2), le16(0x0325), le16(pts.length)])];
+      for (const p of pts) body.push(concatBytes([le16(Math.round(p.x) & 0xffff), le16(Math.round(p.y) & 0xffff)]));
+      recs.push(concatBytes(body));
+    }
+    recs.push(concatBytes([le32(3), le16(0)]));
+    const recBytes = concatBytes(recs);
+    const fileSizeWords = Math.round((18 + recBytes.length) / 2);
+    const header = concatBytes([
+      le16(1), le16(9), le16(0x0300), le32(fileSizeWords), le16(1), le32(32), le16(0),
+    ]);
+    const placeable = concatBytes([
+      le32(0x9ac6cdd7), le16(0),
+      le16(0), le16(0), le16(Math.round(scene.width) & 0xffff), le16(Math.round(scene.height) & 0xffff),
+      le16(1440), le32(0),
+    ]);
+    let checksum = 0;
+    for (let i = 0; i < 20; i += 2) checksum ^= placeable[i] | (placeable[i + 1] << 8);
+    return concatBytes([placeable, le16(checksum), header, recBytes]);
+  }
+
+  function writeGpl(scene) {
+    const colors = new Map();
+    for (const item of scene.items) {
+      const c = item.fill || item.stroke;
+      if (!c) continue;
+      const [r, g, b] = rgb255(c);
+      colors.set(`${r} ${g} ${b}`, [r, g, b]);
+    }
+    const lines = ["GIMP Palette", "Name: Inkscape Web", "Columns: 1", "#"];
+    for (const [key, rgb] of colors) lines.push(`${String(rgb[0]).padStart(3, " ")} ${String(rgb[1]).padStart(3, " ")} ${String(rgb[2]).padStart(3, " ")} ${key}`);
+    if (colors.size === 0) lines.push("  0   0   0 black");
+    return utf8Encode(lines.join("\n") + "\n");
+  }
+
+  function layerSvg(svg, layerId) {
+    const text = String(svg);
+    const re = new RegExp(`<g[^>]*id="${layerId}"[\\s\\S]*?</g>`);
+    const match = text.match(re);
+    const inner = match ? match[0] : "";
+    return text.replace(/<svg\b[^>]*>[\s\S]*<\/svg>/, (full) => {
+      const open = full.match(/<svg\b[^>]*>/)[0];
+      return `${open}${inner}</svg>`;
+    });
+  }
+
+  function writeTar(state, svg) {
+    const files = [];
+    for (const layer of (state && state.layers) || []) {
+      files.push({ name: `${layer.label || layer.id || "layer"}.svg`, data: utf8Encode(layerSvg(svg, layer.id)) });
+    }
+    if (!files.length) files.push({ name: "drawing.svg", data: utf8Encode(svg) });
+    return tarStore(files);
+  }
+
+  function writeMediaZip(svg, options) {
+    const dir = options.imageDir || "images";
+    const files = [
+      { name: "drawing.svg", data: utf8Encode(svg) },
+    ];
+    if (options.fontList) files.push({ name: "fonts.txt", data: utf8Encode("sans-serif\n") });
+    files.push({ name: `${dir}/`, data: new Uint8Array() });
+    return zipStore(files);
+  }
+
+  function encodeTiff(width, height, rgba) {
+    const rgb = new Uint8Array(width * height * 3);
+    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+      rgb[j] = rgba[i];
+      rgb[j + 1] = rgba[i + 1];
+      rgb[j + 2] = rgba[i + 2];
+    }
+    const ifdOffset = 8;
+    const entries = 10;
+    const ifdSize = 2 + entries * 12 + 4;
+    const bitsOffset = ifdOffset + ifdSize;
+    const dataOffset = bitsOffset + 6;
+    const out = new Uint8Array(dataOffset + rgb.length);
+    out[0] = 0x49; out[1] = 0x49; out[2] = 42; out[3] = 0;
+    out.set(u32(ifdOffset), 4);
+    let p = ifdOffset;
+    out.set(u16(entries), p); p += 2;
+    const entry = (tag, type, count, value) => {
+      out.set(u16(tag), p); p += 2;
+      out.set(u16(type), p); p += 2;
+      out.set(u32(count), p); p += 4;
+      out.set(u32(value), p); p += 4;
+    };
+    entry(256, 3, 1, width);
+    entry(257, 3, 1, height);
+    entry(258, 3, 3, bitsOffset);
+    entry(259, 3, 1, 1);
+    entry(262, 3, 1, 2);
+    entry(273, 4, 1, dataOffset);
+    entry(277, 3, 1, 3);
+    entry(278, 3, 1, height);
+    entry(279, 4, 1, rgb.length);
+    entry(282, 5, 1, 0);
+    out.set(u32(0), p);
+    out.set(u16(8), bitsOffset);
+    out.set(u16(8), bitsOffset + 2);
+    out.set(u16(8), bitsOffset + 4);
+    out.set(rgb, dataOffset);
+    return out;
+  }
+
+  function encodeGif(width, height, rgba, options) {
+    const depth = Math.max(1, Math.min(8, Number(options.bitDepth) || 8));
+    const paletteSize = 1 << depth;
+    const palette = new Uint8Array(paletteSize * 3);
+    for (let i = 0; i < paletteSize; i++) {
+      palette[i * 3] = ((i >> 5) & 7) * 36;
+      palette[i * 3 + 1] = ((i >> 2) & 7) * 36;
+      palette[i * 3 + 2] = (i & 3) * 85;
+    }
+    const index = new Uint8Array(width * height);
+    for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
+      const r = rgba[i] >> 5;
+      const g = rgba[i + 1] >> 5;
+      const b = rgba[i + 2] >> 6;
+      index[p] = ((r << 5) | (g << 2) | b) & (paletteSize - 1);
+    }
+    const minCode = Math.max(2, depth);
+    const clear = 1 << minCode;
+    const end = clear + 1;
+    const bytes = [];
+    let acc = 0;
+    let bits = 0;
+    const writeCode = (code, size) => {
+      acc |= code << bits;
+      bits += size;
+      while (bits >= 8) {
+        bytes.push(acc & 255);
+        acc >>= 8;
+        bits -= 8;
+      }
+    };
+    let codeSize = minCode + 1;
+    writeCode(clear, codeSize);
+    for (let i = 0; i < index.length; i++) {
+      writeCode(index[i], codeSize);
+      if (i % 120 === 119) {
+        writeCode(clear, codeSize);
+      }
+    }
+    writeCode(end, codeSize);
+    if (bits) bytes.push(acc & 255);
+    const blocks = [];
+    for (let i = 0; i < bytes.length; i += 255) {
+      const slice = bytes.slice(i, i + 255);
+      blocks.push(Uint8Array.of(slice.length), Uint8Array.from(slice));
+    }
+    blocks.push(Uint8Array.of(0));
+    const delay = Math.max(0, Math.round((Number(options.delay) || 100) / 10));
+    return concatBytes([
+      utf8Encode("GIF89a"),
+      u16(width), u16(height),
+      Uint8Array.of(0x80 | ((depth - 1) & 7), 0, 0),
+      palette,
+      Uint8Array.of(0x21, 0xf9, 0x04, 0x00, delay & 255, (delay >> 8) & 255, 0, 0),
+      Uint8Array.of(0x2c), u16(0), u16(0), u16(width), u16(height), Uint8Array.of(0),
+      Uint8Array.of(minCode),
+      concatBytes(blocks),
+      Uint8Array.of(0x3b),
+    ]);
+  }
+
+  function be32(n) {
+    return Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+  }
+
+  function xcfProp(type, payload) {
+    const data = asBytes(payload);
+    return concatBytes([be32(type), be32(data.length), data]);
+  }
+
+  function writeXcf(width, height, layers) {
+    const parts = [];
+    const offsets = [];
+    const header = concatBytes([
+      utf8Encode("gimp xcf file"), Uint8Array.of(0),
+      be32(width), be32(height), be32(0),
+      xcfProp(17, Uint8Array.of(0)),
+      xcfProp(19, concatBytes([be32(0x42c00000), be32(0x42c00000)])),
+      be32(0), be32(0),
+    ]);
+    // layer pointer table is filled after we know sizes; reserve later
+    const layerImages = layers.map((layer) => {
+      const rgba = layer.rgba;
+      const name = utf8Encode((layer.name || "Layer") + "\0");
+      const tiles = [];
+      for (let y = 0; y < height; y += 64) {
+        for (let x = 0; x < width; x += 64) {
+          const tw = Math.min(64, width - x);
+          const th = Math.min(64, height - y);
+          const tile = new Uint8Array(tw * th * 4);
+          for (let row = 0; row < th; row++) {
+            const src = ((y + row) * width + x) * 4;
+            tile.set(rgba.subarray(src, src + tw * 4), row * tw * 4);
+          }
+          tiles.push(tile);
+        }
+      }
+      return { name, tiles, width, height };
+    });
+
+    // We'll assemble with placeholder offsets, then patch.
+    const chunks = [header];
+    const layerPtrs = [];
+    for (let i = 0; i < layerImages.length; i++) chunks.push(be32(0));
+    chunks.push(be32(0), be32(0));
+
+    let cursor = chunks.reduce((n, c) => n + c.length, 0);
+    const layerBlobs = [];
+    for (const layer of layerImages) {
+      const layerOffset = cursor;
+      layerPtrs.push(layerOffset);
+      const hierarchyOffsetPos = { value: 0 };
+      const layerHead = concatBytes([
+        be32(layer.width), be32(layer.height), be32(1),
+        be32(layer.name.length), layer.name,
+        xcfProp(6, be32(255)),
+        xcfProp(8, be32(1)),
+        be32(0), be32(0),
+        be32(0),
+        be32(0),
+      ]);
+      const hierarchyOffset = layerOffset + layerHead.length;
+      const levelOffset = hierarchyOffset + 20;
+      const tileTableSize = (layer.tiles.length + 1) * 4;
+      let tileCursor = levelOffset + 8 + tileTableSize;
+      const tilePtrs = layer.tiles.map((tile) => {
+        const ptr = tileCursor;
+        tileCursor += tile.length;
+        return ptr;
+      });
+      const hierarchy = concatBytes([
+        be32(layer.width), be32(layer.height), be32(4),
+        be32(levelOffset), be32(0),
+      ]);
+      const level = concatBytes([
+        be32(layer.width), be32(layer.height),
+        ...tilePtrs.map(be32), be32(0),
+        ...layer.tiles,
+      ]);
+      const blob = concatBytes([layerHead, hierarchy, level]);
+      // patch hierarchy offset inside layer head: last 8 bytes of layerHead are hierarchy and mask
+      blob.set(be32(hierarchyOffset), layerHead.length - 8);
+      layerBlobs.push(blob);
+      cursor += blob.length;
+    }
+
+    const out = concatBytes(chunks.concat(layerBlobs));
+    let ptrPos = header.length;
+    for (const ptr of layerPtrs) {
+      out.set(be32(ptr), ptrPos);
+      ptrPos += 4;
+    }
+    return out;
+  }
+
+  function writeSif(scene) {
+    const layers = [];
+    scene.items.forEach((item, index) => {
+      if (item.type === "text") {
+        layers.push(`<layer type="text" active="true" version="0.2"><desc>${escapeXml(item.text)}</desc><param name="text"><string>${escapeXml(item.text)}</string></param><param name="origin"><vector><x>${item.x}</x><y>${item.y}</y></vector></param></layer>`);
+        return;
+      }
+      const pts = flattenPath(item.cmds, 6);
+      if (pts.length < 2) return;
+      const fill = item.fill || { r: 0, g: 0, b: 0 };
+      const bline = pts.map((p) => `<entry><composite type="vector"><x>${p.x}</x><y>${-p.y}</y></composite></entry>`).join("");
+      layers.push(`<layer type="region" active="true" version="0.1"><desc>path${index}</desc><param name="color"><color><r>${fill.r}</r><g>${fill.g}</g><b>${fill.b}</b><a>1</a></color></param><param name="bline"><bline type="bline_point">${bline}</bline></param></layer>`);
+    });
+    const xml = `<?xml version="1.0"?>
+<canvas version="0.5" width="${scene.width}" height="${scene.height}" xres="2834.645752" yres="2834.645752" view-box="${-scene.width / 120} ${scene.width / 120} ${scene.height / 120} ${-scene.height / 120}">
+  <name>Inkscape Web</name>
+  ${layers.join("\n  ")}
+</canvas>
+`;
+    return utf8Encode(xml);
+  }
+
+  function pathToXaml(cmds) {
+    const parts = [];
+    for (const cmd of cmds) {
+      if (cmd.c === "M") parts.push(`M ${cmd.x},${cmd.y}`);
+      else if (cmd.c === "L") parts.push(`L ${cmd.x},${cmd.y}`);
+      else if (cmd.c === "C") parts.push(`C ${cmd.x1},${cmd.y1} ${cmd.x2},${cmd.y2} ${cmd.x},${cmd.y}`);
+      else if (cmd.c === "Z") parts.push("Z");
+    }
+    return parts.join(" ");
+  }
+
+  function writeXaml(scene, options) {
+    const indent = " ".repeat(Math.max(0, Number(options.indent) || 4));
+    const shapes = [];
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        shapes.push(`${indent}<TextBlock Canvas.Left="${item.x}" Canvas.Top="${item.y - item.fontSize}" FontSize="${item.fontSize}" Text="${escapeXml(item.text)}" />`);
+        continue;
+      }
+      const fill = item.fill ? `#${rgb255(item.fill).map((n) => n.toString(16).padStart(2, "0")).join("")}` : "Transparent";
+      const stroke = item.stroke ? `#${rgb255(item.stroke).map((n) => n.toString(16).padStart(2, "0")).join("")}` : "Transparent";
+      shapes.push(`${indent}<Path Data="${pathToXaml(item.cmds)}" Fill="${fill}" Stroke="${stroke}" StrokeThickness="${item.strokeWidth || 0}" />`);
+    }
+    const xaml = `<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="${scene.width}" Height="${scene.height}">
+${shapes.join("\n")}
+</Canvas>
+`;
+    return utf8Encode(xaml);
+  }
+
+  function writeLatexCompanion(scene, filename, pdflatex) {
+    const lines = [
+      "% Creator: Inkscape Web",
+      "% PDF/EPS/PS + LaTeX output",
+      `% Accompanies image file '${filename}'`,
+      "\\begingroup%",
+      "  \\makeatletter%",
+      "  \\providecommand\\color[2][]{}%",
+      "  \\providecommand\\transparent[1]{}%",
+      "  \\providecommand\\rotatebox[2]{#2}%",
+      `  \\begin{picture}(0,0)%`,
+      `  \\includegraphics{${filename}}%`,
+      "  \\put(0,0){\\makebox(0,0)[lb]{\\smash{}}}",
+    ];
+    for (const item of scene.items) {
+      if (item.type !== "text") continue;
+      const x = (item.x / scene.width).toFixed(4);
+      const y = (1 - item.y / scene.height).toFixed(4);
+      lines.push(`  \\put(${x},${y}){\\makebox(0,0)[lb]{${String(item.text).replace(/[{}\\]/g, "")}}}%`);
+    }
+    lines.push("  \\end{picture}%", "\\endgroup%", "");
+    if (pdflatex) lines.unshift("% PDFLaTeX companion");
+    return utf8Encode(lines.join("\n"));
+  }
+
+  function layerOnlySvg(svg, layerId) {
+    return layerSvg(svg, layerId);
+  }
+
+  function rasterSize(scene, options) {
+    const box = pageSize(scene, options);
+    const dpi = Number(options.dpi) > 0 ? Number(options.dpi) : 96;
+    let width = Number(options.width) > 0 ? Math.round(Number(options.width)) : Math.max(1, Math.round(box.width * dpi / 96));
+    let height = Number(options.height) > 0 ? Math.round(Number(options.height)) : Math.max(1, Math.round(box.height * dpi / 96));
+    if (options.areaSnap) {
+      width = Math.ceil(width);
+      height = Math.ceil(height);
+    }
+    return { box, width, height, dpi };
+  }
+
+  async function exportDocument(input) {
+    const format = resolveFormat(input.format);
+    if (!format) throw new Error("Unknown export format: " + input.format);
+    if (!format.available) throw new Error(format.unavailableReason || (format.name + " is not available yet."));
+    const options = Object.assign({}, input.options || {});
+    if (input.format === "svg-plain" || options.plainSvg) options.plain = true;
+    const svgRaw = String(input.svg || "");
+    const state = input.state || { width: 800, height: 600, layers: [], selection: [] };
+    const scene = collectScene(state, options);
+    const warnings = [];
+    if (options.textToPath && options.textToPath !== "embed") {
+      warnings.push("Text-to-path is listed because Inkscape exposes it. This engine cannot outline fonts yet, so text stays text.");
+    }
+    let bytes;
+    let mimeType = format.mimeType;
+    let extension = format.extension;
+    const svgPrepared = svgWithArea(options.plain || format.id === "svg-plain" || format.id === "svgz-plain" || format.id === "svg-optimized" ? stripInkscape(svgRaw) : svgRaw, scene, options);
+
+    if (format.raster) {
+      if (typeof input.rasterize !== "function") throw new Error("Raster export needs a browser canvas or a Node rasterizer.");
+      const size = rasterSize(scene, options);
+      const raster = await input.rasterize({
+        svg: svgPrepared,
+        width: size.width,
+        height: size.height,
+        mimeType: format.id === "jpeg" ? "image/jpeg" : format.id === "webp" ? "image/webp" : "image/png",
+        quality: options.quality,
+        background: options.background || (format.id === "jpeg" ? "#ffffff" : null),
+        backgroundOpacity: options.backgroundOpacity,
+        box: size.box,
+        needRgba: format.id === "tiff" || format.id === "gif" || format.id === "xcf",
+      });
+      if (format.id === "png" || format.id === "png-optimized" || format.id === "jpeg" || format.id === "webp") {
+        bytes = asBytes(raster.bytes);
+        mimeType = raster.mimeType || format.mimeType;
+      } else if (format.id === "tiff") {
+        bytes = encodeTiff(raster.width, raster.height, raster.rgba);
+      } else if (format.id === "gif") {
+        bytes = encodeGif(raster.width, raster.height, raster.rgba, options);
+      } else if (format.id === "xcf") {
+        if (!raster.rgba) throw new Error("XCF export needs pixel data.");
+        const layers = [];
+        const layerList = (state.layers && state.layers.length) ? state.layers : [{ id: "layer1", label: "Layer 1" }];
+        for (const layer of layerList) {
+          const layerRaster = await input.rasterize({
+            svg: layerOnlySvg(svgPrepared, layer.id),
+            width: size.width,
+            height: size.height,
+            mimeType: "image/png",
+            background: options.background || null,
+            needRgba: true,
+          });
+          if (!layerRaster.rgba) throw new Error("XCF export needs pixel data.");
+          layers.push({ name: layer.label || layer.id, rgba: layerRaster.rgba });
+        }
+        bytes = writeXcf(size.width, size.height, layers);
+      } else {
+        throw new Error(format.name + " raster export is not available yet.");
+      }
+    } else if (format.id === "svg") {
+      bytes = utf8Encode(svgPrepared);
+    } else if (format.id === "svg-plain") {
+      bytes = utf8Encode(stripInkscape(svgPrepared));
+    } else if (format.id === "svg-optimized") {
+      bytes = utf8Encode(optimizeSvg(svgPrepared, options));
+    } else if (format.id === "svgz") {
+      bytes = await gzipBytes(utf8Encode(svgPrepared));
+    } else if (format.id === "svgz-plain") {
+      bytes = await gzipBytes(utf8Encode(stripInkscape(svgPrepared)));
+    } else if (format.id === "pdf" || format.id === "pdf-capy" || format.id === "pdf-scribus") {
+      if (format.id === "pdf-capy") options.pdfVersion = "2.0";
+      bytes = writePdf(scene, options);
+    } else if (format.id === "ps") {
+      bytes = writePs(scene, options, false);
+    } else if (format.id === "eps") {
+      bytes = writePs(scene, options, true);
+    } else if (format.id === "pdf-latex" || format.id === "ps-latex" || format.id === "eps-latex") {
+      const latexOptions = Object.assign({}, options, { textToPath: "LaTeX" });
+      let drawing;
+      let drawingName;
+      let texName;
+      if (format.id === "pdf-latex") {
+        drawing = writePdf(scene, latexOptions);
+        drawingName = "drawing.pdf";
+        texName = "drawing.pdf_tex";
+      } else if (format.id === "ps-latex") {
+        drawing = writePs(scene, latexOptions, false);
+        drawingName = "drawing.ps";
+        texName = "drawing.ps_tex";
+      } else {
+        drawing = writePs(scene, latexOptions, true);
+        drawingName = "drawing.eps";
+        texName = "drawing.eps_tex";
+      }
+      bytes = zipStore([
+        { name: drawingName, data: drawing },
+        { name: texName, data: writeLatexCompanion(scene, drawingName, format.id === "pdf-latex") },
+      ]);
+    } else if (format.id === "sif") {
+      bytes = writeSif(scene);
+    } else if (format.id === "xaml") {
+      bytes = writeXaml(scene, options);
+    } else if (format.id === "zip-jessyink") {
+      const type = options.type === "png" ? "png" : "pdf";
+      const files = [];
+      const layerList = (state.layers && state.layers.length) ? state.layers : [{ id: "layer1", label: "Layer 1" }];
+      for (const layer of layerList) {
+        const name = `${layer.label || layer.id}.${type}`;
+        if (type === "pdf") {
+          files.push({ name, data: writePdf(collectScene({ width: state.width, height: state.height, layers: [layer], selection: [] }, options), options) });
+        } else {
+          if (typeof input.rasterize !== "function") throw new Error("JessyInk PNG export needs a canvas.");
+          const size = rasterSize(scene, Object.assign({}, options, { dpi: Number(options.resolution) || 92 }));
+          const raster = await input.rasterize({
+            svg: layerOnlySvg(svgPrepared, layer.id),
+            width: size.width,
+            height: size.height,
+            mimeType: "image/png",
+            needRgba: false,
+          });
+          files.push({ name, data: raster.bytes });
+        }
+      }
+      bytes = zipStore(files);
+    } else if (format.id === "dxf") {
+      bytes = writeDxf(scene, options, false);
+    } else if (format.id === "dxf12") {
+      bytes = writeDxf(scene, options, true);
+    } else if (format.id === "hpgl") {
+      bytes = writeHpgl(scene, options);
+    } else if (format.id === "pov") {
+      bytes = writePov(scene);
+    } else if (format.id === "odg") {
+      bytes = writeOdg(scene);
+    } else if (format.id === "tex") {
+      bytes = writeTex(scene);
+    } else if (format.id === "html") {
+      bytes = writeHtml(scene);
+    } else if (format.id === "fxg") {
+      bytes = writeFxg(scene, svgPrepared);
+    } else if (format.id === "emf") {
+      bytes = writeEmf(scene);
+    } else if (format.id === "wmf") {
+      bytes = writeWmf(scene);
+    } else if (format.id === "tar") {
+      bytes = writeTar(state, svgPrepared);
+    } else if (format.id === "zip") {
+      bytes = writeMediaZip(svgPrepared, options);
+    } else if (format.id === "gpl") {
+      bytes = writeGpl(scene);
+    } else {
+      throw new Error(format.name + " is not available yet.");
+    }
+
+    return {
+      format: format.id,
+      filename: "drawing" + extension,
+      mimeType,
+      extension,
+      bytes: asBytes(bytes),
+      warnings,
+      renderer: format.raster ? (input.rasterRenderer || "canvas") : "shared-js",
+      fallback: null,
+    };
+  }
+
+  return {
+    INKSCAPE_SOURCE,
+    FORMATS,
+    listExportFormats,
+    resolveFormat,
+    exportDocument,
+    encodeTiff,
+    encodeGif,
+    gzipBytes,
+    writeXcf,
+  };
+});
