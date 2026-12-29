@@ -166,6 +166,37 @@
       return null;
     }
 
+    parentOf(id, nodes, parent) {
+      const list = nodes || this.layers;
+      for (const obj of list) {
+        if (obj.id === id) return parent || null;
+        const found = this.parentOf(id, obj.children || [], obj);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    ancestors(id) {
+      const out = [];
+      let parent = this.parentOf(id);
+      while (parent) {
+        out.push(parent);
+        parent = this.parentOf(parent.id);
+      }
+      return out;
+    }
+
+    selectableId(id, currentId, inGroups) {
+      if (!id || inGroups) return id;
+      let current = id;
+      let parent = this.parentOf(current);
+      while (parent && parent.id !== currentId && parent.type === "group") {
+        current = parent.id;
+        parent = this.parentOf(current);
+      }
+      return current;
+    }
+
     replaceInTree(updated, nodes) {
       for (let i = 0; i < nodes.length; i++) {
         if (nodes[i].id === updated.id) {

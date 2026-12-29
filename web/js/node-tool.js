@@ -14,6 +14,9 @@
     let selectedNodes = new Set();
     let nodeTypes = {};
     let showHandles = true;
+    let editClip = true;
+    let editMask = true;
+    let sculptOrigin = null;
 
     function ensureToolbar() {
       let bar = document.getElementById("node-toolbar");
@@ -38,6 +41,11 @@
         '<button type="button" id="node-topath" title="Convert selected object to path">To path</button>',
         'X <input type="number" id="node-x" step="0.1"> Y <input type="number" id="node-y" step="0.1">',
         'D <input type="number" id="node-d" step="0.1" readonly>',
+        '<label class="check" title="Edit clipping paths"><input type="checkbox" id="node-clip" checked> Clip</label>',
+        '<label class="check" title="Edit masks"><input type="checkbox" id="node-mask" checked> Mask</label>',
+        '<button type="button" id="node-edit-clip" title="Edit the clipping path of the selection">Edit clip</button>',
+        '<button type="button" id="node-edit-mask" title="Edit the mask of the selection">Edit mask</button>',
+        '<button type="button" id="node-edit-object" title="Edit the object path">Edit object</button>',
       ].join(" ");
       document.getElementById("tool-controls").appendChild(bar);
       document.getElementById("node-insert").onclick = insertNode;
@@ -56,6 +64,11 @@
       document.getElementById("node-topath").onclick = async () => { await InkEngine.call("convertToPath"); await ed.syncFromEngine(); };
       document.getElementById("node-x").addEventListener("change", applyNodeXY);
       document.getElementById("node-y").addEventListener("change", applyNodeXY);
+      document.getElementById("node-clip").onchange = (evt) => { editClip = evt.target.checked; };
+      document.getElementById("node-mask").onchange = (evt) => { editMask = evt.target.checked; };
+      document.getElementById("node-edit-clip").onclick = () => setTarget("clip");
+      document.getElementById("node-edit-mask").onclick = () => setTarget("mask");
+      document.getElementById("node-edit-object").onclick = () => setTarget("object");
       return bar;
     }
 
@@ -68,6 +81,19 @@
 
     async function nodes() {
       return InkEngine.nodes();
+    }
+
+    async function setTarget(kind) {
+      await InkEngine.run("setNodeTarget", kind);
+      selectedNodes.clear();
+      await ed.syncFromEngine();
+    }
+
+    async function syncTarget() {
+      const obj = ed.selectedObjects()[0];
+      if (editClip && obj && obj.clipPath) await InkEngine.run("setNodeTarget", "clip");
+      else if (editMask && obj && obj.mask) await InkEngine.run("setNodeTarget", "mask");
+      else await InkEngine.run("setNodeTarget", "object");
     }
 
     async function refreshNodeXY() {
@@ -235,6 +261,22 @@
 
     function draw(overlay, svgEl, view, nodesCache) {
       const list = nodesCache || [];
+      const selected = ed.selectedObjects()[0];
+      if (selected && selected.pathEffect) {
+        overlay.appendChild(svgEl("path", {
+          d: selected.originalD || selected.d || "",
+          fill: "none", stroke: "#0000ff", "stroke-opacity": 0.6, "stroke-width": 1 / view.scale,
+        }));
+      }
+      if (list.length && selected && (selected.clipPath || selected.mask)) {
+        const d = list.map((n, i) => {
+          if (n.type === "C") return (i ? "C " : "M ") + (i ? n.x1 + " " + n.y1 + " " + n.x2 + " " + n.y2 + " " : "") + n.x + " " + n.y;
+          return (i ? "L " : "M ") + n.x + " " + n.y;
+        }).join(" ") + (list[list.length - 1] && list[list.length - 1].close ? " Z" : "");
+        overlay.appendChild(svgEl("path", {
+          d, fill: "none", stroke: "#00aa66", "stroke-width": 1.2 / view.scale,
+        }));
+      }
       list.forEach((n) => {
         if (showHandles && (n.type === "C" || n.type === "Q") && (selectedNodes.has(n.i) || selectedNodes.has(n.i - 1) || !selectedNodes.size)) {
           overlay.appendChild(svgEl("line", { x1: n.x, y1: n.y, x2: n.x1, y2: n.y1, stroke: "#2b6cb0", "stroke-width": 1 / view.scale }));
@@ -313,7 +355,8 @@
         } else if (!selectedNodes.has(i)) {
           selectedNodes = new Set([i]);
         }
-        ctx.setDrag({ kind: data.handle ? "handle" : "node", node: i, handle: Number(data.handle || 0), last: p });
+        sculptOrigin = { x: p.x, y: p.y, node: i, positions: null };
+        ctx.setDrag({ kind: data.handle ? "handle" : "node", node: i, handle: Number(data.handle || 0), last: p, start: p });
         await InkEngine.call("beginUndo");
         ed.paint();
         refreshNodeXY();
@@ -330,6 +373,10 @@
       if (id) {
         await InkEngine.call("select", id, snapshot.shiftKey ? 1 : 0);
         await InkEngine.call("convertToPath");
+        const obj = ed.scene.find(id);
+        if (editClip && obj && obj.clipPath) await InkEngine.run("setNodeTarget", "clip");
+        else if (editMask && obj && obj.mask) await InkEngine.run("setNodeTarget", "mask");
+        else await InkEngine.run("setNodeTarget", "object");
         selectedNodes.clear();
         await ed.syncFromEngine();
         return true;
@@ -345,19 +392,38 @@
       const p = ctx.p;
       if (!drag) return false;
       if (drag.kind === "node") {
-        const dx = p.x - (drag.last ? drag.last.x : p.x);
-        const dy = p.y - (drag.last ? drag.last.y : p.y);
         const list = await nodes();
         const movers = selectedNodes.size ? [...selectedNodes] : [drag.node];
-        for (const i of movers) {
-          const n = list.find((item) => item.i === i);
-          if (!n) continue;
-          let x = n.x + dx, y = n.y + dy;
-          if (evt.ctrlKey) {
-            if (Math.abs(dx) > Math.abs(dy)) y = n.y;
-            else x = n.x;
+        if (evt.altKey && movers.length > 1) {
+          if (!drag.sculptBase) {
+            drag.sculptBase = list.map((n) => ({ i: n.i, x: n.x, y: n.y }));
+            drag.sculptGrab = drag.sculptBase.find((n) => n.i === drag.node) || drag.sculptBase[0];
+            drag.sculptFar = Math.max(...movers.map((i) => {
+              const n = drag.sculptBase.find((item) => item.i === i);
+              return n ? Math.hypot(n.x - drag.sculptGrab.x, n.y - drag.sculptGrab.y) : 0;
+            }), 1);
           }
-          await InkEngine.call("moveNode", i, x, y);
+          const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+          for (const i of movers) {
+            const base = drag.sculptBase.find((n) => n.i === i);
+            if (!base) continue;
+            const dist = Math.hypot(base.x - drag.sculptGrab.x, base.y - drag.sculptGrab.y);
+            const frac = 0.5 + 0.5 * Math.cos(Math.PI * dist / drag.sculptFar);
+            await InkEngine.call("moveNode", i, base.x + dx * frac, base.y + dy * frac);
+          }
+        } else {
+          const dx = p.x - (drag.last ? drag.last.x : p.x);
+          const dy = p.y - (drag.last ? drag.last.y : p.y);
+          for (const i of movers) {
+            const n = list.find((item) => item.i === i);
+            if (!n) continue;
+            let x = n.x + dx, y = n.y + dy;
+            if (evt.ctrlKey) {
+              if (Math.abs(dx) > Math.abs(dy)) y = n.y;
+              else x = n.x;
+            }
+            await InkEngine.call("moveNode", i, x, y);
+          }
         }
         drag.last = p;
         await ed.syncFromEngine();
@@ -504,7 +570,7 @@
 
     global.addEventListener("ink-sync", refreshToolbar);
     document.getElementById("toolbox").addEventListener("click", () => setTimeout(refreshToolbar, 0));
-    global.InkNode = { draw, onDown, onMove, onUp, onDblClick, refreshToolbar, selectedNodes: () => selectedNodes };
+    global.InkNode = { draw, onDown, onMove, onUp, onDblClick, refreshToolbar, syncTarget, selectedNodes: () => selectedNodes };
     refreshToolbar();
   });
 })(window);

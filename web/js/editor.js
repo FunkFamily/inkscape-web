@@ -114,8 +114,36 @@
     return scene.hit(x, y);
   }
 
+  function hitSelectable(x, y, inGroups) {
+    const id = preciseHit(x, y);
+    return scene.selectableId(id, scene.currentLayer || (state && state.currentLayer), inGroups);
+  }
+
   function selectedObjects() {
     return (state.selection || []).map((id) => scene.find(id)).filter(Boolean);
+  }
+
+  function unionBox(id) {
+    const item = scene.drawList.find((d) => d.id === id);
+    if (item) return { ...item.box };
+    const obj = scene.find(id);
+    if (!obj) return null;
+    let box = null;
+    const walk = (node) => {
+      const leaf = scene.drawList.find((d) => d.id === node.id);
+      if (leaf) {
+        if (!box) box = { ...leaf.box };
+        else {
+          box.x0 = Math.min(box.x0, leaf.box.x0);
+          box.y0 = Math.min(box.y0, leaf.box.y0);
+          box.x1 = Math.max(box.x1, leaf.box.x1);
+          box.y1 = Math.max(box.y1, leaf.box.y1);
+        }
+      }
+      (node.children || []).forEach(walk);
+    };
+    walk(obj);
+    return box;
   }
 
   function bboxOfSelection() {
@@ -123,14 +151,14 @@
     if (!ids.length) return null;
     let box = null;
     ids.forEach((id) => {
-      const item = scene.drawList.find((d) => d.id === id);
+      const item = unionBox(id);
       if (!item) return;
-      if (!box) box = { ...item.box };
+      if (!box) box = { ...item };
       else {
-        box.x0 = Math.min(box.x0, item.box.x0);
-        box.y0 = Math.min(box.y0, item.box.y0);
-        box.x1 = Math.max(box.x1, item.box.x1);
-        box.y1 = Math.max(box.y1, item.box.y1);
+        box.x0 = Math.min(box.x0, item.x0);
+        box.y0 = Math.min(box.y0, item.y0);
+        box.x1 = Math.max(box.x1, item.x1);
+        box.y1 = Math.max(box.y1, item.y1);
       }
     });
     if (!box) return null;
@@ -177,6 +205,10 @@
       document.getElementById("snap-page").checked = namedview.snapPage;
       const snapNodes = document.getElementById("snap-nodes");
       if (snapNodes) snapNodes.checked = namedview.snapNodes;
+      [["snap-align", "snapAlign"], ["snap-dist", "snapDistribute"], ["snap-perp", "snapPerp"], ["snap-tang", "snapTang"], ["snap-clip", "snapClip"], ["snap-mask", "snapMask"]].forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = !!namedview[key];
+      });
       document.getElementById("show-grid").checked = namedview.showgrid;
       document.getElementById("show-guides").checked = namedview.showguides;
     }
@@ -447,8 +479,13 @@
     if (tool !== "pen") pen = null;
     if (tool !== "pencil") pencil = null;
     if (tool !== "calligraphy") calligraphy = null;
-    if (tool === "node") nodesCache = await InkEngine.nodes();
+    if (tool === "node") {
+      if (window.InkNode && window.InkNode.syncTarget) await window.InkNode.syncTarget();
+      nodesCache = await InkEngine.nodes();
+    }
     updateToolControls();
+    if (window.InkSelect && window.InkSelect.refreshToolbar) window.InkSelect.refreshToolbar();
+    if (window.InkNode && window.InkNode.refreshToolbar) window.InkNode.refreshToolbar();
     paint();
   }
 
@@ -562,7 +599,8 @@
       }
       if ((tool === "select" || tool === "picker") && window.InkSelect) {
         await window.InkSelect.onDown({
-          p, raw, snapshot, data, preciseHit,
+          p, raw, snapshot, data,
+          preciseHit: (x, y) => hitSelectable(x, y, snapshot.ctrlKey),
           setDrag: (next) => { drag = next; },
         });
         return;
@@ -1079,6 +1117,11 @@
   });
   wrap.addEventListener("wheel", (evt) => {
     evt.preventDefault();
+    if (evt.altKey && tool === "select" && window.InkSelect && window.InkSelect.cycleAt) {
+      const p = clientToDoc(evt);
+      window.InkSelect.cycleAt(p, evt.deltaY, evt.shiftKey);
+      return;
+    }
     const factor = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
     const p = clientToDoc(evt);
     view.scale = Math.min(32, Math.max(0.1, view.scale * factor));
@@ -1172,6 +1215,12 @@
       "snap-bbox": "snapBBox",
       "snap-page": "snapPage",
       "snap-nodes": "snapNodes",
+      "snap-align": "snapAlign",
+      "snap-dist": "snapDistribute",
+      "snap-perp": "snapPerp",
+      "snap-tang": "snapTang",
+      "snap-clip": "snapClip",
+      "snap-mask": "snapMask",
       "show-grid": "showgrid",
       "show-guides": "showguides",
     };
@@ -1202,6 +1251,8 @@
         await saveNamedview();
       });
     }
+    const gridEditorBtn = document.getElementById("grid-editor-btn");
+    if (gridEditorBtn) gridEditorBtn.onclick = () => InkSnap.editGrid();
   }
 
   function bindRulers() {
@@ -1264,6 +1315,16 @@
         namedview.showguides = !namedview.showguides;
         await saveNamedview();
       }
+    }
+    if (ctrl && evt.key === "Enter" && window.InkSelect) {
+      evt.preventDefault();
+      await window.InkSelect.enterGroup();
+      return;
+    }
+    if (ctrl && (evt.key === "Backspace" || evt.key === "Delete") && window.InkSelect) {
+      evt.preventDefault();
+      await window.InkSelect.exitGroup();
+      return;
     }
     if (evt.key === "Delete" || evt.key === "Backspace") { await InkEngine.call("deleteSelection"); await syncFromEngine(); }
     if (ctrl && evt.key.toLowerCase() === "z") {
@@ -1375,7 +1436,7 @@
       setNamedview: (nv) => { namedview = nv; },
       saveNamedview, syncFromEngine, setTool, paint, bboxOfSelection,
       selectedObjects, setStatus, exportPng, runBool, pages: () => pages,
-      preciseHit, clientToDoc,
+      preciseHit, hitSelectable, clientToDoc,
       setPages: (next) => { pages = next; },
       clipboard,
     };
