@@ -29,7 +29,7 @@ These counts are for this export build, started from the tools-and-dialogs edito
 | Menu items | 226 | 0 | 226 | 50 | 176 |
 | Actions | 349 | 0 | 349 | 32 | 317 |
 | Shortcuts | 280 | 0 | 280 | 51 | 229 |
-| Export formats | 33 | 11 | 22 | 22 | 0 |
+| Export formats | 33 | 12 | 21 | 21 | 0 |
 
 Honest notes:
 
@@ -37,7 +37,7 @@ Honest notes:
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and grids are closer to Inkscape 1.5-dev, including a 10 px tolerance, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
-- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Eleven export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, optimized SVG, PNG, TIFF, PDF, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
+- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Twelve export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, optimized SVG, PNG, TIFF, PDF, WebP, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
 
 Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & Distribute, Transform, Text & Font, XML Editor, Path Effects/LPEs, Filters, Export, Document Properties, Swatches, Symbols, Preferences. They are included below under the names Inkscape itself uses.
 
@@ -992,7 +992,7 @@ Shortcut binding count: 280.
 
 ## Export formats
 
-Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Eleven rows passed.
+Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Twelve rows passed.
 
 | Kind | Extension | Id | Name | Source | Status | Notes |
 |---|---|---|---|---|---|---|
@@ -1009,7 +1009,7 @@ Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and
 | extension | `.svg` | `org.inkscape.output.scour_inkscape` | Optimized SVG Output | `output_scour.inx` | parity | Compared with desktop Scour output. Bytes matched. Scour itself is not run in the browser. |
 | extension | `.tar` | `org.inkscape.output.tar_layers` | Collection of SVG files One per root layer | `tar_layers.inx` | simplified | Browser writes a layer tar. Compared with desktop Inkscape; bytes differed. |
 | extension | `.tiff` | `org.inkscape.raster.tiff_output` | Export to TIFF | `raster_output_tiff.inx` | parity | Compared with the desktop raster pipeline: Inkscape PNG, then the TIFF extension. Pixels matched. |
-| extension | `.webp` | `org.inkscape.raster.webp_output` | Export to WebP | `raster_output_webp.inx` | simplified | Browser writes WebP. Compared with the desktop raster pipeline; pixels differed. |
+| extension | `.webp` | `org.inkscape.raster.webp_output` | Export to WebP | `raster_output_webp.inx` | parity | Compared with the desktop raster pipeline: Inkscape PNG, then the WebP extension. Pixels matched. |
 | extension | `.xaml` | `org.inkscape.output.xaml_output` | XAML Output | `other/extension-xaml/inkxaml/svg2xaml.inx` | simplified | Browser writes XAML. Desktop XAML export crashed on the sample (`IndexError` in the XAML extension), so this row was not compared. |
 | extension | `.xcf` | `org.ekips.output.gimp_xcf` | GIMP XCF | `gimp_xcf.inx` | simplified | Browser writes XCF from pixels. GIMP is not installed here, so this row was not compared. GIMP cannot run inside a browser. |
 | extension | `.zip` | `jessyink.export` | JessyInk zipped pdf or png output | `jessyink_export.inx` | simplified | Browser writes a layer zip. Desktop JessyInk export wrote an empty zip because its nested Inkscape call failed on this computer. Not a match. |
@@ -1030,7 +1030,7 @@ Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and
 | internal | `.tex` | `org.inkscape.output.latex` | LaTeX Output | `latex-pstricks-out.cpp` | parity | Compared with desktop Inkscape LaTeX. Bytes matched. |
 | internal | `.wmf` | `org.inkscape.output.wmf` | WMF Output | `wmf-inout.cpp` | simplified | Browser writes WMF. Compared with desktop Inkscape after drawing both files to PNG; page sizes differed. |
 
-Export row count: 33. Match count: 11. Compared and different: 19. Not compared: 3.
+Export row count: 33. Match count: 12. Compared and different: 18. Not compared: 3.
 
 Notes from source, not from memory:
 

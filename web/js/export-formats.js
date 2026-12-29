@@ -1987,6 +1987,171 @@
     return zipStore(files);
   }
 
+  function encodeWebpLossless(width, height, rgba) {
+    const pixels = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba);
+    const bits = [];
+    let acc = 0;
+    let nbits = 0;
+    const writeBits = (value, count) => {
+      acc |= (value & ((1 << count) - 1)) << nbits;
+      nbits += count;
+      while (nbits >= 8) {
+        bits.push(acc & 255);
+        acc >>= 8;
+        nbits -= 8;
+      }
+    };
+    const reverseBits = (value, count) => {
+      let out = 0;
+      for (let i = 0; i < count; i++) out |= ((value >> i) & 1) << (count - 1 - i);
+      return out;
+    };
+    const huffmanLengths = (freq, alphabet) => {
+      const lengths = new Array(alphabet).fill(0);
+      const nodes = [];
+      for (let i = 0; i < alphabet; i++) if (freq[i]) nodes.push({ sym: i, freq: freq[i], left: null, right: null });
+      if (!nodes.length) {
+        lengths[0] = 1;
+        return lengths;
+      }
+      if (nodes.length === 1) {
+        lengths[nodes[0].sym] = 1;
+        return lengths;
+      }
+      const build = (items) => {
+        const heap = items.map((item) => ({ freq: item.freq, node: item }));
+        while (heap.length > 1) {
+          heap.sort((a, b) => a.freq - b.freq || 0);
+          const a = heap.shift();
+          const b = heap.shift();
+          heap.push({ freq: a.freq + b.freq, node: { left: a.node, right: b.node } });
+        }
+        const out = new Array(alphabet).fill(0);
+        const walk = (node, depth) => {
+          if (node.sym != null) out[node.sym] = Math.max(1, depth);
+          else {
+            walk(node.left, depth + 1);
+            walk(node.right, depth + 1);
+          }
+        };
+        walk(heap[0].node, 0);
+        return out;
+      };
+      let built = build(nodes);
+      let guard = 0;
+      while (Math.max(...built) > 15 && guard < 32) {
+        for (const node of nodes) node.freq = Math.max(1, Math.ceil(node.freq / 2) + 1);
+        built = build(nodes);
+        guard++;
+      }
+      return built;
+    };
+    const canonical = (lengths) => {
+      const codes = new Array(lengths.length).fill(0);
+      const maxLen = Math.max(...lengths, 0);
+      const blCount = new Array(maxLen + 1).fill(0);
+      for (const len of lengths) if (len) blCount[len]++;
+      const nextCode = new Array(maxLen + 1).fill(0);
+      let code = 0;
+      for (let len = 1; len <= maxLen; len++) {
+        code = (code + (blCount[len - 1] || 0)) << 1;
+        nextCode[len] = code;
+      }
+      for (let sym = 0; sym < lengths.length; sym++) {
+        const len = lengths[sym];
+        if (!len) continue;
+        codes[sym] = reverseBits(nextCode[len], len);
+        nextCode[len]++;
+      }
+      return codes;
+    };
+    const writePrefix = (lengths, alphabet) => {
+      const used = [];
+      for (let i = 0; i < alphabet; i++) if (lengths[i]) used.push(i);
+      if (used.length <= 2 && used.every((sym) => sym <= 255)) {
+        writeBits(1, 1);
+        writeBits(used.length - 1, 1);
+        const first = used[0] || 0;
+        if (first <= 1) {
+          writeBits(0, 1);
+          writeBits(first, 1);
+        } else {
+          writeBits(1, 1);
+          writeBits(first, 8);
+        }
+        if (used.length === 2) writeBits(used[1], 8);
+        return canonical(lengths);
+      }
+      writeBits(0, 1);
+      const order = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+      const clFreq = new Array(19).fill(0);
+      for (let i = 0; i < alphabet; i++) clFreq[lengths[i]]++;
+      const clLengths = huffmanLengths(clFreq, 19);
+      let last = 4;
+      for (let i = 0; i < 19; i++) if (clLengths[order[i]]) last = i + 1;
+      const numCodeLengths = Math.max(4, last);
+      writeBits(numCodeLengths - 4, 4);
+      for (let i = 0; i < numCodeLengths; i++) writeBits(clLengths[order[i]], 3);
+      writeBits(0, 1);
+      const clCodes = canonical(clLengths);
+      for (let i = 0; i < alphabet; i++) writeBits(clCodes[lengths[i]], clLengths[lengths[i]]);
+      return canonical(lengths);
+    };
+
+    let alphaUsed = 0;
+    const freqG = new Array(280).fill(0);
+    const freqR = new Array(256).fill(0);
+    const freqB = new Array(256).fill(0);
+    const freqA = new Array(256).fill(0);
+    for (let i = 0; i < pixels.length; i += 4) {
+      freqR[pixels[i]]++;
+      freqG[pixels[i + 1]]++;
+      freqB[pixels[i + 2]]++;
+      freqA[pixels[i + 3]]++;
+      if (pixels[i + 3] !== 255) alphaUsed = 1;
+    }
+    writeBits(width - 1, 14);
+    writeBits(height - 1, 14);
+    writeBits(alphaUsed, 1);
+    writeBits(0, 3);
+    writeBits(0, 1); // no transform
+    writeBits(0, 1); // no color cache
+    writeBits(0, 1); // one prefix group
+    const lenG = huffmanLengths(freqG, 280);
+    const lenR = huffmanLengths(freqR, 256);
+    const lenB = huffmanLengths(freqB, 256);
+    const lenA = huffmanLengths(freqA, 256);
+    const lenD = huffmanLengths(new Array(40).fill(0), 40);
+    const codeG = writePrefix(lenG, 280);
+    const codeR = writePrefix(lenR, 256);
+    const codeB = writePrefix(lenB, 256);
+    const codeA = writePrefix(lenA, 256);
+    writePrefix(lenD, 40);
+    for (let i = 0; i < pixels.length; i += 4) {
+      const r = pixels[i];
+      const g = pixels[i + 1];
+      const b = pixels[i + 2];
+      const a = pixels[i + 3];
+      if (lenG[g]) writeBits(codeG[g], lenG[g] === 1 && freqG[g] === pixels.length / 4 ? 0 : lenG[g]);
+      if (lenR[r]) writeBits(codeR[r], lenR[r] === 1 && freqR[r] === pixels.length / 4 ? 0 : lenR[r]);
+      if (lenB[b]) writeBits(codeB[b], lenB[b] === 1 && freqB[b] === pixels.length / 4 ? 0 : lenB[b]);
+      if (lenA[a]) writeBits(codeA[a], lenA[a] === 1 && freqA[a] === pixels.length / 4 ? 0 : lenA[a]);
+    }
+    if (nbits) bits.push(acc & 255);
+    const payload = new Uint8Array(1 + bits.length);
+    payload[0] = 0x2f;
+    payload.set(bits, 1);
+    const chunkSize = payload.length;
+    const riffSize = 4 + 8 + chunkSize + (chunkSize & 1);
+    const out = new Uint8Array(8 + riffSize);
+    out.set([0x52, 0x49, 0x46, 0x46], 0);
+    out[4] = riffSize & 255; out[5] = (riffSize >> 8) & 255; out[6] = (riffSize >> 16) & 255; out[7] = (riffSize >> 24) & 255;
+    out.set([0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c], 8);
+    out[16] = chunkSize & 255; out[17] = (chunkSize >> 8) & 255; out[18] = (chunkSize >> 16) & 255; out[19] = (chunkSize >> 24) & 255;
+    out.set(payload, 20);
+    return out;
+  }
+
   function encodeTiff(width, height, rgba) {
     const pixels = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba);
     const ifdOffset = 8;
@@ -2307,11 +2472,23 @@ ${shapes.join("\n")}
         background: options.background || (format.id === "jpeg" ? "#ffffff" : null),
         backgroundOpacity: options.backgroundOpacity,
         box: size.box,
-        needRgba: format.id === "tiff" || format.id === "gif" || format.id === "xcf",
+        needRgba: format.id === "tiff" || format.id === "gif" || format.id === "xcf" || format.id === "webp",
       });
-      if (format.id === "png" || format.id === "png-optimized" || format.id === "jpeg" || format.id === "webp") {
+      if (format.id === "png" || format.id === "png-optimized" || format.id === "jpeg") {
         bytes = asBytes(raster.bytes);
         mimeType = raster.mimeType || format.mimeType;
+      } else if (format.id === "webp") {
+        if (!raster.rgba) throw new Error("WebP export needs pixel data.");
+        const webpPixels = raster.rgba instanceof Uint8Array ? new Uint8Array(raster.rgba) : new Uint8Array(raster.rgba);
+        for (let i = 0; i < webpPixels.length; i += 4) {
+          if (webpPixels[i + 3] === 0) {
+            webpPixels[i] = 0;
+            webpPixels[i + 1] = 0;
+            webpPixels[i + 2] = 0;
+          }
+        }
+        bytes = encodeWebpLossless(raster.width, raster.height, webpPixels);
+        mimeType = "image/webp";
       } else if (format.id === "tiff") {
         bytes = encodeTiff(raster.width, raster.height, raster.rgba);
       } else if (format.id === "gif") {
@@ -2450,6 +2627,7 @@ ${shapes.join("\n")}
     resolveFormat,
     exportDocument,
     encodeTiff,
+    encodeWebpLossless,
     encodeGif,
     gzipBytes,
     writeXcf,
