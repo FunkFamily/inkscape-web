@@ -1,0 +1,28 @@
+/* Filter Editor and Filter Gallery */
+.filter-editor { display: flex; flex-direction: column; gap: 8px; }
+.filter-editor h3 { margin: 8px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.filter-list, .filter-prim-list, .filter-gallery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 140px;
+  overflow: auto;
+  border: 1px solid #222;
+  background: #2a2a2a;
+}
+.filter-list li, .filter-prim-list li, .filter-gallery-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.filter-list li.active, .filter-prim-list li.active, .filter-gallery-list li.active {
+  background: #3d5a78;
+}
+.filter-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.filter-params label { font-size: 12px; }
+.filter-params input[type="text"], .filter-gallery input[type="search"] { width: 100%; }
+.filter-gallery-cats { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.filter-gallery-cats button.active { background: #3d5a78; }

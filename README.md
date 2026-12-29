@@ -18,7 +18,7 @@ Open the editor in a browser and:
 - Snap to the grid, guides, object boxes, and the page
 - Drag guides from the rulers, and turn the page grid on or off
 - Combine shapes with Union, Difference, Intersection, and the other Path menu booleans
-- Open dialogs such as Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Export, and Document Properties
+- Open dialogs such as Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Export, Document Properties, Filter Editor, and Filter Gallery
 - Open and save SVG files that Inkscape can open
 - Export PNG and SVG
 - Use an Inkscape-like window: menus, toolbox, rulers, right-hand dialog dock, floating panels, colour palette, and status bar
@@ -50,7 +50,9 @@ Any static file host also works. Point it at the `web/` folder.
 4. Click **Union**. The two shapes become one path.
 5. Open **Object → Align and Distribute** and try an align button.
 6. Tick **Page grid** on the snap bar. Drag a guide down from the top ruler.
-7. Click **Save** to download the file. You can open that file in desktop Inkscape.
+7. Select a shape, open **Filters → Filter Editor**, click **New**, then **Add Effect** with Gaussian Blur. The shape should soften.
+8. Or open **Filters → Filter Gallery**, pick a named filter such as Inset, and click **Apply**.
+9. Click **Save** to download the file. You can open that file in desktop Inkscape.
 
 A sample file is in `web/samples/two-rects.svg`. Use **Open** to load it.
 

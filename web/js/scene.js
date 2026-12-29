@@ -123,6 +123,10 @@
         if (raw) box = transformBox(raw, world);
       }
       if (!box) return;
+      if (obj.filter) {
+        const pad = 32;
+        box = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
+      }
       const item = { id: obj.id, obj, box, z: obj._z };
       this.drawList.push(item);
       this.insertHash(item);

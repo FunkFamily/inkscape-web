@@ -25,8 +25,8 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 |---|---:|---:|---:|---:|---:|
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
-| Menu items | 226 | 0 | 226 | 50 | 176 |
-| Actions | 349 | 0 | 349 | 32 | 317 |
+| Menu items | 226 | 0 | 226 | 52 | 174 |
+| Actions | 349 | 0 | 349 | 33 | 316 |
 | Shortcuts | 280 | 0 | 280 | 51 | 229 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
@@ -92,8 +92,8 @@ Tool count: 26.
 | `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
 | `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
 | `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
-| `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
-| `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
+| `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists Inkscape's 213 preset filters and copies the chosen preset onto the selection. Desktop Inkscape 1.2.2 rendered the same Inset preset to identical PNG pixels, but the browser canvas does not match those Cairo pixels, and this is not the GTK gallery. |
+| `FilterEffects` | Filter Editor | EffectsActions | simplified | Can create filters, add Inkscape filter primitives, edit parameters, and set the automatic filter region. A Gaussian blur of size 2 matched desktop Inkscape 1.2.2 region numbers and PNG pixels when Inkscape rendered the saved SVG. The browser canvas still does not match those pixels, and this is not the GTK Filter Editor. |
 | `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Dialog opens. Python extensions do not run. |
 | `CloneTiler` | Tiled Clones | EffectsActions | simplified | Creates a simple grid of duplicates. Not full tiled clones. |
 | `Symbols` | Symbols | Assets | simplified | Can store the selection and stamp copies. |
@@ -312,9 +312,9 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Text | Remove Manual Kerns | `app.text-unkern` | not started |
 | Text | Text to Glyphs | `app.text-convert-to-glyphs` | not started |
 | Text | Check Spelling... | `win.dialog-open` | not started |
-| Filters | Filter Gallery... | `win.dialog-open` | not started |
+| Filters | Filter Gallery... | `win.dialog-open` | simplified | Opens Filter Gallery with Inkscape's preset filters. |
 | Filters | Filter Editor... | `win.dialog-open` | simplified | Opens Filter Editor. |
-| Filters | Remove Filters | `app.edit-remove-filter` | not started |
+| Filters | Remove Filters | `app.edit-remove-filter` | simplified | Removes the filter from the selection. Desktop Inkscape also stops filtering the object, but this build leaves an empty `filter=""` attribute. |
 | Extensions | Previous Extension | `app.last-effect` | not started |
 | Extensions | Previous Extension Settings... | `app.last-effect-pref` | not started |
 | Extensions | Extension Gallery... | `win.dialog-open` | not started |
@@ -418,7 +418,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `document-save-template` | Save Template |  | not started |
 | `duplicate` | Duplicate | <primary>d | simplified | Ctrl+D duplicates the selection. |
 | `duplicate-transform` | Duplicate and Transform | <primary><alt>d | not started |
-| `edit-remove-filter` | Remove Filters |  | not started |
+| `edit-remove-filter` | Remove Filters |  | simplified | Filters → Remove Filters takes the filter off the selection. Not identical SVG output. |
 | `element-a-open-link` | Open link |  | not started |
 | `element-image-crop` | Crop image to clip |  | not started |
 | `element-image-edit` | Edit externally |  | not started |

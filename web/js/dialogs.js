@@ -177,18 +177,6 @@
     <p class="hint">These effects rewrite the path. They are not Inkscape live path effects yet.</p>
   `);
 
-  body("filters", `
-    <label>Filter
-      <select id="filter-kind">
-        <option value="blur">Blur</option>
-        <option value="shadow">Drop shadow</option>
-      </select>
-    </label>
-    <label>Amount <input type="number" id="filter-amount" value="4" min="0" step="0.5"></label>
-    <button type="button" id="filter-apply">Apply</button>
-    <button type="button" id="filter-remove">Remove filters</button>
-  `);
-
   body("symbols", `
     <button type="button" id="sym-add">Add selection as symbol</button>
     <ul id="sym-list"></ul>
@@ -217,11 +205,6 @@
     <button type="button" id="trace-go" disabled>OK</button>
   `);
 
-  body("gallery", `
-    <p class="hint">Filter Gallery lists common filters. Choose one, then apply it in Filter Editor.</p>
-    <button type="button" data-filter-pick="blur">Blur</button>
-    <button type="button" data-filter-pick="shadow">Drop shadow</button>
-  `);
 
   body("resources", `
     <pre id="resources-text" class="hint"></pre>
@@ -554,27 +537,6 @@
       }
       await ed.syncFromEngine();
     };
-
-    document.getElementById("filter-apply").onclick = async () => {
-      const kind = document.getElementById("filter-kind").value;
-      const amt = Number(document.getElementById("filter-amount").value) || 4;
-      const id = "filter" + Date.now();
-      const bodyXml = kind === "shadow"
-        ? `<filter id="${id}"><feDropShadow dx="2" dy="2" stdDeviation="${amt}"/></filter>`
-        : `<filter id="${id}"><feGaussianBlur stdDeviation="${amt}"/></filter>`;
-      await InkEngine.run("setDefs", `<defs id="defs1">${bodyXml}</defs>`);
-      await InkEngine.run("setAttr", "filter", "url(#" + id + ")");
-      await ed.syncFromEngine();
-    };
-    document.getElementById("filter-remove").onclick = async () => {
-      await InkEngine.run("setAttr", "filter", "");
-      await ed.syncFromEngine();
-    };
-    document.querySelectorAll("[data-filter-pick]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.getElementById("filter-kind").value = btn.dataset.filterPick;
-      });
-    });
 
     const symbols = [];
     document.getElementById("sym-add").onclick = async () => {
