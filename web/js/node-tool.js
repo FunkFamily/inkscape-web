@@ -437,7 +437,7 @@
         const movers = selectedNodes.size ? [...selectedNodes].map((key) => findSelected(list, key)).filter(Boolean) : [list.find((n) => n.i === drag.node && (!drag.id || n.id === drag.id))].filter(Boolean);
         if (evt.altKey && movers.length > 1) {
           if (!drag.sculptBase) {
-            drag.sculptBase = list.map((n) => ({ id: n.id, i: n.i, x: n.x, y: n.y }));
+            drag.sculptBase = list.map((n) => ({ id: n.id, i: n.i, x: n.x, y: n.y, x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 }));
             drag.sculptGrab = drag.sculptBase.find((n) => n.i === drag.node && (!drag.id || n.id === drag.id)) || drag.sculptBase[0];
             drag.sculptFar = Math.max(...movers.map((n) => Math.hypot(n.x - drag.sculptGrab.x, n.y - drag.sculptGrab.y)), 1);
           }
@@ -448,6 +448,31 @@
             const dist = Math.hypot(base.x - drag.sculptGrab.x, base.y - drag.sculptGrab.y);
             const frac = 0.5 + 0.5 * Math.cos(Math.PI * dist / drag.sculptFar);
             await moveNodeOn(n, base.x + dx * frac, base.y + dy * frac);
+            const sculptPoint = (hx, hy) => {
+              if (hx == null || hy == null) return null;
+              const eps = 1e-3;
+              const fall = (px, py) => {
+                const d = Math.hypot(px - drag.sculptGrab.x, py - drag.sculptGrab.y);
+                return 0.5 + 0.5 * Math.cos(Math.PI * d / drag.sculptFar);
+              };
+              const f0 = fall(base.x, base.y);
+              const fx = fall(base.x + eps, base.y);
+              const fy = fall(base.x, base.y + eps);
+              const np = { x: base.x + dx * f0, y: base.y + dy * f0 };
+              const npx = { x: base.x + eps + dx * fx, y: base.y + dy * fx };
+              const npy = { x: base.x + dx * fy, y: base.y + eps + dy * fy };
+              const ddx = { x: (npx.x - np.x) / eps, y: (npx.y - np.y) / eps };
+              const ddy = { x: (npy.x - np.x) / eps, y: (npy.y - np.y) / eps };
+              return {
+                x: np.x + ddx.x * (hx - base.x) + ddy.x * (hy - base.y),
+                y: np.y + ddx.y * (hx - base.x) + ddy.y * (hy - base.y),
+              };
+            };
+            const inH = sculptPoint(base.x2, base.y2);
+            if (inH) await moveHandleOn(n, 2, inH.x, inH.y);
+            const next = drag.sculptBase.find((item) => item.id === n.id && item.i === n.i + 1);
+            const outH = next ? sculptPoint(next.x1, next.y1) : null;
+            if (outH) await moveHandleOn(n, 1, outH.x, outH.y);
           }
         } else {
           const dx = p.x - (drag.last ? drag.last.x : p.x);

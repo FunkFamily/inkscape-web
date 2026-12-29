@@ -70,6 +70,7 @@
         }
         await InkEngine.call("beginUndo");
         await InkEngine.call("translate", x - box.x, y - box.y);
+        await transformPaints([1, 0, 0, 1, x - box.x, y - box.y]);
         const next = ed.bboxOfSelection();
         if (next && next.w && next.h && w > 0 && h > 0) {
           await scaleSelection(w / next.w, h / next.h, next.x, next.y);
@@ -143,9 +144,83 @@
       return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
     }
 
+    function paintIds(obj) {
+      const ids = [];
+      [obj && obj.fill, obj && obj.stroke].forEach((value) => {
+        const m = /^url\(#([^)]+)\)$/.exec(value || "");
+        if (m) ids.push(m[1]);
+      });
+      return ids;
+    }
+
+    function applyPoint(m, x, y) {
+      return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
+    }
+
+    function mul(a, b) {
+      return [
+        a[0] * b[0] + a[2] * b[1],
+        a[1] * b[0] + a[3] * b[1],
+        a[0] * b[2] + a[2] * b[3],
+        a[1] * b[2] + a[3] * b[3],
+        a[0] * b[4] + a[2] * b[5] + a[4],
+        a[1] * b[4] + a[3] * b[5] + a[5],
+      ];
+    }
+
+    function parsePaintTransform(text) {
+      let m = [1, 0, 0, 1, 0, 0];
+      const re = /translate\(\s*([-\d.]+)(?:[ ,]+([-\d.]+))?\s*\)|matrix\(\s*([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)\s*\)/g;
+      const ops = [];
+      let hit;
+      while ((hit = re.exec(text || ""))) {
+        if (hit[1] != null) ops.push([1, 0, 0, 1, Number(hit[1]), Number(hit[2] || 0)]);
+        else ops.push([Number(hit[3]), Number(hit[4]), Number(hit[5]), Number(hit[6]), Number(hit[7]), Number(hit[8])]);
+      }
+      for (let i = ops.length - 1; i >= 0; i--) m = mul(m, ops[i]);
+      return m;
+    }
+
+    async function transformPaints(matrix) {
+      if (!state.scaleGradient && !state.scalePattern) return;
+      let defs = await InkEngine.query("defs") || (ed.scene && ed.scene.defs) || "";
+      const ids = new Set();
+      const sel = (ed.state() && ed.state().selection) || [];
+      const objs = sel.map((id) => ed.scene.find(id) || ((ed.scene.drawList || []).find((item) => item.id === id) || {}).obj).filter(Boolean);
+      objs.forEach((obj) => paintIds(obj).forEach((id) => ids.add(id)));
+      if (!ids.size) {
+        const svg = await InkEngine.saveSvg();
+        sel.forEach((id) => {
+          const block = new RegExp("id=\"" + id + "\"[\\s\\S]*?(?:fill|stroke)=\"url\\(#([^)]+)\\)\"").exec(svg)
+            || new RegExp("(?:fill|stroke)=\"url\\(#([^)]+)\\)\"[\\s\\S]*?id=\"" + id + "\"").exec(svg);
+          if (block) ids.add(block[1]);
+        });
+      }
+      if (!ids.size) return;
+      ids.forEach((id) => {
+        const re = new RegExp("(<(linearGradient|radialGradient|pattern)\\b[^>]*id=\"" + id + "\"[^>]*>)", "i");
+        defs = defs.replace(re, (tag) => {
+          const kind = /pattern/i.test(tag) ? "pattern" : "gradient";
+          if (kind === "gradient" && !state.scaleGradient) return tag;
+          if (kind === "pattern" && !state.scalePattern) return tag;
+          let next = tag;
+          const attr = kind === "pattern" ? "patternTransform" : "gradientTransform";
+          const existing = new RegExp(attr + "=\"([^\"]+)\"").exec(next);
+          const composed = existing ? mul(matrix, parsePaintTransform(existing[1])) : matrix;
+          const pureMove = Math.abs(composed[0] - 1) < 1e-9 && Math.abs(composed[1]) < 1e-9 && Math.abs(composed[2]) < 1e-9 && Math.abs(composed[3] - 1) < 1e-9;
+          const matrixText = pureMove ? ("translate(" + composed[4] + "," + composed[5] + ")") : ("matrix(" + composed.join(" ") + ")");
+          if (existing) next = next.replace(existing[0], attr + "=\"" + matrixText + "\"");
+          else next = next.replace(/\/?>$/, (end) => " " + attr + "=\"" + matrixText + "\"" + end);
+          return next;
+        });
+      });
+      await InkEngine.run("setDefs", defs);
+    }
+
     async function scaleSelection(sx, sy, ox, oy) {
       const before = ed.selectedObjects().map((o) => ({ id: o.id, sw: o.strokeWidth || 0 }));
       await InkEngine.call("scale", sx, sy, ox, oy);
+      await transformPaints([sx, 0, 0, sy, ox - sx * ox, oy - sy * oy]);
       if (state.scaleStroke) {
         const factor = Math.sqrt(Math.abs(sx * sy)) || 1;
         for (const item of before) {
@@ -163,6 +238,9 @@
       const c = centerOf(box);
       await InkEngine.call("beginUndo");
       await InkEngine.call("rotate", deg, c.x, c.y);
+      const rad = deg * Math.PI / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      await transformPaints([cos, sin, -sin, cos, c.x - cos * c.x + sin * c.y, c.y - sin * c.x - cos * c.y]);
       await InkEngine.call("endUndo");
       await ed.syncFromEngine();
     }
@@ -170,6 +248,12 @@
     async function flip(dir) {
       await InkEngine.call("beginUndo");
       await InkEngine.run("flip", dir);
+      const box = ed.bboxOfSelection();
+      if (box) {
+        const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        if (dir === "horizontal") await transformPaints([-1, 0, 0, 1, 2 * cx, 0]);
+        else await transformPaints([1, 0, 0, -1, 0, 2 * cy]);
+      }
       await InkEngine.call("endUndo");
       await ed.syncFromEngine();
     }
@@ -335,6 +419,7 @@
           ed.setStatus("Move; with Ctrl to confine to horizontal or vertical; with Alt to move by grid increments");
         }
         await InkEngine.call("translate", dx, dy);
+        await transformPaints([1, 0, 0, 1, dx, dy]);
         drag.last = { x: drag.last.x + dx, y: drag.last.y + dy };
         if (evt.code === "Space" || drag.stamp) {
           /* stamp handled on keydown */
@@ -399,6 +484,9 @@
         let deg = ((a1 - a0) * 180) / Math.PI;
         if (evt.ctrlKey || evt.altKey) deg = Math.round(deg / 15) * 15;
         await InkEngine.call("rotate", deg, cx, cy);
+        const rad = deg * Math.PI / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        await transformPaints([cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy]);
         ed.setStatus("Rotate: " + deg.toFixed(2) + "°; with Ctrl or Alt to snap angle; with Shift to rotate around the opposite corner");
         await ed.syncFromEngine();
         return true;
@@ -432,6 +520,7 @@
           if (drag.handle === "w") ox = drag.box.x + drag.box.w;
         }
         await InkEngine.run("skew", "", "", skx, sky, ox, oy);
+        await transformPaints([1, sky, skx, 1, ox - ox - skx * oy, oy - sky * ox - oy]);
         ed.setStatus("Skew; with Alt to snap angle; with Shift to skew around the opposite side");
         await ed.syncFromEngine();
         return true;
@@ -580,6 +669,7 @@
       if (!(ed.state() && ed.state().selection && ed.state().selection.length)) return;
       await InkEngine.call("beginUndo");
       await InkEngine.call("translate", dx, dy);
+      await transformPaints([1, 0, 0, 1, dx, dy]);
       await InkEngine.call("endUndo");
       await ed.syncFromEngine();
     }
@@ -625,7 +715,7 @@
 
     global.InkSelect = {
       draw, onDown, onMove, onUp, onDblClick, refreshToolbar, state, stamp, itemsInBox, geomBox,
-      enterGroup, exitGroup, cycleAt,
+      enterGroup, exitGroup, cycleAt, transformPaints,
     };
     refreshToolbar();
   });

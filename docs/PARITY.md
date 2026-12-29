@@ -35,7 +35,7 @@ Honest notes:
 
 - All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
-- Snapping, guides, and grids were rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). They are closer, including intersection snap, snap marks, and status text. They are still not the full desktop snap engine.
+- Snapping, guides, and grids were rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). They are closer, including intersection snap, grid-guide intersection snap, snap marks, and status text. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
 
@@ -45,8 +45,8 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 
 | Tool | Source enum | Status | Notes |
 |---|---|---|---|
-| Select | `TOOLS_SELECT` | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). The Select toolbar now has stroke, corners, gradient, and pattern toggles, units, lock, and context controls that disable with no selection. Ctrl scale uses the smaller factor, Alt-drag moves by grid increments, and Shift-skew uses the opposite side. Still not the GTK toolbar, and gradient/pattern transforms are toggles only. |
-| Node | `TOOLS_NODES` | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Handle drags now move the matching Bézier control, smooth/symmetric handles keep the opposite handle, and more than one selected path can be edited. Still not the desktop Node GUI, including handle sculpt transforms. |
+| Select | `TOOLS_SELECT` | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). The Select toolbar now has stroke, corners, gradient, and pattern toggles, units, lock, and context controls that disable with no selection. Ctrl scale uses the smaller factor, Alt-drag moves by grid increments, and Shift-skew uses the opposite side. Moving an object now writes `gradientTransform` or `patternTransform` when those toggles are on, matching the 1.5-dev translate result. Still not the GTK toolbar, and shared paints are not cloned the way desktop Inkscape clones a pattern href. |
+| Node | `TOOLS_NODES` | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Handle drags now move the matching Bézier control, smooth/symmetric handles keep the opposite handle, and more than one selected path can be edited. Alt-drag sculpting now applies the desktop local affine approximation to node handles. Still not the desktop Node GUI. |
 | Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
 | Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
 | Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
@@ -1043,7 +1043,7 @@ Notes from source, not from memory:
 
 | Area | Status | Notes |
 |---|---|---|
-| Snapping | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Path intersections can snap, and the canvas shows a snap mark plus status text for the snap target. This is still not Inkscape's SnapManager. |
+| Snapping | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Path intersections, guide intersections, and grid-guide intersections can snap. Path snap now follows H/V/A commands. The canvas shows a snap mark plus status text. This is still not Inkscape's SnapManager. |
 | Guides | simplified | Guides drag from the rulers, persist in namedview, and open a guideline editor with X, Y, angle, label, color, lock, relative change, duplicate, and delete. The desktop GTK guide dialog is not one-for-one. |
 | Grids | simplified | Rectangular and axonometric grids draw, and origin plus spacing persist in namedview. A slice grid editor covers type, origin, spacing, angles, and major lines. Document Properties grid controls belong to the dialogs slice and were left alone. |
 | SVG output identical to desktop Inkscape | not started | Combined editor writes SVG that desktop Inkscape can open. That is not identity. |

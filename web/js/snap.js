@@ -198,6 +198,8 @@
       tangent: "Snap to tangent",
       "path-intersection": "Snap to path intersection",
       "path-guide-intersection": "Snap to path and guide intersection",
+      "guide-intersection": "Snap to guide intersection",
+      "grid-guide-intersection": "Snap to grid and guide intersection",
     };
     return labels[kind] || (kind ? "Snap to " + kind : "Snap");
   }
@@ -217,9 +219,25 @@
   }
 
   function pathPoints(d) {
-    const nums = String(d || "").match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || [];
+    const tokens = String(d || "").match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
     const pts = [];
-    for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: Number(nums[i]), y: Number(nums[i + 1]) });
+    let i = 0, cx = 0, cy = 0, sx = 0, sy = 0, cmd = "M";
+    const num = () => Number(tokens[i++]);
+    while (i < tokens.length) {
+      if (/^[MmLlHhVvCcSsQqTtAaZz]$/.test(tokens[i])) cmd = tokens[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const c = cmd.toUpperCase();
+      if (c === "Z") { cx = sx; cy = sy; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "H") { const x = num(); cx = rel ? cx + x : x; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "V") { const y = num(); cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "C") { num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "S" || c === "Q") { num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "A") { num(); num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      const x = num(), y = num();
+      cx = rel ? cx + x : x; cy = rel ? cy + y : y;
+      if (c === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; }
+      pts.push({ x: cx, y: cy });
+    }
     return pts;
   }
 
@@ -246,7 +264,11 @@
         out.kind = kind;
       }
     }
+    function isPointSnap(kind) {
+      return /intersect|corner|node|center|mid|cusp|smooth|origin/.test(kind || "");
+    }
     function considerX(x, kind, tol) {
+      if (out.snapped && isPointSnap(out.kind)) return;
       const d = Math.abs(p.x - x);
       if (d <= (tol || best) && d <= best) {
         best = d;
@@ -256,6 +278,7 @@
       }
     }
     function considerY(y, kind, tol) {
+      if (out.snapped && isPointSnap(out.kind)) return;
       const d = Math.abs(p.y - y);
       if (d <= (tol || best) && d <= best) {
         best = d;
@@ -391,6 +414,36 @@
           });
         });
       }
+    }
+    if (nv.snapGuides && nv.showguides && (nv.guides || []).length > 1) {
+      for (let i = 0; i < nv.guides.length; i++) {
+        for (let j = i + 1; j < nv.guides.length; j++) {
+          const a = nv.guides[i], b = nv.guides[j];
+          const hit = segmentIntersection(
+            { x: a.x - (a.ox || 0) * 1e5, y: a.y - (a.oy || 0) * 1e5 },
+            { x: a.x + (a.ox || 0) * 1e5, y: a.y + (a.oy || 0) * 1e5 },
+            { x: b.x - (b.ox || 0) * 1e5, y: b.y - (b.oy || 0) * 1e5 },
+            { x: b.x + (b.ox || 0) * 1e5, y: b.y + (b.oy || 0) * 1e5 }
+          );
+          if (hit) consider(hit.x, hit.y, "guide-intersection", guideTol);
+        }
+      }
+    }
+    if (nv.snapGrids && nv.snapGuides && nv.showguides) {
+      (nv.grids || []).forEach((g) => {
+        if (!g.enabled || g.type === "axonomgrid") return;
+        (nv.guides || []).forEach((guide) => {
+          const horiz = Math.abs(guide.oy) > Math.abs(guide.ox) && Math.abs(guide.ox) < 1e-9;
+          const vert = Math.abs(guide.ox) >= Math.abs(guide.oy) && Math.abs(guide.oy) < 1e-9;
+          if (vert) {
+            const y = nearest(p.y, g.originy, g.spacingy);
+            consider(guide.x, y, "grid-guide-intersection", Math.max(gridTol, guideTol));
+          } else if (horiz) {
+            const x = nearest(p.x, g.originx, g.spacingx);
+            consider(x, guide.y, "grid-guide-intersection", Math.max(gridTol, guideTol));
+          }
+        });
+      });
     }
     if (nv.snapAlign && scene && scene.drawList) {
       scene.drawList.forEach((item) => {
