@@ -26,6 +26,18 @@
     { id: "org.inkscape.color.blackandwhite", name: "Black and white", file: "color_blackandwhite.py", kind: "effect", run: true, note: "Turns selected colours black or white." },
     { id: "org.inkscape.filter.add_nodes", name: "Add Nodes", file: "addnodes.py", kind: "effect", run: true, note: "Adds nodes to selected paths." },
     { id: "org.cutlings.clean_up_path", name: "Clean up path", file: "clean_up_path.py", kind: "effect", run: true, note: "Cleans selected paths." },
+    { id: "org.inkscape.color.desaturate", name: "Desaturate", file: "color_desaturate.py", kind: "effect", category: "Color", run: true, note: "Reduces colour saturation." },
+    { id: "org.inkscape.color.lesslight", name: "Less lightness", file: "color_lesslight.py", kind: "effect", category: "Color", run: true, note: "Darkens selected colours in HSL." },
+    { id: "org.inkscape.color.morelight", name: "More lightness", file: "color_morelight.py", kind: "effect", category: "Color", run: true, note: "Lightens selected colours in HSL." },
+    { id: "org.inkscape.color.lesshue", name: "Less hue", file: "color_lesshue.py", kind: "effect", category: "Color", run: true, note: "Shifts hue down." },
+    { id: "org.inkscape.color.morehue", name: "More hue", file: "color_morehue.py", kind: "effect", category: "Color", run: true, note: "Shifts hue up." },
+    { id: "org.inkscape.color.lesssaturation", name: "Less saturation", file: "color_lesssaturation.py", kind: "effect", category: "Color", run: true, note: "Reduces saturation." },
+    { id: "org.inkscape.color.moresaturation", name: "More saturation", file: "color_moresaturation.py", kind: "effect", category: "Color", run: true, note: "Increases saturation." },
+    { id: "org.inkscape.color.removeblue", name: "Remove blue", file: "color_removeblue.py", kind: "effect", category: "Color", run: true, note: "Removes the blue channel." },
+    { id: "org.inkscape.color.removegreen", name: "Remove green", file: "color_removegreen.py", kind: "effect", category: "Color", run: true, note: "Removes the green channel." },
+    { id: "org.inkscape.color.removered", name: "Remove red", file: "color_removered.py", kind: "effect", category: "Color", run: true, note: "Removes the red channel." },
+    { id: "org.inkscape.flatten", name: "Flatten beziers", file: "flatten.py", kind: "effect", category: "Modify Path", run: true, note: "Flattens curves in selected paths." },
+    { id: "org.inkscape.straightseg", name: "Straighten segments", file: "straightseg.py", kind: "effect", category: "Modify Path", run: true, note: "Straightens nearly straight segments." },
   ];
 
   let pyodide = null;
@@ -157,7 +169,7 @@ im.save("/tmp-input.png", dpi=(96, 96))
       "org.ekips.output.hpgl_output",
       "org.inkscape.output.synfig_export",
     ].includes(ext.id);
-    if (needsPaths || ext.id === "org.inkscape.filter.add_nodes" || ext.id === "org.cutlings.clean_up_path") {
+    if (needsPaths || ext.id === "org.inkscape.filter.add_nodes" || ext.id === "org.cutlings.clean_up_path" || ext.id === "org.inkscape.flatten" || ext.id === "org.inkscape.straightseg") {
       if (needsPaths) await InkEngine.run("selectAllLayers");
       await InkEngine.call("convertToPath");
       await ed.syncFromEngine();
@@ -243,27 +255,60 @@ sys.stdout, sys.stderr = _stdout, _stderr
   function fillDialog() {
     const body = document.querySelector('.dialog-body[data-dialog="extensions"]');
     if (!body) return;
-    const rows = EXTENSIONS.map((ext) => {
-      const status = ext.run ? "runs" : "does not run";
-      const cls = ext.run ? "ext-status-run" : "ext-status-no";
-      return `<button type="button" data-ext="${ext.id}" ${ext.run ? "" : ""}>
-        ${ext.name} — <span class="${cls}">${status}</span>
-      </button>`;
-    }).join("");
     body.innerHTML = `
-      <p class="hint">These are real Inkscape extensions. Python ones run in this browser with Pyodide, on your machine. Pick one to try it.</p>
-      <div class="ext-list">${rows}</div>
+      <p class="hint">These are real Inkscape extensions. Python ones run in this browser with Pyodide, on your machine. Search or pick a category, then run one.</p>
+      <input class="ext-search" id="ext-search" type="search" placeholder="Search extensions">
+      <div class="ext-cats" id="ext-cats"></div>
+      <div class="ext-list" id="ext-list"></div>
       <div id="ext-log" class="ext-log">Python loads the first time you run an extension.</div>
     `;
-    body.querySelectorAll("[data-ext]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const ext = EXTENSIONS.find((e) => e.id === btn.dataset.ext);
-        runExtension(ext).catch((err) => {
-          log(String(err && err.message ? err.message : err));
-          window.InkEditor.setStatus("Extension failed.");
+    const cats = ["All", "Export", "Color", "Modify Path", "Cannot run"];
+    const catBox = document.getElementById("ext-cats");
+    cats.forEach((cat) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = cat;
+      b.dataset.cat = cat;
+      if (cat === "All") b.classList.add("active");
+      catBox.appendChild(b);
+    });
+    function categoryOf(ext) {
+      if (!ext.run) return "Cannot run";
+      if (ext.category) return ext.category;
+      if (ext.kind === "effect") return ext.file.indexOf("color_") === 0 ? "Color" : "Modify Path";
+      return "Export";
+    }
+    function renderList() {
+      const q = (document.getElementById("ext-search").value || "").toLowerCase();
+      const active = (catBox.querySelector("button.active") || {}).dataset?.cat || "All";
+      const list = document.getElementById("ext-list");
+      list.innerHTML = EXTENSIONS.filter((ext) => {
+        const cat = categoryOf(ext);
+        if (active !== "All" && cat !== active) return false;
+        return !q || ext.name.toLowerCase().includes(q) || ext.id.toLowerCase().includes(q);
+      }).map((ext) => {
+        const status = ext.run ? "runs" : "does not run";
+        const cls = ext.run ? "ext-status-run" : "ext-status-no";
+        return `<button type="button" data-ext="${ext.id}">${ext.name} — <span class="${cls}">${status}</span></button>`;
+      }).join("");
+      list.querySelectorAll("[data-ext]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ext = EXTENSIONS.find((e) => e.id === btn.dataset.ext);
+          runExtension(ext).catch((err) => {
+            log(String(err && err.message ? err.message : err));
+            window.InkEditor.setStatus("Extension failed.");
+          });
         });
       });
+    }
+    document.getElementById("ext-search").addEventListener("input", renderList);
+    catBox.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        catBox.querySelectorAll("button").forEach((el) => el.classList.toggle("active", el === btn));
+        renderList();
+      });
     });
+    renderList();
   }
 
   function ready(fn) {

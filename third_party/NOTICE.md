@@ -47,6 +47,30 @@ Taken from Inkscape commit `4c39eccb3adaa568a8b535c4a522058c57405a65`:
 `engine/src/inkscape-filterset.cpp` is that filterset file with the GdkPixbuf
 include replaced so it can compile for the browser. The filter math is unchanged.
 
+## Inkscape SIOX and pixel-art tracing
+
+Taken from Inkscape commit `4c39eccb3adaa568a8b535c4a522058c57405a65`:
+
+- `src/trace/siox.*`, `cielab.*`
+
+`siox.h` and `siox.cpp` keep the SIOX algorithm. The GdkPixbuf constructor was
+replaced with packed RGBA input so the same code can run in the browser.
+
+## libdepixelize
+
+- Origin: Inkscape's libdepixelize submodule
+- Upstream: https://gitlab.com/inkscape/devel/libdepixelize
+- License: LGPL-2.1-or-later or GPL-2.0-or-later
+- Used for Trace Bitmap pixel-art mode.
+
+## Autotrace
+
+- Origin: Autotrace 0.40.0, the version reported by desktop Inkscape 1.5-dev
+- Upstream: https://github.com/autotrace/autotrace
+- License: GPL-2.0-or-later and LGPL-2.1-or-later
+- Native Trace Bitmap can call Autotrace. The browser build does not include
+  Autotrace, because Autotrace needs GLib.
+
 ## Inkscape extensions and inkex
 
 Taken from the Inkscape extensions submodule commit

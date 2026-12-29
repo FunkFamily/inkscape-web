@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Native Trace Bitmap smoke test. Compares path count and a known curve start
-# against the desktop Inkscape 1.4.2 multi-scan result for the sample picture.
+# against the desktop Inkscape 1.5-dev multi-scan result for the sample picture.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NATIVE="$ROOT/build/trace/ink-trace-native"

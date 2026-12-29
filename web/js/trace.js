@@ -125,17 +125,66 @@
   function transformPath(d, info, pixelW, pixelH) {
     const sx = (info.w || pixelW) / pixelW;
     const sy = (info.h || pixelH) / pixelH;
-    return d.replace(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi, (num, offset, str) => {
-      // Pair numbers as x,y. Commands in our tracer output are M/L/C/Z only.
-      return num;
-    }).replace(/([MLC])([^MLCZ]*)/gi, (all, cmd, rest) => {
-      const nums = rest.trim().split(/[\s,]+/).filter(Boolean).map(Number);
-      const out = [];
-      for (let i = 0; i + 1 < nums.length; i += 2) {
-        out.push((info.x + nums[i] * sx).toFixed(4), (info.y + nums[i + 1] * sy).toFixed(4));
+    const tokens = String(d || "").match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
+    let i = 0;
+    let cx = 0;
+    let cy = 0;
+    let startX = 0;
+    let startY = 0;
+    const out = [];
+    const mapX = (x) => (info.x + x * sx).toFixed(4);
+    const mapY = (y) => (info.y + y * sy).toFixed(4);
+    const num = () => Number(tokens[i++]);
+    while (i < tokens.length) {
+      const cmd = tokens[i++];
+      if (!/[A-Za-z]/.test(cmd)) break;
+      const rel = cmd === cmd.toLowerCase();
+      const up = cmd.toUpperCase();
+      if (up === "Z") {
+        out.push("Z");
+        cx = startX;
+        cy = startY;
+        continue;
       }
-      return cmd + " " + out.join(" ");
-    });
+      if (up === "H") {
+        const x = rel ? cx + num() : num();
+        cx = x;
+        out.push("L", mapX(cx), mapY(cy));
+        continue;
+      }
+      if (up === "V") {
+        const y = rel ? cy + num() : num();
+        cy = y;
+        out.push("L", mapX(cx), mapY(cy));
+        continue;
+      }
+      const take = up === "C" ? 6 : up === "S" || up === "Q" ? 4 : up === "A" ? 7 : 2;
+      const vals = [];
+      for (let n = 0; n < take; n++) vals.push(num());
+      if (up === "M" || up === "L" || up === "T") {
+        const x = rel ? cx + vals[0] : vals[0];
+        const y = rel ? cy + vals[1] : vals[1];
+        cx = x;
+        cy = y;
+        if (up === "M") {
+          startX = cx;
+          startY = cy;
+        }
+        out.push(up === "M" ? "M" : "L", mapX(cx), mapY(cy));
+      } else if (up === "C") {
+        const pts = [];
+        for (let n = 0; n < 6; n += 2) {
+          pts.push(rel ? cx + vals[n] : vals[n], rel ? cy + vals[n + 1] : vals[n + 1]);
+        }
+        cx = pts[4];
+        cy = pts[5];
+        out.push("C", mapX(pts[0]), mapY(pts[1]), mapX(pts[2]), mapY(pts[3]), mapX(pts[4]), mapY(pts[5]));
+      } else {
+        // Pixel-art and Autotrace emit M/L/C/H/V/Z. Keep any other command from dropping the path.
+        out.push(up);
+      }
+    }
+    return out.join(" ");
   }
 
   function selectedImage(ed) {
@@ -168,8 +217,15 @@
   }
 
   function dialogOptions() {
+    const page = document.querySelector(".trace-tab.active")?.dataset.page || "single";
+    let kind = 0;
+    if (page === "pixel") kind = document.getElementById("trace-voronoi").checked ? 9 : 10;
+    else if (page === "multi") kind = Number(document.getElementById("trace-kind-multi").value) || 4;
+    else kind = Number(document.getElementById("trace-kind").value) || 0;
+    const sioxEl = page === "multi" ? document.getElementById("trace-siox-multi") : document.getElementById("trace-siox");
     return {
-      kind: Number(document.getElementById("trace-kind").value) || 0,
+      page,
+      kind,
       invert: document.getElementById("trace-invert").checked ? 1 : 0,
       colors: Number(document.getElementById("trace-colors").value) || 8,
       brightness: Number(document.getElementById("trace-brightness").value) || 0.45,
@@ -182,7 +238,41 @@
       corners: document.getElementById("trace-corners-on").checked ? (Number(document.getElementById("trace-corners").value) || 1) : 0,
       optimize: document.getElementById("trace-opt-on").checked ? 1 : 0,
       tolerance: Number(document.getElementById("trace-opt").value) || 0.2,
+      siox: sioxEl && sioxEl.checked ? 1 : 0,
+      atFilter: Number(document.getElementById("trace-at-filter").value) || 4,
+      atError: Number(document.getElementById("trace-at-error").value) || 2,
+      paCurves: Number(document.getElementById("trace-pa-curves").value) || 1,
+      paIslands: Number(document.getElementById("trace-pa-islands").value) || 5,
+      paSparse1: Number(document.getElementById("trace-pa-sparse1").value) || 4,
+      paSparse2: Number(document.getElementById("trace-pa-sparse2").value) || 1,
+      paOptimize: document.getElementById("trace-pa-optimize").checked ? 1 : 0,
     };
+  }
+
+  function sioxMask(ed, picked, width, height) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, width, height);
+    const sx = width / Math.max(picked.info.w, 1);
+    const sy = height / Math.max(picked.info.h, 1);
+    const selected = new Set((ed.state() && ed.state().selection) || []);
+    const walk = (nodes) => {
+      (nodes || []).forEach((obj) => {
+        if (obj.type === "layer" || obj.type === "group") walk(obj.children);
+        else if (selected.has(obj.id) && obj.id !== picked.obj.id && obj.d) {
+          ctx.save();
+          ctx.scale(sx, sy);
+          ctx.translate(-picked.info.x, -picked.info.y);
+          ctx.fillStyle = "#fff";
+          ctx.fill(new Path2D(obj.d));
+          ctx.restore();
+        }
+      });
+    };
+    walk(ed.scene.layers);
+    return ctx.getImageData(0, 0, width, height);
   }
 
   async function runTrace(previewOnly) {
@@ -198,13 +288,46 @@
     const opt = dialogOptions();
     const ptr = mod._malloc(pix.rgba.data.length);
     mod.HEAPU8.set(pix.rgba.data, ptr);
-    const json = mod.UTF8ToString(mod._ink_trace_rgba(
-      ptr, pix.width, pix.height,
-      opt.kind, opt.invert, opt.colors,
-      opt.brightness, 0, opt.canny,
-      opt.scans, opt.stack, opt.smooth, opt.removeBg,
-      opt.speckles, opt.corners, opt.optimize, opt.tolerance
-    ));
+    if (opt.siox) {
+      if (!mod._ink_siox_rgba) throw new Error("SIOX is not in this tracer build.");
+      const mask = sioxMask(ed, picked, pix.width, pix.height);
+      const maskPtr = mod._malloc(mask.data.length);
+      mod.HEAPU8.set(mask.data, maskPtr);
+      const ok = mod._ink_siox_rgba(ptr, pix.width, pix.height, maskPtr);
+      mod._free(maskPtr);
+      if (!ok) {
+        mod._free(ptr);
+        throw new Error("SIOX needs the picture and at least one shape above it.");
+      }
+    }
+    let json;
+    if (opt.kind === 6 || opt.kind === 7 || opt.kind === 8) {
+      if (!mod._ink_trace_autotrace) {
+        mod._free(ptr);
+        throw new Error("Autotrace and centreline tracing are not in this browser build.");
+      }
+      const colors = opt.kind === 8 ? opt.scans + 1 : 2;
+      json = mod.UTF8ToString(mod._ink_trace_autotrace(
+        ptr, pix.width, pix.height, colors, opt.kind === 7 ? 1 : 0, opt.atFilter, opt.atError
+      ));
+    } else if (opt.kind === 9 || opt.kind === 10) {
+      if (!mod._ink_trace_depixelize) {
+        mod._free(ptr);
+        throw new Error("Pixel-art tracing is not in this browser build.");
+      }
+      json = mod.UTF8ToString(mod._ink_trace_depixelize(
+        ptr, pix.width, pix.height, opt.kind === 9 ? 1 : 0,
+        opt.paCurves, opt.paIslands, opt.paSparse1, opt.paSparse2, opt.paOptimize
+      ));
+    } else {
+      json = mod.UTF8ToString(mod._ink_trace_rgba(
+        ptr, pix.width, pix.height,
+        opt.kind, opt.invert, opt.colors,
+        opt.brightness, 0, opt.canny,
+        opt.scans, opt.stack, opt.smooth, opt.removeBg,
+        opt.speckles, opt.corners, opt.optimize, opt.tolerance
+      ));
+    }
     mod._free(ptr);
     const result = JSON.parse(json);
     if (!result.ok) throw new Error(result.error || "Trace failed");
@@ -226,8 +349,15 @@
       ctx.translate(-picked.info.x, -picked.info.y);
       paths.forEach((p) => {
         const fill = /fill:(#[0-9a-fA-F]{6})/.exec(p.style);
-        ctx.fillStyle = fill ? fill[1] : "#000";
-        ctx.fill(new Path2D(p.d));
+        const stroke = /stroke:(#[0-9a-fA-F]{6})/.exec(p.style);
+        if (stroke) {
+          ctx.strokeStyle = stroke[1];
+          ctx.lineWidth = 1;
+          ctx.stroke(new Path2D(p.d));
+        } else {
+          ctx.fillStyle = fill ? fill[1] : "#000";
+          ctx.fill(new Path2D(p.d));
+        }
       });
       ctx.restore();
     }
@@ -241,8 +371,9 @@
       const id = await InkEngine.call("addPath", p.d);
       await InkEngine.call("select", id, 0);
       const fill = /fill:(#[0-9a-fA-F]{6})/.exec(p.style);
-      await InkEngine.call("setFill", fill ? fill[1] : "#000000");
-      await InkEngine.call("setStroke", "none");
+      const stroke = /stroke:(#[0-9a-fA-F]{6})/.exec(p.style);
+      await InkEngine.call("setFill", stroke ? "none" : (fill ? fill[1] : "#000000"));
+      await InkEngine.call("setStroke", stroke ? stroke[1] : "none");
       ids.push(id);
     }
     if (ids.length) await InkEngine.call("select", ids.join(","), 0);
@@ -283,37 +414,73 @@
     const body = document.querySelector('.dialog-body[data-dialog="trace"]');
     if (!body) return;
     body.innerHTML = `
-      <p class="hint">Place a picture, select it, then trace it into paths you can edit. Tracing runs in this browser with Potrace, the same tracer Inkscape uses for these modes.</p>
+      <p class="hint">Select a picture, then trace it into paths you can edit. The modes match Inkscape's Trace Bitmap dialog. Tracing runs in this browser.</p>
       <label>Picture <input type="file" id="trace-file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"></label>
-      <label>Single scan
-        <select id="trace-kind">
-          <option value="0">Brightness cutoff</option>
-          <option value="1">Edge detection</option>
-          <option value="2">Colour quantization</option>
-          <option value="4">Colours (multi scan)</option>
-          <option value="5">Greys (multi scan)</option>
-          <option value="3">Brightness steps</option>
-        </select>
-      </label>
-      <label>Brightness threshold <input type="number" id="trace-brightness" min="0" max="1" step="0.01" value="0.45"></label>
-      <label>Edge threshold <input type="number" id="trace-canny" min="0" max="1" step="0.01" value="0.65"></label>
-      <label>Colours / scans <input type="number" id="trace-scans" min="2" max="64" value="8"></label>
-      <label>Quantization colours <input type="number" id="trace-colors" min="2" max="64" value="8"></label>
-      <label class="check"><input type="checkbox" id="trace-invert"> Invert image</label>
-      <label class="check"><input type="checkbox" id="trace-smoothscan" checked> Smooth colours</label>
-      <label class="check"><input type="checkbox" id="trace-stack" checked> Stack scans</label>
-      <label class="check"><input type="checkbox" id="trace-removebg"> Remove background</label>
-      <label class="check"><input type="checkbox" id="trace-speckles-on" checked> Suppress speckles</label>
-      <label>Speckle size <input type="number" id="trace-speckles" min="0" max="100" value="2"></label>
+      <div class="trace-tabs">
+        <button type="button" class="trace-tab active" data-page="single">Single scan</button>
+        <button type="button" class="trace-tab" data-page="multi">Multiple scans</button>
+        <button type="button" class="trace-tab" data-page="pixel">Pixel art</button>
+      </div>
+      <div class="trace-page" data-page="single">
+        <label>Detection mode
+          <select id="trace-kind">
+            <option value="0">Brightness cutoff</option>
+            <option value="1">Edge detection</option>
+            <option value="2">Color quantization</option>
+            <option value="6">Autotrace</option>
+            <option value="7">Centerline tracing (autotrace)</option>
+          </select>
+        </label>
+        <label>Brightness threshold <input type="number" id="trace-brightness" min="0" max="1" step="0.01" value="0.45"></label>
+        <label>Edge threshold <input type="number" id="trace-canny" min="0" max="1" step="0.01" value="0.65"></label>
+        <label>Quantization colours <input type="number" id="trace-colors" min="2" max="64" value="8"></label>
+        <label>Autotrace filter iterations <input type="number" id="trace-at-filter" min="1" max="20" value="4"></label>
+        <label>Autotrace error threshold <input type="number" id="trace-at-error" min="1" max="10" step="0.1" value="2"></label>
+        <label class="check"><input type="checkbox" id="trace-invert"> Invert image</label>
+        <label class="check"><input type="checkbox" id="trace-siox"> SIOX foreground selection</label>
+      </div>
+      <div class="trace-page" data-page="multi" hidden>
+        <label>Scan mode
+          <select id="trace-kind-multi">
+            <option value="3">Brightness steps</option>
+            <option value="4" selected>Colors</option>
+            <option value="5">Grays</option>
+            <option value="8">Autotrace (slower)</option>
+          </select>
+        </label>
+        <label>Scans <input type="number" id="trace-scans" min="2" max="256" value="8"></label>
+        <label class="check"><input type="checkbox" id="trace-smoothscan" checked> Smooth</label>
+        <label class="check"><input type="checkbox" id="trace-stack" checked> Stack scans</label>
+        <label class="check"><input type="checkbox" id="trace-removebg"> Remove background</label>
+        <label class="check"><input type="checkbox" id="trace-siox-multi"> SIOX foreground selection</label>
+      </div>
+      <div class="trace-page" data-page="pixel" hidden>
+        <label class="check"><input type="radio" name="trace-pa" id="trace-voronoi" checked> Voronoi</label>
+        <label class="check"><input type="radio" name="trace-pa" id="trace-bspline"> B-splines</label>
+        <label>Curves <input type="number" id="trace-pa-curves" min="-10" max="10" step="0.2" value="1"></label>
+        <label>Islands <input type="number" id="trace-pa-islands" min="-20" max="20" value="5"></label>
+        <label>Window radius <input type="number" id="trace-pa-sparse1" min="2" max="8" value="4"></label>
+        <label>Multiplier <input type="number" id="trace-pa-sparse2" min="-10" max="10" step="0.2" value="1"></label>
+        <label class="check"><input type="checkbox" id="trace-pa-optimize"> Optimize</label>
+        <p class="hint">Pixel art can make up to one path per pixel. Use it on small pixel drawings.</p>
+      </div>
+      <label class="check"><input type="checkbox" id="trace-speckles-on" checked> Speckles</label>
+      <label>Speckle size <input type="number" id="trace-speckles" min="0" max="1000" value="2"></label>
       <label class="check"><input type="checkbox" id="trace-corners-on" checked> Smooth corners</label>
       <label>Corner threshold <input type="number" id="trace-corners" min="0" max="1.34" step="0.01" value="1"></label>
-      <label class="check"><input type="checkbox" id="trace-opt-on" checked> Optimize paths</label>
+      <label class="check"><input type="checkbox" id="trace-opt-on" checked> Optimize</label>
       <label>Optimize tolerance <input type="number" id="trace-opt" min="0" max="5" step="0.05" value="0.2"></label>
       <canvas id="trace-preview" class="trace-preview" width="220" height="140"></canvas>
       <button type="button" id="trace-update">Update preview</button>
       <button type="button" id="trace-go">OK</button>
-      <p class="hint">Autotrace, centreline, pixel-art, and SIOX foreground extraction are not in this browser tracer yet.</p>
+      <p class="hint">SIOX needs the picture and one or more shapes above it. Cover the part to keep, and leave some background outside the shapes.</p>
     `;
+    body.querySelectorAll(".trace-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        body.querySelectorAll(".trace-tab").forEach((el) => el.classList.toggle("active", el === btn));
+        body.querySelectorAll(".trace-page").forEach((el) => { el.hidden = el.dataset.page !== btn.dataset.page; });
+      });
+    });
     document.getElementById("trace-file").onchange = (evt) => {
       const file = evt.target.files && evt.target.files[0];
       if (file) placePicture(file).catch((err) => window.InkEditor.setStatus(err.message));

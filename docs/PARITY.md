@@ -3,7 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
-- Desktop comparison baseline for Select, Node, snapping, guides, and grids: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Checks against 1.2.2, 1.4.2, or 1.4.4 do not count.
+- Desktop comparison baseline: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`, the same build as the shared harness. Checks against 1.2.2, 1.4.2, or 1.4.4 do not count.
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -92,10 +92,10 @@ Tool count: 26.
 | `Find` | Find/Replace | Typography | simplified | Find and replace work on text and ids. |
 | `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
 | `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
-| `Trace` | Trace Bitmap | EffectsActions | simplified | Traces a picture with Potrace and Inkscape's brightness, edge, and colour filters. A multi-scan colour trace of the sample picture matched desktop Inkscape 1.4.2 path geometry. The dialog is not the GTK dialog. Autotrace, pixel-art, and SIOX are missing. |
+| `Trace` | Trace Bitmap | EffectsActions | simplified | Browser Trace Bitmap has Single scan, Multiple scans, and Pixel art. A 2-scan colour trace of the sample picture matched desktop Inkscape 1.5-dev path starts and fill colours. Pixel art and SIOX run in the browser. Autotrace and centreline need Autotrace's GLib library, which this browser build does not include, so those two modes do not run here. The dialog is not the GTK dialog. |
 | `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
 | `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
-| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Runs some Inkscape Python extensions in the browser with Pyodide. Brighter, Darker, Greyscale, DXF R14, DXF R12, HPGL, GIMP Palette, and Optimized SVG matched the same current extension scripts on this machine. The gallery is not the GTK dialog. Some extensions still cannot run. |
+| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Runs Inkscape Python extensions in the browser with Pyodide, with search and categories. Desaturate and Brighter matched desktop Inkscape 1.5-dev on the sample rectangle. The gallery is not the GTK dialog. Optimized PNG, Scribus PDF, GIMP XCF, JessyInk, and XAML still cannot run in the browser. |
 | `CloneTiler` | Tiled Clones | EffectsActions | simplified | Creates a simple grid of duplicates. Not full tiled clones. |
 | `Symbols` | Symbols | Assets | simplified | Can store the selection and stamp copies. |
 | `DocumentResources` | Document Resources | Assets | simplified | Shows document defs. |

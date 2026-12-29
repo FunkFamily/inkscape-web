@@ -19,7 +19,7 @@ Open the editor in a browser and:
 - Drag guides from the rulers, and turn the page grid on or off
 - Combine shapes with Union, Difference, Intersection, and the other Path menu booleans
 - Open dialogs such as Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Export, and Document Properties
-- Trace a picture into paths with Path → Trace Bitmap
+- Trace a picture into paths with Path → Trace Bitmap, including colour scans, pixel art, and SIOX
 - Run some Inkscape Python extensions from Extensions → Extension Gallery
 - Open and save SVG files that Inkscape can open
 - Export PNG and SVG

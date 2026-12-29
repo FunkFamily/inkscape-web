@@ -1,0 +1,589 @@
+/*
+ * Copyright (C) 2002 Andrew Elia
+ * SPDX-FileCopyrightText: © 2002 Andrew Elia
+ * SPDX-FileCopyrightText: © 2002 Martin Weber
+ * SPDX-FileCopyrightText: © 2002-2003 Masatake YAMATO
+ * SPDX-FileCopyrightText: © 2017-2025 Peter Lemenkov
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "byteorder.h"
+#include "spline.h"
+#include "color.h"
+#include "output-dr2d.h"
+
+/* Scale factors of the drawing, set once per output_dr2d_writer() call. */
+typedef struct {
+  float XFactor;
+  float YFactor;
+  float LineThickness;
+} dr2d_scale;
+
+#define FIXOFFS 10
+
+#define LF_ACTIVE 0x01
+#define LF_DISPLAYED 0x02
+
+#define FT_NONE 0
+#define FT_COLOR 1
+
+#define JT_NONE 0
+#define JT_MITER 1
+#define JT_BEVEL 2
+#define JT_ROUND 3
+
+#define INDICATOR 0xFFFFFFFF
+#define IND_SPLINE 0x00000001
+#define IND_MOVETO 0x00000002
+
+struct Chunk {
+  char ID[4];
+  unsigned int Size;
+  unsigned char *Data;
+};
+
+static struct Chunk *BuildDRHD(int, int, int, int, const dr2d_scale *);
+static struct Chunk *BuildPPRF(char *, int, char *, float);
+static struct Chunk *BuildCMAP(spline_list_array_type);
+static struct Chunk *BuildLAYR(void);
+static struct Chunk *BuildDASH(void);
+static struct Chunk *BuildBBOX(spline_list_type, int, const dr2d_scale *);
+static struct Chunk *BuildATTR(at_color, int, struct Chunk *, const dr2d_scale *);
+static int GetCMAPEntry(at_color, struct Chunk *);
+static int CountSplines(spline_list_type);
+static void FloatAsIEEEBytes(float, unsigned char *);
+static void FreeChunk(struct Chunk *);
+static void FreeChunks(struct Chunk **, int);
+static int TotalSizeChunks(struct Chunk **, int);
+static int SizeChunk(struct Chunk *);
+static void PushPolyPoint(unsigned char *, int *, float, float, const dr2d_scale *);
+static void PushPolyIndicator(unsigned char *, int *, unsigned int);
+static struct Chunk **GeneratexPLY(struct Chunk *, spline_list_array_type, int, const dr2d_scale *);
+
+static struct Chunk *BuildCMAP(spline_list_array_type shape)
+{
+  unsigned this_list;
+  unsigned this_list_length;
+  int ListSize, MaxListSize;
+  int WalkCol, FoundCol;
+  unsigned char Red, Green, Blue;
+  unsigned char *CMAP;
+  unsigned char *IndexCol;
+  struct Chunk *CMAPChunk;
+
+  MaxListSize = SPLINE_LIST_ARRAY_LENGTH(shape);
+
+  CMAPChunk = g_new(struct Chunk, 1);
+  CMAP = g_malloc((gsize)MaxListSize * 3);
+
+  ListSize = 0;
+  this_list_length = SPLINE_LIST_ARRAY_LENGTH(shape);
+  for (this_list = 0; this_list < this_list_length; this_list++) {
+    spline_list_type list = SPLINE_LIST_ARRAY_ELT(shape, this_list);
+    at_color curr_color =
+        (list.clockwise && shape.background_color != NULL) ? *(shape.background_color) : list.color;
+
+    Red = curr_color.r;
+    Green = curr_color.g;
+    Blue = curr_color.b;
+
+    FoundCol = 0;
+    for (WalkCol = 0; WalkCol < ListSize; WalkCol++) {
+      IndexCol = CMAP + (WalkCol * 3);
+      if ((*IndexCol == Red) && (*(IndexCol + 1) == Green) && (*(IndexCol + 2) == Blue)) {
+        FoundCol = 1;
+        break;
+      }
+    }
+
+    if (FoundCol == 0) {
+      IndexCol = CMAP + (ListSize * 3);
+      *IndexCol = Red;
+      *(IndexCol + 1) = Green;
+      *(IndexCol + 2) = Blue;
+      ++ListSize;
+    }
+  }
+
+  memcpy(CMAPChunk->ID, "CMAP", 4);
+  CMAPChunk->Size = ListSize * 3;
+  CMAPChunk->Data = CMAP;
+
+  return CMAPChunk;
+}
+
+static int GetCMAPEntry(at_color colour, struct Chunk *CMAPChunk)
+{
+  int WalkCol, ListSize;
+  unsigned char Red, Green, Blue;
+  unsigned char *IndexCol;
+  unsigned char *CMAPTable;
+
+  ListSize = (CMAPChunk->Size) / 3;
+  CMAPTable = CMAPChunk->Data;
+
+  Red = colour.r;
+  Green = colour.g;
+  Blue = colour.b;
+
+  for (WalkCol = 0; WalkCol < ListSize; WalkCol++) {
+    IndexCol = CMAPTable + (WalkCol * 3);
+    if ((*IndexCol == Red) && (*(IndexCol + 1) == Green) && (*(IndexCol + 2) == Blue)) {
+      return WalkCol;
+    }
+  }
+
+  return -1;
+}
+
+static struct Chunk *BuildBBOX(spline_list_type list, int height, const dr2d_scale *scale)
+{
+  unsigned this_spline;
+  unsigned this_spline_length;
+  float x1, y1, x2, y2;
+  float ex, ey;
+  struct Chunk *BBOXChunk;
+  unsigned char *BBOXData;
+  spline_type s;
+
+  BBOXChunk = g_new(struct Chunk, 1);
+  BBOXData = g_malloc(16);
+
+  s = SPLINE_LIST_ELT(list, 0);
+
+  x1 = START_POINT(s).x;
+  y1 = START_POINT(s).y;
+  x2 = START_POINT(s).x;
+  y2 = START_POINT(s).y;
+
+  this_spline_length = SPLINE_LIST_LENGTH(list);
+  for (this_spline = 0; this_spline < this_spline_length; this_spline++) {
+    s = SPLINE_LIST_ELT(list, this_spline);
+    ex = END_POINT(s).x;
+    ey = height - END_POINT(s).y;
+
+    if (x1 > ex) {
+      x1 = ex;
+    }
+
+    if (y1 > ey) {
+      y1 = ey;
+    }
+
+    if (x2 < ex) {
+      x2 = ex;
+    }
+
+    if (y2 < ey) {
+      y2 = ey;
+    }
+  }
+
+  FloatAsIEEEBytes(x1 * scale->XFactor, BBOXData);
+  FloatAsIEEEBytes(y1 * scale->YFactor, BBOXData + 4);
+  FloatAsIEEEBytes(x2 * scale->XFactor, BBOXData + 8);
+  FloatAsIEEEBytes(y2 * scale->YFactor, BBOXData + 12);
+
+  memcpy(BBOXChunk->ID, "BBOX", 4);
+  BBOXChunk->Size = 16;
+  BBOXChunk->Data = BBOXData;
+
+  return BBOXChunk;
+}
+
+static struct Chunk *BuildATTR(at_color colour, int StrokeOrFill, struct Chunk *CMAPChunk,
+                               const dr2d_scale *scale)
+{
+  struct Chunk *ATTRChunk;
+  unsigned char *ATTRData;
+  int ColourIndex;
+
+  ATTRChunk = g_new(struct Chunk, 1);
+  ATTRData = g_malloc(14);
+
+  ColourIndex = GetCMAPEntry(colour, CMAPChunk);
+
+  ATTRData[0] = (StrokeOrFill) ? FT_NONE : FT_COLOR;
+  ATTRData[1] = JT_ROUND;
+  ATTRData[2] = 1;
+  ATTRData[3] = 0;
+  at_put_u16be(ATTRData + 4, ColourIndex);
+  at_put_u16be(ATTRData + 6, ColourIndex);
+  at_put_u16be(ATTRData + 8, 0);
+  /* Like the coordinates, the thickness goes through the fixed-point
+     encoder and must be scaled the same way.  */
+  FloatAsIEEEBytes(scale->LineThickness * (1 << FIXOFFS), ATTRData + 10);
+
+  memcpy(ATTRChunk->ID, "ATTR", 4);
+  ATTRChunk->Size = 14;
+  ATTRChunk->Data = ATTRData;
+
+  return ATTRChunk;
+}
+
+static struct Chunk *BuildDRHD(int x1, int y1, int x2, int y2, const dr2d_scale *scale)
+{
+  struct Chunk *DRHDChunk;
+  unsigned char *DRHDData;
+
+  DRHDChunk = g_new(struct Chunk, 1);
+  DRHDData = g_malloc(16);
+
+  FloatAsIEEEBytes(x1 * scale->XFactor, DRHDData);
+  FloatAsIEEEBytes(y1 * scale->YFactor, DRHDData + 4);
+  FloatAsIEEEBytes(x2 * scale->XFactor, DRHDData + 8);
+  FloatAsIEEEBytes(y2 * scale->YFactor, DRHDData + 12);
+
+  memcpy(DRHDChunk->ID, "DRHD", 4);
+  DRHDChunk->Size = 16;
+  DRHDChunk->Data = DRHDData;
+
+  return DRHDChunk;
+}
+
+static struct Chunk *BuildPPRF(char *Units, int Portrait, char *PageType, float GridSize)
+{
+  struct Chunk *PPRFChunk;
+  char *PPRFData;
+  char *PPRFPos;
+  int ChunkSize;
+
+  PPRFChunk = g_new(struct Chunk, 1);
+
+  /* The chunk is a sequence of NUL-terminated "Key=Value" strings. */
+  g_autofree char *units = g_strdup_printf("Units=%s", Units);
+  g_autofree char *portrait = g_strdup_printf("Portrait=%s", Portrait ? "True" : "False");
+  g_autofree char *pagetype = g_strdup_printf("PageType=%s", PageType);
+  g_autofree char *gridsize = g_strdup_printf("GridSize=%f", GridSize);
+  const char *fields[] = {units, portrait, pagetype, gridsize};
+  size_t i;
+
+  ChunkSize = 0;
+  for (i = 0; i < G_N_ELEMENTS(fields); i++)
+    ChunkSize += strlen(fields[i]) + 1;
+
+  PPRFData = g_malloc(ChunkSize);
+
+  PPRFPos = PPRFData;
+  for (i = 0; i < G_N_ELEMENTS(fields); i++) {
+    size_t len = strlen(fields[i]) + 1;
+
+    memcpy(PPRFPos, fields[i], len);
+    PPRFPos += len;
+  }
+
+  memcpy(PPRFChunk->ID, "PPRF", 4);
+  PPRFChunk->Size = ChunkSize;
+  PPRFChunk->Data = (unsigned char *)PPRFData;
+
+  return PPRFChunk;
+}
+
+static struct Chunk *BuildLAYR(void)
+{
+  struct Chunk *LAYRChunk;
+  unsigned char *LAYRData;
+
+  LAYRChunk = g_new(struct Chunk, 1);
+  LAYRData = g_malloc(20);
+
+  at_put_u16be(LAYRData, 0);
+  memset(LAYRData + 2, 0, 16);
+  strcpy((char *)(LAYRData + 2), "Default layer");
+  *(LAYRData + 18) = LF_ACTIVE | LF_DISPLAYED;
+  *(LAYRData + 19) = 0;
+
+  memcpy(LAYRChunk->ID, "LAYR", 4);
+  LAYRChunk->Size = 20;
+  LAYRChunk->Data = LAYRData;
+
+  return LAYRChunk;
+}
+
+static struct Chunk *BuildDASH(void)
+{
+  struct Chunk *DASHChunk;
+  unsigned char *DASHData;
+
+  DASHChunk = g_new(struct Chunk, 1);
+  DASHData = g_malloc(4);
+
+  at_put_u16be(DASHData, 1);
+  at_put_u16be(DASHData + 2, 0);
+
+  memcpy(DASHChunk->ID, "DASH", 4);
+  DASHChunk->Size = 4;
+  DASHChunk->Data = DASHData;
+
+  return DASHChunk;
+}
+
+static struct Chunk **GeneratexPLY(struct Chunk *CMAP, spline_list_array_type shape, int height,
+                                   const dr2d_scale *scale)
+{
+  unsigned this_list;
+  unsigned this_list_length;
+  unsigned this_spline;
+  unsigned this_spline_length;
+  spline_type s;
+  struct Chunk **ChunkList;
+  struct Chunk *PolyChunk;
+  int ListPoint, PolySize, PolyPoint, NumPoints;
+  int StrokeOrFill;
+  unsigned char *PolyData;
+
+  this_list_length = SPLINE_LIST_ARRAY_LENGTH(shape);
+
+  /* We store three chunks for every spline (one for BBOX, one for ATTR, and one for xPLY) */
+  ChunkList = g_new(struct Chunk *, this_list_length * 3);
+
+  ListPoint = 0;
+  for (this_list = 0; this_list < this_list_length; this_list++) {
+    spline_list_type list = SPLINE_LIST_ARRAY_ELT(shape, this_list);
+    spline_type first = SPLINE_LIST_ELT(list, 0);
+    at_color curr_color =
+        (list.clockwise && shape.background_color != NULL) ? *(shape.background_color) : list.color;
+
+    StrokeOrFill = (shape.centerline || list.open);
+    this_spline_length = SPLINE_LIST_LENGTH(list);
+
+    ChunkList[ListPoint++] = BuildBBOX(list, height, scale);
+    ChunkList[ListPoint++] = BuildATTR(curr_color, StrokeOrFill, CMAP, scale);
+
+    PolyChunk = g_new(struct Chunk, 1);
+
+    NumPoints = CountSplines(list);
+
+    /* Store an extra 2 bytes for length header */
+    PolySize = (NumPoints << 3) + 2;
+    PolyData = g_malloc(PolySize);
+
+    ChunkList[ListPoint++] = PolyChunk;
+    memcpy(PolyChunk->ID, (StrokeOrFill) ? "OPLY" : "CPLY", 4);
+    PolyChunk->Size = PolySize;
+    PolyChunk->Data = PolyData;
+
+    at_put_u16be(PolyData, NumPoints);
+    PolyPoint = 2;
+
+    if (SPLINE_DEGREE(first) == LINEARTYPE) {
+      PushPolyPoint(PolyData, &PolyPoint, START_POINT(first).x, height - START_POINT(first).y,
+                    scale);
+    }
+
+    for (this_spline = 0; this_spline < this_spline_length; this_spline++) {
+      s = SPLINE_LIST_ELT(list, this_spline);
+
+      if (SPLINE_DEGREE(s) == LINEARTYPE) {
+        PushPolyPoint(PolyData, &PolyPoint, END_POINT(s).x, height - END_POINT(s).y, scale);
+      } else {
+        PushPolyIndicator(PolyData, &PolyPoint, IND_SPLINE);
+        PushPolyPoint(PolyData, &PolyPoint, START_POINT(s).x, height - START_POINT(s).y, scale);
+        PushPolyPoint(PolyData, &PolyPoint, CONTROL1(s).x, height - CONTROL1(s).y, scale);
+        PushPolyPoint(PolyData, &PolyPoint, CONTROL2(s).x, height - CONTROL2(s).y, scale);
+        PushPolyPoint(PolyData, &PolyPoint, END_POINT(s).x, height - END_POINT(s).y, scale);
+      }
+    }
+  }
+
+  return ChunkList;
+}
+
+static int CountSplines(spline_list_type list)
+{
+  unsigned this_spline;
+  unsigned this_spline_length;
+  int Total;
+
+  Total = 0;
+
+  if (SPLINE_DEGREE(SPLINE_LIST_ELT(list, 0)) == LINEARTYPE) {
+    ++Total;
+  }
+
+  this_spline_length = SPLINE_LIST_LENGTH(list);
+  for (this_spline = 0; this_spline < this_spline_length; this_spline++) {
+    if (SPLINE_DEGREE(SPLINE_LIST_ELT(list, this_spline)) == LINEARTYPE) {
+      ++Total;
+    } else {
+      Total += 5;
+    }
+  }
+
+  return Total;
+}
+
+static void PushPolyPoint(unsigned char *PolyData, int *PolyPoint, float x, float y,
+                          const dr2d_scale *scale)
+{
+  int PolyLocal;
+
+  PolyLocal = *PolyPoint;
+
+  FloatAsIEEEBytes(x * scale->XFactor, PolyData + PolyLocal);
+  PolyLocal += 4;
+  FloatAsIEEEBytes(y * scale->YFactor, PolyData + PolyLocal);
+
+  *PolyPoint = PolyLocal + 4;
+}
+
+static void PushPolyIndicator(unsigned char *PolyData, int *PolyPoint, unsigned int flags)
+{
+  int PolyLocal;
+
+  PolyLocal = *PolyPoint;
+
+  at_put_u32be(PolyData + PolyLocal, INDICATOR);
+  PolyLocal += 4;
+  at_put_u32be(PolyData + PolyLocal, flags);
+
+  *PolyPoint = PolyLocal + 4;
+}
+
+static void WriteChunk(FILE *file, struct Chunk *Chunk)
+{
+  unsigned char SizeBytes[4];
+  int Size;
+
+  Size = Chunk->Size;
+  at_put_u32be(SizeBytes, Size);
+
+  fwrite(Chunk->ID, 4, 1, file);
+  fwrite(SizeBytes, 4, 1, file);
+  fwrite(Chunk->Data, Size, 1, file);
+  if (Size & 0x01) {
+    fprintf(file, "%c", 0);
+  }
+}
+
+static void WriteChunks(FILE *file, struct Chunk **ChunkList, int NumChunks)
+{
+  int WalkChunks;
+
+  for (WalkChunks = 0; WalkChunks < NumChunks; WalkChunks++) {
+    WriteChunk(file, ChunkList[WalkChunks]);
+  }
+}
+
+static int TotalSizeChunks(struct Chunk **ChunkList, int NumChunks)
+{
+  int WalkChunks;
+  int Size;
+  int Total;
+
+  Total = 0;
+  for (WalkChunks = 0; WalkChunks < NumChunks; WalkChunks++) {
+    /* 4 bytes for ID and 4 bytes for length */
+    Size = ChunkList[WalkChunks]->Size;
+    Size += Size & 0x01;
+    Total += (Size) + 8;
+  }
+
+  return Total;
+}
+
+static int SizeChunk(struct Chunk *ThisChunk)
+{
+  int Size;
+
+  Size = ThisChunk->Size;
+  Size += Size & 0x01;
+
+  return Size;
+}
+
+static void FreeChunk(struct Chunk *ThisChunk)
+{
+  g_free(ThisChunk->Data);
+  g_free(ThisChunk);
+}
+
+static void FreeChunks(struct Chunk **ChunkList, int NumChunks)
+{
+  int WalkChunks;
+
+  for (WalkChunks = 0; WalkChunks < NumChunks; WalkChunks++) {
+    FreeChunk(ChunkList[WalkChunks]);
+  }
+}
+
+int output_dr2d_writer(FILE *file, gchar *name, int llx, int lly, int urx, int ury,
+                       at_output_opts_type *opts, spline_list_array_type shape,
+                       at_msg_func msg_func, gpointer msg_data, gpointer user_data)
+{
+  int width = urx - llx;
+  int height = ury - lly;
+  int NumSplines, FORMSize;
+  int Portrait;
+  dr2d_scale scale;
+  struct Chunk *DRHDChunk;
+  struct Chunk *PPRFChunk;
+  struct Chunk *LAYRChunk;
+  struct Chunk *DASHChunk;
+  struct Chunk *CMAPChunk;
+  struct Chunk **ChunkList;
+  unsigned char SizeBytes[4];
+
+  Portrait = width < height;
+
+  if (Portrait) {
+    scale.XFactor = ((float)11.6930 / (float)width) * (1 << FIXOFFS);
+    scale.YFactor = scale.XFactor;
+  } else {
+    scale.YFactor = ((float)8.2681 / (float)height) * (1 << FIXOFFS);
+    scale.XFactor = scale.YFactor;
+  }
+
+  scale.LineThickness = (float)1.0 / opts->dpi;
+
+  DRHDChunk = BuildDRHD(llx, lly, urx, ury, &scale);
+  PPRFChunk = BuildPPRF("Inch", Portrait, "A4", 1.0);
+  LAYRChunk = BuildLAYR();
+  DASHChunk = BuildDASH();
+  CMAPChunk = BuildCMAP(shape);
+
+  ChunkList = GeneratexPLY(CMAPChunk, shape, height, &scale);
+
+  NumSplines = SPLINE_LIST_ARRAY_LENGTH(shape) * 3;
+  FORMSize = 4 + (SizeChunk(DRHDChunk) + 8) + (SizeChunk(PPRFChunk) + 8) +
+             (SizeChunk(LAYRChunk) + 8) + (SizeChunk(DASHChunk) + 8) + (SizeChunk(CMAPChunk) + 8) +
+             TotalSizeChunks(ChunkList, NumSplines);
+
+  at_put_u32be(SizeBytes, FORMSize);
+  fprintf(file, "FORM");
+  fwrite(SizeBytes, 4, 1, file);
+  fprintf(file, "DR2D");
+
+  WriteChunk(file, DRHDChunk);
+  FreeChunk(DRHDChunk);
+  WriteChunk(file, PPRFChunk);
+  FreeChunk(PPRFChunk);
+  WriteChunk(file, LAYRChunk);
+  FreeChunk(LAYRChunk);
+  WriteChunk(file, DASHChunk);
+  FreeChunk(DASHChunk);
+  WriteChunk(file, CMAPChunk);
+  FreeChunk(CMAPChunk);
+  WriteChunks(file, ChunkList, NumSplines);
+  FreeChunks(ChunkList, NumSplines);
+  g_free(ChunkList);
+
+  return 0;
+}
+
+/* Store VALUE, which arrives scaled by 1 << FIXOFFS, as a big-endian IEEE
+   754 single precision number.  The scaled value is truncated to an integer
+   first, as the hand-written encoder this replaces did, so the stored
+   numbers are quantised to 1 / (1 << FIXOFFS).  */
+static void FloatAsIEEEBytes(float value, unsigned char *bytes)
+{
+  float real = (float)(long)value / (1 << FIXOFFS);
+  guint32 bits;
+
+  memcpy(&bits, &real, sizeof bits);
+  at_put_u32be(bytes, bits);
+}
