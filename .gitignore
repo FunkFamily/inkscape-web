@@ -36,6 +36,9 @@ CMakeCache.txt
 emsdk/
 .emscripten_cache/
 
+# Local parity-test output
+tests/out/
+
 # Editor and OS noise
 .DS_Store
 Thumbs.db

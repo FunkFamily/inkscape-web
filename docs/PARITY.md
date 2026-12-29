@@ -3,6 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
+- Desktop comparison baseline: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`, the same build as the shared harness on PR #14.
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -33,6 +34,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 Honest notes:
 
 - All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
+- Toolbox checks for the tools owned here now run against desktop Inkscape 1.5-dev `(5ebced1, 2026-11-26)`. A passing check is not full tool parity.
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and grids are closer to Inkscape 1.5-dev, including a 10 px tolerance, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
@@ -46,8 +48,8 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 |---|---|---|---|
 | Select | `TOOLS_SELECT` | simplified | Click, Shift-add, enclosed and touch rubber-band, drag-move, 2 px nudge, second-click rotate handles, toolbar width, 90° rotate, flip, Tab cycle, and 2× scale were checked against Inkscape 1.5-dev. Still missing desktop pieces such as Alt-scroll cycling, full group enter/exit, and the GTK Select toolbar. |
 | Node | `TOOLS_NODES` | simplified | Node click, drag, insert, delete, join, break, reverse, and Object to Path were checked in the browser. Desktop Node GUI editing, LPE nodes, clip/mask editing, and sculpting are still not one-for-one. |
-| Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
-| Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
+| Booleans | `TOOLS_BOOLEANS` | simplified | Union of two rectangles matches desktop Inkscape 1.5-dev bounding box. Shape-builder fragment editing is still incomplete. |
+| Marker | `TOOLS_MARKER` | simplified | Click applies a marker and shows orientation and scale handles. Not the full Inkscape marker editor. |
 | Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
 | Arc | `TOOLS_SHAPES_ARC` | simplified | Drag to draw an ellipse. Arc and segment handles are not the Inkscape ones. |
 | Star | `TOOLS_SHAPES_STAR` | simplified | Drag to draw a star or polygon. On-canvas star handles are missing. |
@@ -57,19 +59,19 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 | Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
 | Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |
 | Text | `TOOLS_TEXT` | simplified | Click, type, and place text. Flowed text and on-canvas editing are missing. |
-| Gradient | `TOOLS_GRADIENT` | simplified | Drag to put a linear gradient on the selection. Not full gradient editing. |
-| Mesh | `TOOLS_MESH` | simplified | Uses the gradient drag as a stand-in. SVG mesh editing is missing. |
-| Zoom | `TOOLS_ZOOM` | simplified | Zoom tool can click or drag a box. Not every Inkscape zoom gesture. |
-| Measure | `TOOLS_MEASURE` | simplified | Drag to measure a length in pixels. |
-| Dropper | `TOOLS_DROPPER` | simplified | Click picks fill. Shift-click picks stroke. Area averaging is missing. |
-| Tweak | `TOOLS_TWEAK` | simplified | Drag pushes the selection. Not Inkscape tweak modes. |
-| Spray | `TOOLS_SPRAY` | simplified | Drag sprays copies of the selection. |
-| Connector | `TOOLS_CONNECTOR` | simplified | Drag draws a simple elbow connector. Not Inkscape connector routing. |
-| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click fills the clicked object. Flood fill of empty regions is missing. |
-| Eraser | `TOOLS_ERASER` | simplified | Drag deletes objects under the pointer. Path cutting erase is missing. |
-| LPETool | `TOOLS_LPETOOL` | simplified | Click selects a path for Path Effects. On-canvas LPE handles are missing. |
-| Pages | `TOOLS_PAGES` | simplified | Drag adds another page rectangle. Not full Inkscape page management. |
-| Picker | `TOOLS_PICKER` | simplified | Click picks objects, similar to a simplified selector. |
+| Gradient | `TOOLS_GRADIENT` | simplified | Drag, double-click default bbox gradient, stops, reverse, and radial transform were checked against Inkscape 1.5-dev. Linked gradients and the full GTK gradient editor are still missing. |
+| Mesh | `TOOLS_MESH` | simplified | Creates a mesh or conical mesh that Inkscape 1.5-dev can open. Node editing is still simpler than the desktop mesh tool. |
+| Zoom | `TOOLS_ZOOM` | simplified | Click zoom uses sqrt(2), Shift zooms out, right-click zooms out, Escape cancels the box, and the toolbar has 1:1, 1:2, 2:1, selection, drawing, page, width, centre, previous, and next. Not every desktop zoom gesture. |
+| Measure | `TOOLS_MEASURE` | simplified | Length, angle, deltas, units, reverse, and rectangle intersections work. Phantom measures, full path measuring, and the GTK measure toolbar are still incomplete. |
+| Dropper | `TOOLS_DROPPER` | simplified | Click picks fill, Shift-click picks stroke, Alt inverts, and drag averages an area. Visible versus actual colour and the desktop cursor are still not one-for-one. |
+| Tweak | `TOOLS_TWEAK` | simplified | Toolbar modes include push, shrink, attract, and colour. Shift reverses shrink and attract. Not Inkscape's full tweak engine. |
+| Spray | `TOOLS_SPRAY` | simplified | Copy, clone, single-path, and erase modes spray the selection. Not every Inkscape spray option. |
+| Connector | `TOOLS_CONNECTOR` | simplified | Writes Inkscape connector attributes and an orthogonal elbow, with optional curvature. Not libavoid routing. |
+| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click flood-fills a bounded area. Channels, threshold, grow/shrink, and close-gaps are on the toolbar. Not Inkscape's potrace fill. |
+| Eraser | `TOOLS_ERASER` | simplified | Delete, cut, and clip modes work. Cut uses a simplified stroke boolean. |
+| LPETool | `TOOLS_LPETOOL` | simplified | Geometry subtools can draw a line, circle, and bisector. Not live Inkscape path effects. |
+| Pages | `TOOLS_PAGES` | simplified | Drag, New page, move, and resize write SVG views that Inkscape 1.5-dev can open. Not full page management. |
+| Picker | `TOOLS_PICKER` | simplified | Hover shows the object id and click picks the object. Not every picker callback. |
 
 Tool count: 26.
 
