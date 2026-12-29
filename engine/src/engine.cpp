@@ -1697,7 +1697,8 @@ const char *ink_engine_nodes_json(void *engine)
                 auto n = nodes[i];
                 Geom::Point p = Geom::Point(n.x, n.y) * t;
                 if (i) os << ",";
-                os << "{\"i\":" << i << ",\"type\":\"" << n.type << "\",\"x\":" << fmt_num(p[0]) << ",\"y\":" << fmt_num(p[1]);
+                os << "{\"i\":" << i << ",\"type\":\"" << n.type << "\",\"x\":" << fmt_num(p[0]) << ",\"y\":" << fmt_num(p[1])
+                   << ",\"close\":" << (n.close_after ? "true" : "false");
                 if (n.type == 'C' || n.type == 'Q') {
                     Geom::Point h1 = Geom::Point(n.x1, n.y1) * t;
                     os << ",\"x1\":" << fmt_num(h1[0]) << ",\"y1\":" << fmt_num(h1[1]);
@@ -2375,11 +2376,179 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
                 if (!nodes.empty()) nodes.front().type = 'M';
             }
         } else if (idx >= 0 && idx < static_cast<int>(nodes.size())) {
-            PathNode n;
-            n.type = 'L';
-            n.x = n2;
-            n.y = n3;
-            nodes.insert(nodes.begin() + idx + 1, n);
+            int next = idx + 1;
+            if (next >= static_cast<int>(nodes.size()) || nodes[next].type == 'M') {
+                PathNode n;
+                n.type = 'L';
+                n.x = n2;
+                n.y = n3;
+                nodes.insert(nodes.begin() + idx + 1, n);
+            } else {
+                PathNode &a = nodes[idx];
+                PathNode &b = nodes[next];
+                PathNode mid;
+                mid.x = n2;
+                mid.y = n3;
+                if (b.type == 'C') {
+                    // de Casteljau split so the inserted node keeps the original curve.
+                    double t = 0.5;
+                    if (n2 != 0 || n3 != 0) {
+                        double dx = b.x - a.x, dy = b.y - a.y;
+                        double len2 = dx * dx + dy * dy;
+                        if (len2 > 1e-12) t = std::clamp(((n2 - a.x) * dx + (n3 - a.y) * dy) / len2, 0.05, 0.95);
+                    }
+                    auto lerp = [](double p, double q, double u) { return p + (q - p) * u; };
+                    double x01 = lerp(a.x, b.x1, t), y01 = lerp(a.y, b.y1, t);
+                    double x12 = lerp(b.x1, b.x2, t), y12 = lerp(b.y1, b.y2, t);
+                    double x23 = lerp(b.x2, b.x, t), y23 = lerp(b.y2, b.y, t);
+                    double x012 = lerp(x01, x12, t), y012 = lerp(y01, y12, t);
+                    double x123 = lerp(x12, x23, t), y123 = lerp(y12, y23, t);
+                    mid.type = 'C';
+                    mid.x = lerp(x012, x123, t);
+                    mid.y = lerp(y012, y123, t);
+                    mid.x1 = x01;
+                    mid.y1 = y01;
+                    mid.x2 = x012;
+                    mid.y2 = y012;
+                    b.x1 = x123;
+                    b.y1 = y123;
+                    b.x2 = x23;
+                    b.y2 = y23;
+                } else if (b.type == 'Q') {
+                    mid.type = 'Q';
+                    mid.x = (a.x + 2 * b.x1 + b.x) / 4;
+                    mid.y = (a.y + 2 * b.y1 + b.y) / 4;
+                    mid.x1 = (a.x + b.x1) / 2;
+                    mid.y1 = (a.y + b.y1) / 2;
+                    b.x1 = (b.x1 + b.x) / 2;
+                    b.y1 = (b.y1 + b.y) / 2;
+                } else {
+                    mid.type = 'L';
+                    if (n2 == 0 && n3 == 0) {
+                        mid.x = (a.x + b.x) / 2;
+                        mid.y = (a.y + b.y) / 2;
+                    }
+                }
+                nodes.insert(nodes.begin() + idx + 1, mid);
+            }
+        }
+        o->d = nodes_to_path(nodes);
+        e->end_change();
+        return remember_id(e, o->id);
+    }
+    if (name == "joinNodes") {
+        if (e->doc.selection.size() != 1) return remember_id(e, "");
+        Object *o = e->find(e->doc.selection.front());
+        if (!o) return remember_id(e, "");
+        e->push_undo();
+        convert_object_to_path(*o);
+        auto nodes = path_to_nodes(o->d);
+        int i = static_cast<int>(n1);
+        int j = static_cast<int>(n2);
+        if (i >= 0 && j >= 0 && i < static_cast<int>(nodes.size()) && j < static_cast<int>(nodes.size()) && i != j) {
+            if (i > j) std::swap(i, j);
+            bool i_end = (i == 0) || nodes[i].close_after || (i + 1 < static_cast<int>(nodes.size()) && nodes[i + 1].type == 'M');
+            bool j_end = (j == 0) || nodes[j].close_after || (j + 1 < static_cast<int>(nodes.size()) && nodes[j + 1].type == 'M') || j + 1 == static_cast<int>(nodes.size());
+            if (i == 0 && (j + 1 == static_cast<int>(nodes.size()) || nodes[j].close_after)) {
+                nodes[j].close_after = true;
+                nodes[j].x = (nodes[i].x + nodes[j].x) / 2;
+                nodes[j].y = (nodes[i].y + nodes[j].y) / 2;
+                nodes[i].x = nodes[j].x;
+                nodes[i].y = nodes[j].y;
+            } else if (i_end || j_end) {
+                PathNode join;
+                join.type = 'L';
+                join.x = nodes[j].x;
+                join.y = nodes[j].y;
+                nodes.push_back(join);
+            }
+        }
+        o->d = nodes_to_path(nodes);
+        e->end_change();
+        return remember_id(e, o->id);
+    }
+    if (name == "breakNode") {
+        if (e->doc.selection.size() != 1) return remember_id(e, "");
+        Object *o = e->find(e->doc.selection.front());
+        if (!o) return remember_id(e, "");
+        e->push_undo();
+        convert_object_to_path(*o);
+        auto nodes = path_to_nodes(o->d);
+        int idx = static_cast<int>(n1);
+        if (idx >= 0 && idx < static_cast<int>(nodes.size())) {
+            if (nodes.back().close_after || (idx < static_cast<int>(nodes.size()) && nodes[idx].close_after)) {
+                for (auto &n : nodes) n.close_after = false;
+                if (idx != 0) {
+                    std::rotate(nodes.begin(), nodes.begin() + idx, nodes.end());
+                    nodes.front().type = 'M';
+                    PathNode end = nodes.front();
+                    end.type = 'L';
+                    nodes.push_back(end);
+                }
+            } else if (idx > 0 && idx + 1 < static_cast<int>(nodes.size())) {
+                PathNode copy = nodes[idx];
+                copy.type = 'M';
+                copy.close_after = false;
+                nodes[idx].close_after = false;
+                nodes.insert(nodes.begin() + idx + 1, copy);
+            }
+        }
+        o->d = nodes_to_path(nodes);
+        e->end_change();
+        return remember_id(e, o->id);
+    }
+    if (name == "reversePath") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            convert_object_to_path(*o);
+            auto nodes = path_to_nodes(o->d);
+            if (nodes.size() < 2) continue;
+            std::vector<PathNode> out;
+            out.reserve(nodes.size());
+            PathNode start;
+            start.type = 'M';
+            start.x = nodes.back().x;
+            start.y = nodes.back().y;
+            start.close_after = nodes.back().close_after;
+            out.push_back(start);
+            for (int i = static_cast<int>(nodes.size()) - 1; i > 0; --i) {
+                PathNode n;
+                n.x = nodes[i - 1].x;
+                n.y = nodes[i - 1].y;
+                if (nodes[i].type == 'C') {
+                    n.type = 'C';
+                    n.x1 = nodes[i].x2;
+                    n.y1 = nodes[i].y2;
+                    n.x2 = nodes[i].x1;
+                    n.y2 = nodes[i].y1;
+                } else if (nodes[i].type == 'Q') {
+                    n.type = 'Q';
+                    n.x1 = nodes[i].x1;
+                    n.y1 = nodes[i].y1;
+                } else {
+                    n.type = 'L';
+                }
+                out.push_back(n);
+            }
+            if (!out.empty()) out.back().close_after = nodes.back().close_after;
+            o->d = nodes_to_path(out);
+            e->mark_dirty(o->id);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "deleteSegment") {
+        if (e->doc.selection.size() != 1) return remember_id(e, "");
+        Object *o = e->find(e->doc.selection.front());
+        if (!o) return remember_id(e, "");
+        e->push_undo();
+        convert_object_to_path(*o);
+        auto nodes = path_to_nodes(o->d);
+        int idx = static_cast<int>(n1);
+        if (idx >= 0 && idx + 1 < static_cast<int>(nodes.size()) && nodes[idx + 1].type != 'M') {
+            PathNode copy = nodes[idx + 1];
+            copy.type = 'M';
+            nodes[idx + 1] = copy;
         }
         o->d = nodes_to_path(nodes);
         e->end_change();

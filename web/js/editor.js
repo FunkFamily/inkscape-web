@@ -175,6 +175,8 @@
       document.getElementById("snap-guides").checked = namedview.snapGuides;
       document.getElementById("snap-bbox").checked = namedview.snapBBox;
       document.getElementById("snap-page").checked = namedview.snapPage;
+      const snapNodes = document.getElementById("snap-nodes");
+      if (snapNodes) snapNodes.checked = namedview.snapNodes;
       document.getElementById("show-grid").checked = namedview.showgrid;
       document.getElementById("show-guides").checked = namedview.showguides;
     }
@@ -234,12 +236,18 @@
       }));
     }
     if (drag && drag.kind === "draw") drawDraft(drag.start, drag.current, drag.shift);
-    if (drag && drag.kind === "rubber") {
+    if (drag && (drag.kind === "rubber" || drag.kind === "node-rubber")) {
       const x = Math.min(drag.start.x, drag.current.x);
       const y = Math.min(drag.start.y, drag.current.y);
       overlay.appendChild(svgEl("rect", {
         x, y, width: Math.abs(drag.current.x - drag.start.x), height: Math.abs(drag.current.y - drag.start.y),
         fill: "rgba(43,108,176,0.12)", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
+      }));
+    }
+    if (drag && drag.kind === "touchpath" && drag.points && drag.points.length > 1) {
+      overlay.appendChild(svgEl("path", {
+        d: drag.points.map((pt, i) => (i ? "L " : "M ") + pt.x + " " + pt.y).join(" "),
+        fill: "none", stroke: "#c0392b", "stroke-width": 1.2 / view.scale,
       }));
     }
     if (measure) {
@@ -535,7 +543,8 @@
       shiftKey: evt.shiftKey, altKey: evt.altKey, ctrlKey: evt.ctrlKey, pointerId: evt.pointerId,
     };
     queuePointer(async () => {
-      let p = clientToDoc(snapshot);
+      const raw = clientToDoc(snapshot);
+      let p = raw;
       const snapped = snap(p);
       namedview._snapMark = snapped.snapped ? snapped : null;
       p = { x: snapped.x, y: snapped.y };
@@ -546,9 +555,14 @@
         return;
       }
       const data = overlayHandle(snapshot);
+      const guideHit = InkSnap.hitGuide(raw, namedview, view.scale);
+      if (guideHit && !guideHit.locked && (tool === "select" || tool === "node")) {
+        drag = { kind: "guide", guide: guideHit, start: raw, rotate: snapshot.shiftKey };
+        return;
+      }
       if ((tool === "select" || tool === "picker") && window.InkSelect) {
         await window.InkSelect.onDown({
-          p, snapshot, data, preciseHit,
+          p, raw, snapshot, data, preciseHit,
           setDrag: (next) => { drag = next; },
         });
         return;
@@ -581,7 +595,7 @@
       }
       if (tool === "node" && window.InkNode) {
         await window.InkNode.onDown({
-          p, snapshot, data, preciseHit,
+          p, raw, snapshot, data, preciseHit,
           setDrag: (next) => { drag = next; },
         });
         return;
@@ -792,11 +806,12 @@
       queuePaint();
       return;
     }
-    if (window.InkSelect && (drag.kind === "move" || drag.kind === "scale" || drag.kind === "rotate" || drag.kind === "skew")) {
-      if (await window.InkSelect.onMove({ drag, p, evt })) return;
+    const rawMove = clientToDoc(evt);
+    if (window.InkSelect && (drag.kind === "move" || drag.kind === "scale" || drag.kind === "rotate" || drag.kind === "skew" || drag.kind === "center" || drag.kind === "rubber" || drag.kind === "touchpath")) {
+      if (await window.InkSelect.onMove({ drag, p, raw: rawMove, evt })) return;
     }
-    if (window.InkNode && (drag.kind === "node" || drag.kind === "handle")) {
-      if (await window.InkNode.onMove({ drag, p, evt })) return;
+    if (window.InkNode && (drag.kind === "node" || drag.kind === "handle" || drag.kind === "segment" || drag.kind === "node-rubber")) {
+      if (await window.InkNode.onMove({ drag, p, raw: rawMove, evt })) return;
     }
     if (drag.kind === "move") {
       await InkEngine.call("translate", p.x - drag.last.x, p.y - drag.last.y);
@@ -910,8 +925,19 @@
       return;
     }
     if (drag.kind === "guide") {
-      if (drag.axis === "h") drag.guide.y = p.y;
-      else drag.guide.x = p.x;
+      if (drag.rotate) {
+        const dx = p.x - drag.guide.x, dy = p.y - drag.guide.y;
+        const len = Math.hypot(dx, dy) || 1;
+        drag.guide.ox = dx / len;
+        drag.guide.oy = dy / len;
+      } else if (Math.abs(drag.guide.oy) >= Math.abs(drag.guide.ox) && Math.abs(drag.guide.ox) < 1e-6) {
+        drag.guide.y = p.y;
+      } else if (Math.abs(drag.guide.oy) < 1e-6) {
+        drag.guide.x = p.x;
+      } else {
+        drag.guide.x = p.x;
+        drag.guide.y = p.y;
+      }
       paint();
       return;
     }
@@ -941,7 +967,7 @@
   }
 
   wrap.addEventListener("pointerup", (evt) => {
-    const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey };
+    const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey, ctrlKey: evt.ctrlKey, altKey: evt.altKey };
     queuePointer(async () => {
       if (!drag) return;
       let p = clientToDoc(snapshot);
@@ -985,9 +1011,14 @@
           pages.push({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
         }
       }
-      if (drag.kind === "rubber") {
+      if (window.InkSelect && (drag.kind === "move" || drag.kind === "rubber" || drag.kind === "touchpath" || drag.kind === "scale" || drag.kind === "rotate" || drag.kind === "skew" || drag.kind === "center")) {
+        await window.InkSelect.onUp({ drag, p, snapshot });
+      } else if (drag.kind === "rubber") {
         const ids = itemsInBox(drag.start, p);
         if (ids.length) await InkEngine.call("select", ids.join(","), snapshot.shiftKey ? 1 : 0);
+      }
+      if (window.InkNode && (drag.kind === "node" || drag.kind === "handle" || drag.kind === "segment" || drag.kind === "node-rubber")) {
+        await window.InkNode.onUp({ drag, p, snapshot });
       }
       if (drag.kind === "pencil" && pencil) {
         const eps = Number(document.getElementById("pencil-smooth").value) || 2;
@@ -1017,8 +1048,14 @@
         }
       }
       if (drag.kind === "gradient") await applyGradient();
-      if (drag.kind === "guide") await saveNamedview();
-      if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "skew" || drag.kind === "node" || drag.kind === "handle" || drag.kind === "tweak") {
+      if (drag.kind === "guide") {
+        const wrapBox = wrap.getBoundingClientRect();
+        if (snapshot.clientY < wrapBox.top + 4 || snapshot.clientX < wrapBox.left + 4) {
+          namedview.guides = namedview.guides.filter((g) => g.id !== drag.guide.id);
+        }
+        await saveNamedview();
+      }
+      if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "skew" || drag.kind === "node" || drag.kind === "handle" || drag.kind === "segment" || drag.kind === "tweak") {
         await InkEngine.call("endUndo");
       }
       if (drag.kind === "spray") clearInterval(sprayTimer);
@@ -1032,7 +1069,14 @@
     });
   });
 
-  wrap.addEventListener("dblclick", () => { if (tool === "pen") finishPen(false); });
+  wrap.addEventListener("dblclick", async (evt) => {
+    if (tool === "pen") { finishPen(false); return; }
+    const p = clientToDoc(evt);
+    const guide = InkSnap.hitGuide(p, namedview, view.scale);
+    if (guide) { await InkSnap.editGuide(guide); return; }
+    if (tool === "select" && window.InkSelect && window.InkSelect.onDblClick) await window.InkSelect.onDblClick(p);
+    if (tool === "node" && window.InkNode && window.InkNode.onDblClick) await window.InkNode.onDblClick(p);
+  });
   wrap.addEventListener("wheel", (evt) => {
     evt.preventDefault();
     const factor = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
@@ -1127,6 +1171,7 @@
       "snap-guides": "snapGuides",
       "snap-bbox": "snapBBox",
       "snap-page": "snapPage",
+      "snap-nodes": "snapNodes",
       "show-grid": "showgrid",
       "show-guides": "showguides",
     };
@@ -1138,6 +1183,25 @@
         await saveNamedview();
       });
     });
+    const gridType = document.getElementById("grid-type");
+    const gridSpacing = document.getElementById("grid-spacing");
+    if (gridType) {
+      gridType.addEventListener("change", async () => {
+        if (!namedview.grids[0]) return;
+        namedview.grids[0].type = gridType.value;
+        namedview.showgrid = true;
+        await saveNamedview();
+      });
+    }
+    if (gridSpacing) {
+      gridSpacing.addEventListener("change", async () => {
+        if (!namedview.grids[0]) return;
+        const s = Number(gridSpacing.value) || 10;
+        namedview.grids[0].spacingx = s;
+        namedview.grids[0].spacingy = s;
+        await saveNamedview();
+      });
+    }
   }
 
   function bindRulers() {
@@ -1160,7 +1224,7 @@
   }
 
   window.addEventListener("keydown", async (evt) => {
-    if (evt.target.matches("input, textarea, select")) return;
+    if (evt.target && evt.target.matches && evt.target.matches("input, textarea, select")) return;
     if (evt.code === "Space") { spaceDown = true; evt.preventDefault(); }
     const ctrl = evt.ctrlKey || evt.metaKey;
     if (!ctrl && !evt.altKey) {
