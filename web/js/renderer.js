@@ -126,12 +126,25 @@
       const path = this.pathFor(obj);
       if (obj.fill && obj.fill !== "none") {
         ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
+        ctx.globalAlpha = (obj.opacity == null ? 1 : obj.opacity) * (obj.fillOpacity == null ? 1 : obj.fillOpacity);
         ctx.fill(path);
+        ctx.globalAlpha = obj.opacity == null ? 1 : obj.opacity;
       }
       if (obj.stroke && obj.stroke !== "none" && lod > 0.25) {
         ctx.strokeStyle = this.paintFor(ctx, obj.stroke, item);
         ctx.lineWidth = obj.strokeWidth || 1;
+        ctx.lineJoin = obj.strokeLinejoin || "miter";
+        ctx.lineCap = obj.strokeLinecap || "butt";
+        ctx.miterLimit = obj.strokeMiterlimit || 4;
+        if (obj.strokeDasharray && obj.strokeDasharray !== "none") {
+          ctx.setLineDash(String(obj.strokeDasharray).split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n)));
+          ctx.lineDashOffset = obj.strokeDashoffset || 0;
+        } else {
+          ctx.setLineDash([]);
+        }
+        ctx.globalAlpha = (obj.opacity == null ? 1 : obj.opacity) * (obj.strokeOpacity == null ? 1 : obj.strokeOpacity);
         ctx.stroke(path);
+        ctx.globalAlpha = obj.opacity == null ? 1 : obj.opacity;
       }
       ctx.restore();
     }

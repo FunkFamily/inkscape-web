@@ -351,6 +351,7 @@
   }
 
   function renderLayers() {
+    if (window.InkLayersDialog) return;
     const list = document.getElementById("layer-list");
     if (!list) return;
     list.replaceChildren();
@@ -420,7 +421,7 @@
     info.textContent = objs.map((o) => o.id).join(", ");
     const first = objs[0];
     const fill = document.getElementById("fill-color");
-    if (fill) {
+    if (fill && !document.querySelector("[data-dialog='fill'].ink-main-dialog")) {
       if (first.fill && first.fill !== "none" && first.fill[0] === "#") fill.value = toColor(first.fill);
       document.getElementById("fill-none").checked = first.fill === "none";
       const fillFlat = document.getElementById("fill-flat");

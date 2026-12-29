@@ -77,10 +77,10 @@ Tool count: 26.
 
 | Key | Inkscape label | Category | Status | Notes |
 |---|---|---|---|---|
-| `FillStroke` | Fill and Stroke | Basic | simplified | Fill, stroke paint, and stroke style tabs change the selection. Not the GTK dialog. |
-| `Objects` | Layers and Objects | Basic | simplified | Layers and objects tree with hide, lock, rename, add, duplicate, and delete. Not the GTK tree. |
-| `AlignDistribute` | Align and Distribute | Basic | simplified | Align and distribute buttons move the selection. Not every Inkscape align option. |
-| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs apply to the selection. Desktop checks showed move, scale, and 90° rotate bounding boxes matching Inkscape. Not marked parity: skew, matrix, and the full GTK dialog were not shown to match. |
+| `FillStroke` | Fill and Stroke | Basic | simplified | Fill, Stroke paint, Stroke style, and Advanced tabs follow Inkscape. Flat colour, no paint, fill rule, stroke width, join, opacity, and gradients change the drawing. Mesh, pattern, swatch, and the full colour-managed picker are still limited. Tested against desktop Inkscape in `tests/parity-main-dialogs.mjs`. |
+| `Objects` | Layers and Objects | Basic | simplified | Tree with search, hide, lock, rename, add layer, raise, lower, delete, opacity, and blend. Not the GTK tree. Tested against desktop Inkscape in `tests/parity-main-dialogs.mjs`. |
+| `AlignDistribute` | Align and Distribute | Basic | simplified | Relative-to list, align, distribute, rearrange, and remove overlaps follow Inkscape. Align and distribute positions match desktop Inkscape in the parity tests. On-canvas handles and connector graph layout are still limited. |
+| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs, with Duplicate, Apply, and Reset. Move, scale, rotate, and matrix translate match desktop Inkscape in the parity tests. Not the GTK dialog. |
 | `ObjectProperties` | Object Properties | Basic | simplified | Label, hide, and lock can be set. Interactivity fields are missing. |
 | `Export` | Export | Basic | simplified | Export dialog can save SVG or PNG. Batch export and other formats are missing. |
 | `Swatches` | Swatches | Basic | simplified | Swatch grid sets fill or stroke. Not Inkscape swatch palettes. |
