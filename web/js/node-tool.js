@@ -38,6 +38,7 @@
       else if (n) await InkEngine.call("moveHandle", n.i, handle, x, y);
     }
     let showHandles = true;
+    let showTransform = false;
     let editClip = true;
     let editMask = true;
     let sculptOrigin = null;
@@ -50,8 +51,13 @@
       bar.className = "tool-opt";
       bar.innerHTML = [
         '<button type="button" id="node-insert" title="Insert new nodes into selected segments">Insert</button>',
+        '<button type="button" id="node-insert-left" title="Add node to Left">Left</button>',
+        '<button type="button" id="node-insert-right" title="Add node to Right">Right</button>',
+        '<button type="button" id="node-insert-top" title="Add node to Top">Top</button>',
+        '<button type="button" id="node-insert-bottom" title="Add node to Bottom">Bottom</button>',
         '<button type="button" id="node-delete" title="Delete selected nodes">Delete</button>',
         '<button type="button" id="node-join" title="Join selected nodes">Join</button>',
+        '<button type="button" id="node-simplify" title="Simplify selected paths">Simplify</button>',
         '<button type="button" id="node-break" title="Break path at selected nodes">Break</button>',
         '<button type="button" id="node-joinseg" title="Join selected endnodes with a new segment">Join seg</button>',
         '<button type="button" id="node-delsegs" title="Delete segment between two nodes">Del seg</button>',
@@ -63,9 +69,11 @@
         '<button type="button" id="node-curve" title="Make selected segments curves">Curve</button>',
         '<button type="button" id="node-reverse" title="Reverse path direction">Reverse</button>',
         '<button type="button" id="node-topath" title="Convert selected object to path">To path</button>',
+        '<button type="button" id="node-stroke-path" title="Convert stroke to path">Stroke to path</button>',
         'X <input type="number" id="node-x" step="0.1"> Y <input type="number" id="node-y" step="0.1">',
         'D <input type="number" id="node-d" step="0.1" readonly>',
         '<label class="check" title="Show Bezier handles of selected nodes"><input type="checkbox" id="node-handles" checked> Handles</label>',
+        '<label class="check" title="Show transformation handles for selected nodes"><input type="checkbox" id="node-transform"> Transform</label>',
         '<label class="check" title="Edit clipping paths"><input type="checkbox" id="node-clip" checked> Clip</label>',
         '<label class="check" title="Edit masks"><input type="checkbox" id="node-mask" checked> Mask</label>',
         '<button type="button" id="node-edit-clip" title="Edit the clipping path of the selection">Edit clip</button>',
@@ -74,11 +82,18 @@
       ].join(" ");
       document.getElementById("tool-controls").appendChild(bar);
       document.getElementById("node-insert").onclick = insertNode;
+      document.getElementById("node-insert-left").onclick = () => insertToward("left");
+      document.getElementById("node-insert-right").onclick = () => insertToward("right");
+      document.getElementById("node-insert-top").onclick = () => insertToward("top");
+      document.getElementById("node-insert-bottom").onclick = () => insertToward("bottom");
       document.getElementById("node-delete").onclick = deleteNodes;
       document.getElementById("node-join").onclick = joinNodes;
+      document.getElementById("node-simplify").onclick = simplifyPath;
       document.getElementById("node-break").onclick = breakNodes;
       document.getElementById("node-joinseg").onclick = joinSegment;
       document.getElementById("node-handles").onchange = (evt) => { showHandles = evt.target.checked; ed.paint(); };
+      document.getElementById("node-transform").onchange = (evt) => { showTransform = evt.target.checked; ed.paint(); };
+      document.getElementById("node-stroke-path").onclick = strokeToPath;
       document.getElementById("node-delsegs").onclick = deleteSegment;
       document.getElementById("node-cusp").onclick = () => setNodeType("cusp");
       document.getElementById("node-smooth").onclick = () => setNodeType("smooth");
@@ -173,6 +188,68 @@
           await InkEngine.run("insertNode", id, "", idxs[0], 0, 0);
         }
       }
+      await InkEngine.call("endUndo");
+      await ed.syncFromEngine();
+    }
+
+    async function insertToward(dir) {
+      const list = await nodes();
+      const picked = selectedNodes.size ? [...selectedNodes].map((key) => findSelected(list, key)).filter(Boolean) : [];
+      if (picked.length !== 1) return insertNode();
+      const n = picked[0];
+      const prev = list.find((item) => item.id === n.id && item.i === n.i - 1);
+      const next = list.find((item) => item.id === n.id && item.i === n.i + 1 && item.type !== "M");
+      const score = (other) => {
+        if (!other) return -Infinity;
+        if (dir === "left") return n.x - other.x;
+        if (dir === "right") return other.x - n.x;
+        if (dir === "top") return n.y - other.y;
+        return other.y - n.y;
+      };
+      const usePrev = score(prev) >= score(next);
+      const a = usePrev ? prev : n;
+      if (!a) return;
+      await InkEngine.call("beginUndo");
+      await InkEngine.run("insertNode", n.id || "", "", a.i, 0, 0);
+      await InkEngine.call("endUndo");
+      await ed.syncFromEngine();
+    }
+
+    async function simplifyPath() {
+      const list = await nodes();
+      if (list.length < 3) return;
+      const keep = list.filter((n, i) => {
+        if (i === 0 || i === list.length - 1 || n.type === "M") return true;
+        const prev = list[i - 1], next = list[i + 1];
+        if (!prev || !next || prev.id !== n.id || next.id !== n.id || next.type === "M") return true;
+        const hit = InkSnap.distToSegment(n.x, n.y, prev.x, prev.y, next.x, next.y);
+        return hit.d > 0.8;
+      });
+      if (keep.length === list.length) return;
+      await InkEngine.call("beginUndo");
+      await writePath(list[0].id, keep.map((n, i) => ({ ...n, type: i === 0 || n.type === "M" ? "M" : (n.type === "C" || n.type === "Q" ? n.type : "L") })));
+      await InkEngine.call("endUndo");
+      selectedNodes.clear();
+      await ed.syncFromEngine();
+    }
+
+    async function strokeToPath() {
+      const obj = ed.selectedObjects()[0];
+      if (!obj) return;
+      const list = await nodes();
+      if (list.length < 2) return;
+      const svg = await InkEngine.saveSvg();
+      const sw = /stroke-width[=:]"?([0-9.]+)/.exec(svg);
+      const w = (sw ? Number(sw[1]) : (obj.strokeWidth || 1)) / 2;
+      const a = list[0], b = list[list.length - 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len * w, ny = dx / len * w;
+      const d = "M " + (a.x + nx) + " " + (a.y + ny) + " L " + (b.x + nx) + " " + (b.y + ny) + " L " + (b.x - nx) + " " + (b.y - ny) + " L " + (a.x - nx) + " " + (a.y - ny) + " Z";
+      await InkEngine.call("beginUndo");
+      await InkEngine.run("setPath", d);
+      await InkEngine.call("setFill", obj.stroke || "#000");
+      await InkEngine.call("setStroke", "none");
       await InkEngine.call("endUndo");
       await ed.syncFromEngine();
     }
@@ -325,6 +402,7 @@
         await moveHandleOn(n, 1, n.x + ux * useOut, n.y + uy * useOut);
       }
       await InkEngine.call("endUndo");
+      await persistNodeTypes();
       await ed.syncFromEngine();
     }
 
@@ -351,6 +429,21 @@
       await ed.syncFromEngine();
     }
 
+    async function persistNodeTypes() {
+      const list = await nodes();
+      const ids = [...new Set(list.map((n) => n.id))];
+      for (const id of ids) {
+        const types = list.filter((n) => n.id === id).map((n) => {
+          const kind = nodeTypes[nodeKey(n)] || inferType(n, list);
+          return kind === "smooth" ? "s" : kind === "symmetric" ? "y" : kind === "auto" ? "a" : "c";
+        }).join("");
+        const sel = (ed.state() && ed.state().selection) || [];
+        await InkEngine.call("select", id, 0);
+        await InkEngine.run("setAttr", "sodipodi:nodetypes", types);
+        if (sel.length) await InkEngine.call("select", sel.join(","), 0);
+      }
+    }
+
     function inferType(n, list) {
       if (nodeTypes[nodeKey(n)] || nodeTypes[n.i]) return nodeTypes[nodeKey(n)] || nodeTypes[n.i];
       const prev = list.find((item) => item.id === n.id && item.i === n.i - 1);
@@ -372,6 +465,17 @@
           d: selected.originalD || selected.d || "",
           fill: "none", stroke: "#0000ff", "stroke-opacity": 0.6, "stroke-width": 1 / view.scale,
         }));
+      }
+      if (showTransform && selectedNodes.size) {
+        const picked = list.filter((n) => selectedNodes.has(nodeKey(n)) || selectedNodes.has(n.i));
+        if (picked.length) {
+          const xs = picked.map((n) => n.x), ys = picked.map((n) => n.y);
+          const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
+          overlay.appendChild(svgEl("rect", {
+            x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0),
+            fill: "none", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
+          }));
+        }
       }
       if (list.length && selected && (selected.clipPath || selected.mask)) {
         const d = list.map((n, i) => {
@@ -753,7 +857,22 @@
       if (evt.key === "ArrowDown") { evt.preventDefault(); await move(0, step); }
     }, true);
 
-    global.addEventListener("ink-sync", refreshToolbar);
+    global.addEventListener("ink-sync", async () => {
+      refreshToolbar();
+      const obj = ed.selectedObjects()[0];
+      const types = obj && (obj.raw || "");
+      const svg = await InkEngine.saveSvg();
+      const m = obj && new RegExp("id=\"" + obj.id + "\"[^>]*sodipodi:nodetypes=\"([^\"]+)\"").exec(svg)
+        || obj && new RegExp("sodipodi:nodetypes=\"([^\"]+)\"[^>]*id=\"" + obj.id + "\"").exec(svg);
+      if (m) {
+        const list = await nodes();
+        [...m[1]].forEach((ch, i) => {
+          const n = list[i];
+          if (!n) return;
+          nodeTypes[nodeKey(n)] = ch === "s" ? "smooth" : ch === "y" ? "symmetric" : ch === "a" ? "auto" : "cusp";
+        });
+      }
+    });
     document.getElementById("toolbox").addEventListener("click", () => setTimeout(refreshToolbar, 0));
     global.InkNode = { draw, onDown, onMove, onUp, onDblClick, refreshToolbar, syncTarget, selectedNodes: selectedExport };
     refreshToolbar();

@@ -332,9 +332,17 @@
     const gridTol = (nv.gridTolerance || SNAP_DISTANCE_PX) / scale;
     const guideTol = (nv.guideTolerance || SNAP_DISTANCE_PX) / scale;
     let best = Math.max(objTol, gridTol, guideTol);
+    function snapWeight(kind) {
+      if (/intersect|node|corner|center|origin/.test(kind || "")) return 3;
+      if (/mid|cusp|smooth/.test(kind || "")) return 2;
+      return 1;
+    }
     function consider(x, y, kind, tol) {
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= (tol || best) && d <= best) {
+      if (d > (tol || best)) return;
+      const closer = !out.snapped || d < best - 1e-6;
+      const tie = out.snapped && Math.abs(d - best) <= 0.5 && snapWeight(kind) > snapWeight(out.kind);
+      if (closer || tie) {
         best = d;
         out.x = x;
         out.y = y;
