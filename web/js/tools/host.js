@@ -112,6 +112,105 @@
     return Math.hypot(evt.clientX - startClient.x, evt.clientY - startClient.y) >= DRAG_TOLERANCE;
   }
 
+  function parseStops(block) {
+    const stops = [];
+    const stopRe = /<stop\b[^>]*>/g;
+    let sm;
+    while ((sm = stopRe.exec(block))) {
+      const tag = sm[0];
+      const off = /offset="([^"]+)"/.exec(tag);
+      const col = /stop-color="([^"]+)"/.exec(tag) || /stop-color:\s*([^;"]+)/.exec(tag);
+      const op = /stop-opacity="([^"]+)"/.exec(tag);
+      stops.push({
+        o: off ? Number(off[1]) : null,
+        c: col ? col[1] : "#000000",
+        a: op ? Number(op[1]) : 1,
+      });
+    }
+    if (stops.some((s) => s.o == null)) {
+      stops.forEach((s, i) => { if (s.o == null) s.o = stops.length === 1 ? 0 : i / (stops.length - 1); });
+    }
+    stops.forEach((s) => { if (s.o > 1) s.o /= 100; });
+    return stops;
+  }
+
+  function paintFor(ctx, value, item, defs) {
+    if (!value || value === "none") return "none";
+    const m = /^url\(#([^)]+)\)$/.exec(value);
+    if (!m) return value;
+    const id = m[1];
+    const src = defs || "";
+    const lin = src.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
+    const rad = src.match(new RegExp("<radialGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</radialGradient>"));
+    const mesh = src.match(new RegExp("<meshgradient[^>]*id=\"" + id + "\"[\\s\\S]*?</meshgradient>"));
+    const block = lin || rad || mesh;
+    if (!block) return "#4f8cc9";
+    const stops = parseStops(block[0]);
+    const attr = (name, fallback) => {
+      const m2 = new RegExp(name + "=\"([^\"]+)\"").exec(block[0]);
+      return m2 ? Number(m2[1]) : fallback;
+    };
+    const box = item.box || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    let g;
+    if (rad) {
+      const cx = attr("cx", (box.x0 + box.x1) / 2);
+      const cy = attr("cy", (box.y0 + box.y1) / 2);
+      const r = attr("r", Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2);
+      const fx = attr("fx", cx);
+      const fy = attr("fy", cy);
+      g = ctx.createRadialGradient(fx, fy, 0, cx, cy, Math.max(r, 0.001));
+    } else if (mesh) {
+      g = ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+    } else {
+      g = ctx.createLinearGradient(
+        attr("x1", box.x0), attr("y1", box.y0),
+        attr("x2", box.x1), attr("y2", box.y1)
+      );
+    }
+    (stops.length ? stops : [{ o: 0, c: "#4f8cc9" }, { o: 1, c: "#1b1b1b" }]).forEach((s) => {
+      try { g.addColorStop(Math.min(1, Math.max(0, s.o)), s.c); } catch (err) { /* ignore bad stop */ }
+    });
+    return g;
+  }
+
+  function renderPage() {
+    const h = host;
+    const w = Math.max(1, Math.round(h.scene.width));
+    const hgt = Math.max(1, Math.round(h.scene.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = hgt;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, hgt);
+    const defs = h.scene.defs || "";
+    h.scene.drawList.forEach((item) => {
+      const obj = item.obj;
+      ctx.save();
+      const m = obj._world || [1, 0, 0, 1, 0, 0];
+      ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      ctx.globalAlpha = obj.opacity == null ? 1 : obj.opacity;
+      if (obj.type === "text") {
+        ctx.font = (obj.fontSize || 24) + "px " + (obj.fontFamily || "sans-serif");
+        ctx.fillStyle = paintFor(ctx, obj.fill && obj.fill !== "none" ? obj.fill : "#000000", item, defs);
+        ctx.fillText(obj.text || "", obj.x, obj.y);
+      } else {
+        const path = new Path2D(obj.d || "");
+        if (obj.fill && obj.fill !== "none") {
+          ctx.fillStyle = paintFor(ctx, obj.fill, item, defs);
+          ctx.fill(path);
+        }
+        if (obj.stroke && obj.stroke !== "none") {
+          ctx.strokeStyle = paintFor(ctx, obj.stroke, item, defs);
+          ctx.lineWidth = obj.strokeWidth || 1;
+          ctx.stroke(path);
+        }
+      }
+      ctx.restore();
+    });
+    return { canvas, ctx, w, h: hgt };
+  }
+
   async function pointerDown(evtDoc, snapshot) {
     const impl = current();
     if (!impl || !impl.pointerDown) return false;
@@ -190,6 +289,9 @@
     invertColor,
     dist,
     movedPastTolerance,
+    parseStops,
+    paintFor,
+    renderPage,
     tools,
   };
 })(window);

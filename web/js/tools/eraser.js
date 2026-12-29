@@ -77,6 +77,10 @@
         await InkEngine.call("select", cutter, 0);
         const still = h.scene.find(cutter);
         if (still) await InkEngine.call("deleteSelection");
+        if (T.checked("eraser-break", false) && victims.length) {
+          await InkEngine.call("select", victims.join(","), 0);
+          await InkEngine.run("breakApart");
+        }
       }
       points = [];
       touched = [];

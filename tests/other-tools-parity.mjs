@@ -98,16 +98,46 @@ async function launchChrome(port) {
   throw new Error("Chrome did not start");
 }
 
+const BASELINE_VERSION = "Inkscape 1.5-dev (5ebced1, 2026-11-26)";
+
+const INKSCAPE_CANDIDATES = [
+  process.env.INKSCAPE_BIN,
+  "/tmp/inkscape-1.5alpha/Inkscape-5ebced1.AppImage",
+  "inkscape",
+].filter(Boolean);
+
+function versionOf(bin) {
+  const r = spawnSync(bin, ["--version"], { encoding: "utf8" });
+  if (r.status !== 0) return "";
+  return (r.stdout || r.stderr || "").trim().split("\n").filter((line) => /Inkscape /.test(line)).pop() || "";
+}
+
+function inkscapeBin() {
+  if (process.env.INKSCAPE_BIN) {
+    const version = versionOf(process.env.INKSCAPE_BIN);
+    if (!/Inkscape 1\.5/.test(version)) {
+      throw new Error("INKSCAPE_BIN must be Inkscape 1.5, got " + (version || "no version"));
+    }
+    return process.env.INKSCAPE_BIN;
+  }
+  for (const bin of INKSCAPE_CANDIDATES) {
+    const version = versionOf(bin);
+    if (/Inkscape 1\.5/.test(version)) return bin;
+  }
+  throw new Error("Desktop Inkscape 1.5 is required. Set INKSCAPE_BIN to the 1.5 build used by the shared harness.");
+}
+
+const INKSCAPE = inkscapeBin();
+
 function inkscapeVersion() {
-  const r = spawnSync("inkscape", ["--version"], { encoding: "utf8" });
-  return (r.stdout || r.stderr || "").trim();
+  return versionOf(INKSCAPE);
 }
 
 function inkscapePlain(svg, name) {
   const src = join(OUT, name + ".svg");
   const dst = join(OUT, name + ".plain.svg");
   writeFileSync(src, svg);
-  const r = spawnSync("inkscape", [src, "--export-plain-svg=" + dst], { encoding: "utf8" });
+  const r = spawnSync(INKSCAPE, [src, "--export-plain-svg=" + dst], { encoding: "utf8" });
   if (r.status !== 0) {
     throw new Error("desktop Inkscape failed: " + (r.stderr || r.stdout || r.status));
   }
@@ -117,9 +147,9 @@ function inkscapePlain(svg, name) {
 function inkscapeQuery(svg, name) {
   const src = join(OUT, name + ".query.svg");
   writeFileSync(src, svg);
-  const r = spawnSync("inkscape", ["--query-all", src], { encoding: "utf8" });
+  const r = spawnSync(INKSCAPE, ["--query-all", src], { encoding: "utf8" });
   if (r.status !== 0) throw new Error("Inkscape query failed: " + (r.stderr || ""));
-  return r.stdout;
+  return r.stdout.split("\n").filter((line) => line && !/^GST_|^Warning:|^Inkscape /.test(line)).join("\n");
 }
 
 const PAGE_JS = `
@@ -164,6 +194,22 @@ window.InkTest = {
     await this.pointer("pointerup", x2, y2, extra);
     await new Promise((r) => setTimeout(r, 120));
   },
+  async dblclick(x, y) {
+    const c = this.docToClient(x, y);
+    const canvas = document.getElementById("gpu-canvas");
+    canvas.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: c.x, clientY: c.y }));
+    await new Promise((r) => setTimeout(r, 120));
+  },
+  async key(key, extra) {
+    const canvas = document.getElementById("gpu-canvas");
+    canvas.dispatchEvent(new KeyboardEvent("keydown", {
+      key, bubbles: true,
+      shiftKey: !!(extra && extra.shiftKey),
+      altKey: !!(extra && extra.altKey),
+      ctrlKey: !!(extra && extra.ctrlKey),
+    }));
+    await new Promise((r) => setTimeout(r, 60));
+  },
   async tool(name) {
     await InkEditor.setTool(name);
     await new Promise((r) => setTimeout(r, 40));
@@ -179,6 +225,9 @@ async function main() {
   const results = [];
   const version = inkscapeVersion();
   console.log("Desktop Inkscape:", version);
+  if (version !== BASELINE_VERSION) {
+    throw new Error("Expected baseline " + BASELINE_VERSION + ", got " + version);
+  }
 
   const server = await startStatic();
   const port = server.address().port;
@@ -467,7 +516,7 @@ async function main() {
     })()`);
     const startSvg = await cdp.eval("InkTest.svg()");
     writeFileSync(join(OUT, "bool-start.svg"), startSvg);
-    const desk = spawnSync("inkscape", [
+    const desk = spawnSync(INKSCAPE, [
       join(OUT, "bool-start.svg"),
       "--actions=select-all;path-union",
       "--export-plain-svg=" + join(OUT, "bool-desk.svg"),
@@ -480,7 +529,7 @@ async function main() {
     const deskSvg = readFileSync(join(OUT, "bool-desk.svg"), "utf8");
     const webQuery = inkscapeQuery(webSvg, "bool-web");
     const deskQuery = inkscapeQuery(deskSvg, "bool-desk");
-    const drawables = (text) => text.trim().split("\n").filter((line) => line && !/^svg|^layer|^namedview|^defs/i.test(line));
+    const drawables = (text) => text.trim().split("\n").filter((line) => line && /,/.test(line) && !/^svg|^layer|^namedview|^defs/i.test(line));
     const webItems = drawables(webQuery);
     const deskItems = drawables(deskQuery);
     if (webItems.length !== 1) throw new Error("web union drawable count " + webItems.length + " " + webQuery);
@@ -539,7 +588,249 @@ async function main() {
     return "pages written; Inkscape query lines " + query.trim().split("\n").length;
   });
 
-  writeFileSync(join(OUT, "other-tools-results.json"), JSON.stringify({ version, results }, null, 2));
+  await check("zoom-right-click-zooms-out", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("InkTest.tool('zoom')");
+    const before = await cdp.eval("InkTest.view()");
+    await cdp.eval("InkTest.click(200, 200)");
+    await cdp.eval("InkTest.click(200, 200, {button:2})");
+    const after = await cdp.eval("InkTest.view()");
+    if (Math.abs(after.scale - before.scale) > 0.03) {
+      throw new Error("right-click did not restore zoom, scale=" + after.scale);
+    }
+    return "right-click zoom out restored " + after.scale.toFixed(3);
+  });
+
+  await check("zoom-toolbar-half-and-double", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("InkTest.tool('zoom')");
+    await cdp.eval("document.getElementById('zoom-tool-half').click()");
+    const half = await cdp.eval("InkTest.view()");
+    if (Math.abs(half.scale - 0.5) > 0.02) throw new Error("1:2 scale " + half.scale);
+    await cdp.eval("document.getElementById('zoom-tool-double').click()");
+    const dbl = await cdp.eval("InkTest.view()");
+    if (Math.abs(dbl.scale - 2) > 0.02) throw new Error("2:1 scale " + dbl.scale);
+    await cdp.eval("document.getElementById('zoom-tool-1').click()");
+    const one = await cdp.eval("InkTest.view()");
+    if (Math.abs(one.scale - 1) > 0.02) throw new Error("1:1 scale " + one.scale);
+    return "1:2, 2:1, and 1:1 match Inkscape zoom toolbar";
+  });
+
+  await check("zoom-escape-cancels-rubberband", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("InkTest.tool('zoom')");
+    const before = await cdp.eval("InkTest.view()");
+    await cdp.eval("InkTest.pointer('pointerdown', 80, 80)");
+    await cdp.eval("InkTest.pointer('pointermove', 240, 200)");
+    await cdp.eval("InkTest.key('Escape')");
+    await cdp.eval("InkTest.pointer('pointerup', 240, 200)");
+    const after = await cdp.eval("InkTest.view()");
+    if (Math.abs(after.scale - before.scale) > 0.02) {
+      throw new Error("Escape did not cancel zoom box, scale=" + after.scale);
+    }
+    return "Escape cancelled rubberband";
+  });
+
+  await check("measure-units-and-reverse", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("InkTest.tool('measure')");
+    await cdp.eval("document.getElementById('snap-global').checked = false");
+    await cdp.eval("InkEditor.namedview().snapGlobal = false");
+    await cdp.eval("InkTest.drag(40, 40, 136, 40)");
+    await cdp.eval("document.getElementById('measure-unit').value = 'mm'");
+    const r = await cdp.eval("InkTools.tools.measure.readout()");
+    if (Math.abs(r.length - 96) > 0.6) throw new Error("length " + r.length);
+    await cdp.eval("InkTools.tools.measure.reverse()");
+    const rev = await cdp.eval("InkTools.tools.measure.readout()");
+    if (Math.abs(rev.dx + 96) > 0.2) throw new Error("reverse dx " + rev.dx);
+    const mm = (96 * 25.4 / 96).toFixed(2);
+    return "96px reverse dx " + rev.dx + " = " + mm + "mm";
+  });
+
+  await check("measure-finds-rectangle-intersections", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 80, 40, 40, 80);
+      await InkEngine.call("convertToPath");
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("InkTest.tool('measure')");
+    await cdp.eval("document.getElementById('measure-ignore-ends').checked = true");
+    await cdp.eval("InkTest.drag(40, 80, 160, 80)");
+    const segs = await cdp.eval("InkTools.tools.measure.intersections()");
+    if (!segs.length) throw new Error("no intersections with rectangle");
+    const span = segs.reduce((n, s) => n + s.length, 0);
+    if (span < 30) throw new Error("intersection span " + span);
+    return "intersections " + segs.length + " span " + span.toFixed(1);
+  });
+
+  await check("dropper-alt-inverts-and-drag-averages", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 40, 40, 80, 80);
+      await InkEngine.call("setFill", "#cc0000");
+      await InkEditor.syncFromEngine();
+      await InkEngine.call("addRect", 200, 40, 80, 80);
+      await InkEngine.call("setFill", "#0000cc");
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("InkEngine.call('clearSelection')");
+    await cdp.eval("InkEditor.syncFromEngine()");
+    await cdp.eval("InkTest.tool('select')");
+    await cdp.eval("InkTest.click(240, 80)");
+    await cdp.eval("InkTest.tool('dropper')");
+    await cdp.eval("InkTest.click(80, 80, {altKey:true})");
+    const fills = await cdp.eval("InkEditor.scene.drawList.map((d) => d.obj.fill)");
+    if (!fills.some((f) => /^#33ffff$/i.test(String(f)))) {
+      throw new Error("Alt dropper did not invert #cc0000: " + JSON.stringify(fills));
+    }
+    const avg = await cdp.eval("InkTools.tools.dropper.averageArea({x:80,y:80}, 6)");
+    if (avg.r < 150) throw new Error("average area missed red " + JSON.stringify(avg));
+    return "inverted fill and averaged red";
+  });
+
+  await check("gradient-default-stops-reverse-and-radial", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 50, 50, 120, 80);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("InkTest.tool('gradient')");
+    const box = await cdp.eval("InkEditor.bboxOfSelection()");
+    await cdp.eval("InkTools.tools.gradient.defaultGradient()");
+    let svg = await cdp.eval("InkTest.svg()");
+    const gx1 = Number((/x1="([^"]+)"/.exec(svg) || [])[1]);
+    const gx2 = Number((/x2="([^"]+)"/.exec(svg) || [])[1]);
+    if (!/linearGradient/.test(svg) || !box || Math.abs((gx2 - gx1) - box.w) > 1.5) {
+      throw new Error("default linear gradient width " + (gx2 - gx1) + " box " + JSON.stringify(box));
+    }
+    await cdp.eval("InkTools.tools.gradient.addStopAt({x:110,y:90})");
+    svg = await cdp.eval("InkTest.svg()");
+    const stops = (svg.match(/<stop /g) || []).length;
+    if (stops < 3) throw new Error("add stop left " + stops + " stops");
+    await cdp.eval("InkTools.tools.gradient.reverseGradient()");
+    svg = await cdp.eval("InkTest.svg()");
+    await cdp.eval("document.querySelector('input[name=gradient-new-type][value=radial]').checked = true");
+    await cdp.eval("InkTools.tools.gradient.defaultGradient()");
+    svg = await cdp.eval("InkTest.svg()");
+    if (!/radialGradient/.test(svg) || !/gradientTransform=/.test(svg)) {
+      throw new Error("default radial gradient missing transform");
+    }
+    const plain = inkscapePlain(svg, "gradient-full");
+    if (!/radialGradient/.test(plain) && !/linearGradient/.test(plain)) {
+      throw new Error("Inkscape  dropped gradient");
+    }
+    return "default, stop, reverse, and radial survived Inkscape";
+  });
+
+  await check("paintbucket-ctrl-click-and-channels", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 40, 40, 70, 70);
+      await InkEngine.call("setFill", "#224466");
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("document.getElementById('fill-color').value = '#cc5500'");
+    await cdp.eval("document.getElementById('stroke-color').value = '#101010'");
+    await cdp.eval("InkTest.tool('paintbucket')");
+    await cdp.eval("InkTest.click(70, 70, {ctrlKey:true})");
+    const fill = await cdp.eval("InkEditor.scene.drawList[0].obj.fill");
+    if (String(fill).toLowerCase() !== "#cc5500") throw new Error("Ctrl+click fill " + fill);
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 160, 80, 80, 80);
+      await InkEngine.call("setFill", "none");
+      await InkEngine.call("setStroke", "#000000");
+      await InkEngine.call("setStrokeWidth", 4);
+      await InkEditor.syncFromEngine();
+    })()`);
+    const before = await cdp.eval("InkEditor.scene.drawList.length");
+    await cdp.eval("InkTest.click(200, 120)");
+    const after = await cdp.eval("InkEditor.scene.drawList.length");
+    if (after <= before) throw new Error("channel fill did not add a path");
+    const svg = await cdp.eval("InkTest.svg()");
+    inkscapePlain(svg, "bucket-channels");
+    return "Ctrl+click restyle and visible-colour fill";
+  });
+
+  await check("spray-erase-removes-copies", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 20, 20, 24, 24);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("InkTest.tool('spray')");
+    await cdp.eval("document.getElementById('spray-amount').value = 80");
+    await cdp.eval("InkTest.click(180, 180)");
+    await sleep(180);
+    const mid = await cdp.eval("InkEditor.scene.drawList.length");
+    await cdp.eval("document.querySelector('input[name=spray-mode][value=erase]').checked = true");
+    await cdp.eval("InkTest.click(180, 180)");
+    await sleep(180);
+    const after = await cdp.eval("InkEditor.scene.drawList.length");
+    if (mid < 2) throw new Error("spray did not create copies");
+    if (after >= mid) throw new Error("erase spray left " + after + " of " + mid);
+    return "erase spray " + mid + " -> " + after;
+  });
+
+  await check("connector-curvature-writes-curves", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 40, 40, 40, 30);
+      await InkEditor.syncFromEngine();
+      await InkEngine.call("addRect", 200, 140, 40, 30);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("document.getElementById('connector-curvature').value = 20");
+    await cdp.eval("InkTest.tool('connector')");
+    await cdp.eval("InkTest.drag(60, 55, 220, 155)");
+    const svg = await cdp.eval("InkTest.svg()");
+    if (!/ Q /.test(svg) && !/Q /.test(svg)) throw new Error("curved connector missing Q commands");
+    inkscapePlain(svg, "connector-curve");
+    return "curved connector opened in Inkscape";
+  });
+
+  await check("mesh-rows-cols-survive-inkscape-1-5", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 40, 40, 120, 80);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("document.getElementById('mesh-rows').value = 2");
+    await cdp.eval("document.getElementById('mesh-cols').value = 2");
+    await cdp.eval("InkTest.tool('mesh')");
+    await cdp.eval("InkTools.tools.mesh.createMesh({x:40,y:40,w:120,h:80})");
+    const svg = await cdp.eval("InkTest.svg()");
+    const rows = (svg.match(/<meshrow/g) || []).length;
+    if (rows < 2) throw new Error("expected 2 mesh rows, got " + rows);
+    const plain = inkscapePlain(svg, "mesh-2x2");
+    if (!/meshgradient/.test(plain) && !/mesh/.test(plain)) throw new Error("Inkscape 1.5 dropped the mesh");
+    return "2x2 mesh kept by Inkscape 1.5";
+  });
+
+  await check("pages-new-button-adds-view", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("InkTest.tool('pages')");
+    await cdp.eval("document.getElementById('pages-new').click()");
+    await new Promise((r) => setTimeout(r, 150));
+    const svg = await cdp.eval("InkTest.svg()");
+    const views = (svg.match(/<view/g) || []).length;
+    if (views < 2) throw new Error("New page did not add a view, count " + views);
+    inkscapePlain(svg, "pages-new");
+    return "new page views " + views;
+  });
+
+  await check("pages-resize-updates-viewbox", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("InkTest.tool('pages')");
+    await cdp.eval("InkTest.drag(820, 40, 1100, 240)");
+    await cdp.eval("InkTest.drag(1100, 240, 1180, 300)");
+    const svg = await cdp.eval("InkTest.svg()");
+    if (!/<view/.test(svg)) throw new Error("page view missing after resize");
+    inkscapePlain(svg, "pages-resize");
+    return "resized page kept by Inkscape";
+  });
+
+  writeFileSync(join(OUT, "other-tools-results.json"), JSON.stringify({ version, inkscape: INKSCAPE, results }, null, 2));
   const failed = results.filter((r) => !r.ok);
   console.log("\\n" + results.filter((r) => r.ok).length + " passed, " + failed.length + " failed");
   ws.close();

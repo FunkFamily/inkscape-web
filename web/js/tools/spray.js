@@ -40,6 +40,18 @@
     if (Math.random() > population() && n === 1) {
       /* population gates how often a copy appears, matching Inkscape's _fid <= population test */
     }
+    if (mode() === "erase") {
+      const r = radius();
+      const hits = h.scene.queryBox(p.x - r, p.y - r, p.x + r, p.y + r)
+        .filter((it) => !originSelection.includes(it.id) && Math.hypot((it.box.x0 + it.box.x1) / 2 - p.x, (it.box.y0 + it.box.y1) / 2 - p.y) <= r)
+        .map((it) => it.id);
+      if (hits.length) {
+        await InkEngine.call("select", hits.join(","), 0);
+        await InkEngine.call("deleteSelection");
+        await h.syncFromEngine();
+      }
+      return;
+    }
     for (let i = 0; i < n; i++) {
       if (Math.random() > Math.max(population(), 0.15)) continue;
       await InkEngine.call("select", originSelection.join(","), 0);
@@ -76,7 +88,7 @@
     async pointerDown(p, snap) {
       if (snap.button !== 0) return;
       originSelection = (T.api().state().selection || []).slice();
-      if (!originSelection.length) {
+      if (!originSelection.length && mode() !== "erase") {
         T.api().setStatus("Select objects to spray.");
         return;
       }

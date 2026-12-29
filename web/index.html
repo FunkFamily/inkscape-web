@@ -82,15 +82,32 @@
         <button type="button" id="zoom-tool-in" title="Zoom In">+</button>
         <button type="button" id="zoom-tool-out" title="Zoom Out">−</button>
         <button type="button" id="zoom-tool-1" title="Zoom 1:1">1:1</button>
+        <button type="button" id="zoom-tool-half" title="Zoom 1:2">1:2</button>
+        <button type="button" id="zoom-tool-double" title="Zoom 2:1">2:1</button>
         <button type="button" id="zoom-tool-sel" title="Zoom Selection">Selection</button>
         <button type="button" id="zoom-tool-draw" title="Zoom Drawing">Drawing</button>
         <button type="button" id="zoom-tool-page" title="Zoom Page">Page</button>
+        <button type="button" id="zoom-tool-width" title="Zoom Page Width">Width</button>
+        <button type="button" id="zoom-tool-center" title="Center Page">Center</button>
+        <button type="button" id="zoom-tool-prev" title="Zoom Previous">Prev</button>
+        <button type="button" id="zoom-tool-next" title="Zoom Next">Next</button>
       </span>
       <span class="tool-opt" data-for-tool="measure" hidden>
-        Unit <select id="measure-unit"><option>px</option><option>mm</option><option>cm</option><option>in</option><option>pt</option></select>
+        Font Size <input type="number" id="measure-fontsize" min="1" max="36" value="10">
         Precision <input type="number" id="measure-precision" min="0" max="10" value="2">
-        Scale <input type="number" id="measure-scale" min="0.01" step="0.01" value="1">
+        Scale <input type="number" id="measure-scale" min="0.01" step="1" value="100">%
+        Unit <select id="measure-unit"><option>px</option><option>mm</option><option>cm</option><option>in</option><option>pt</option><option>pc</option></select>
         <label><input type="checkbox" id="measure-show-angle" checked> Angle</label>
+        <label><input type="checkbox" id="measure-show-deltas"> Deltas</label>
+        <label><input type="checkbox" id="measure-only-selected"> Only selected</label>
+        <label><input type="checkbox" id="measure-ignore-ends" checked> Ignore first and last</label>
+        <label><input type="checkbox" id="measure-inbetween" checked> Between items</label>
+        <button type="button" id="measure-reverse" title="Reverse measure">Reverse</button>
+        <button type="button" id="measure-phantom" title="Phantom measure">Phantom</button>
+        <button type="button" id="measure-guides" title="To guides">Guides</button>
+        <button type="button" id="measure-item" title="Convert to item">Item</button>
+        <button type="button" id="measure-dimension" title="Mark Dimension">Dimension</button>
+        Offset <input type="number" id="measure-offset" min="0" step="0.5" value="5">
         <span id="measure-hover"></span>
       </span>
       <span class="tool-opt" data-for-tool="dropper" hidden>
@@ -104,8 +121,17 @@
         <label><input type="radio" name="gradient-new-type" value="radial"> Radial</label>
         <label><input type="radio" name="gradient-target" value="fill" checked> Fill</label>
         <label><input type="radio" name="gradient-target" value="stroke"> Stroke</label>
+        <button type="button" id="gradient-reverse" title="Reverse the direction of the gradient">Reverse</button>
+        Repeat <select id="gradient-spread"><option value="pad">None</option><option value="reflect">Reflected</option><option value="repeat">Direct</option></select>
+        Stop <select id="gradient-stop-list"></select>
+        Offset <input type="number" id="gradient-stop-offset" min="0" max="1" step="0.01" value="0">
+        <input type="color" id="gradient-stop-color" value="#4f8cc9">
+        <button type="button" id="gradient-add-stop" title="Insert new stop">+</button>
+        <button type="button" id="gradient-del-stop" title="Delete stop">−</button>
       </span>
       <span class="tool-opt" data-for-tool="mesh" hidden>
+        <label><input type="radio" name="mesh-new-type" value="mesh" checked> Mesh</label>
+        <label><input type="radio" name="mesh-new-type" value="conical"> Conical</label>
         Rows <input type="number" id="mesh-rows" min="1" max="20" value="1">
         Columns <input type="number" id="mesh-cols" min="1" max="20" value="1">
         <label><input type="radio" name="mesh-target" value="fill" checked> Fill</label>
@@ -116,10 +142,13 @@
         <label><input type="radio" name="spray-mode" value="copy" checked> Copy</label>
         <label><input type="radio" name="spray-mode" value="clone"> Clone</label>
         <label><input type="radio" name="spray-mode" value="single"> Single path</label>
+        <label><input type="radio" name="spray-mode" value="erase"> Erase</label>
         Width <input type="number" id="spray-width" min="1" max="100" value="20">
         Amount <input type="number" id="spray-amount" min="1" max="100" value="10">
         Rotation <input type="number" id="spray-rotation" min="0" max="100" value="0">
         Scale <input type="number" id="spray-scale" min="0" max="100" value="0">
+        Mean <input type="number" id="spray-mean" min="1" max="100" value="20">
+        SD <input type="number" id="spray-sd" min="1" max="100" value="20">
       </span>
       <span class="tool-opt" data-for-tool="tweak" hidden>
         Mode
@@ -148,9 +177,30 @@
         <label><input type="radio" name="eraser-mode" value="cut" checked> Cut</label>
         <label><input type="radio" name="eraser-mode" value="clip"> Clip</label>
         Width <input type="number" id="eraser-width" min="1" max="100" value="10">
+        <label><input type="checkbox" id="eraser-break"> Break apart</label>
       </span>
       <span class="tool-opt" data-for-tool="paintbucket" hidden>
+        Fill by
+        <select id="bucket-channel">
+          <option value="rgb">Visible Colors</option>
+          <option value="r">Red</option>
+          <option value="g">Green</option>
+          <option value="b">Blue</option>
+          <option value="h">Hue</option>
+          <option value="s">Saturation</option>
+          <option value="l">Lightness</option>
+          <option value="alpha">Alpha</option>
+        </select>
         Threshold <input type="number" id="bucket-threshold" min="0" max="100" value="1">
+        Grow/shrink by <input type="number" id="bucket-offset" min="-100" max="100" step="0.5" value="0">
+        Close gaps
+        <select id="bucket-gap">
+          <option value="0">None</option>
+          <option value="1">Small</option>
+          <option value="2">Medium</option>
+          <option value="3">Large</option>
+        </select>
+        <button type="button" id="bucket-reset" title="Reset paint bucket parameters">Reset</button>
       </span>
       <span class="tool-opt" data-for-tool="connector" hidden>
         <label><input type="checkbox" id="connector-ortho" checked> Orthogonal</label>

@@ -21,7 +21,19 @@
   function route(a, b, ortho) {
     if (!ortho) return "M " + a.x + " " + a.y + " L " + b.x + " " + b.y;
     const midX = (a.x + b.x) / 2;
-    return "M " + a.x + " " + a.y + " L " + midX + " " + a.y + " L " + midX + " " + b.y + " L " + b.x + " " + b.y;
+    const c = curvature();
+    if (!c) {
+      return "M " + a.x + " " + a.y + " L " + midX + " " + a.y + " L " + midX + " " + b.y + " L " + b.x + " " + b.y;
+    }
+    const r = Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y), c) / 2;
+    const sx = b.x >= a.x ? 1 : -1;
+    const sy = b.y >= a.y ? 1 : -1;
+    return "M " + a.x + " " + a.y +
+      " L " + (midX - sx * r) + " " + a.y +
+      " Q " + midX + " " + a.y + " " + midX + " " + (a.y + sy * r) +
+      " L " + midX + " " + (b.y - sy * r) +
+      " Q " + midX + " " + b.y + " " + (midX + sx * r) + " " + b.y +
+      " L " + b.x + " " + b.y;
   }
 
   T.register("connector", {

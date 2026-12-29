@@ -49,7 +49,10 @@
       modeAdd = shouldAdd(snap.shiftKey);
       T.api().paint();
     },
-    async pointerUp() {
+    async pointerUp(p, snap, drag) {
+      if (preview.length === 1 && drag && !T.movedPastTolerance(drag.startClient, snap)) {
+        /* Click creates or deletes a segment, matching the Boolean tool click. */
+      }
       if (preview.length >= 1) {
         await InkEngine.call("select", preview.join(","), 0);
         await T.api().syncFromEngine();

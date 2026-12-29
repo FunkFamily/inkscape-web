@@ -153,14 +153,29 @@
         return;
       }
       const path = this.pathFor(obj);
+      const applyXf = (value) => {
+        const m = /^url\(#([^)]+)\)$/.exec(value || "");
+        if (!m) return;
+        const block = (this.scene.defs || "").match(new RegExp("<(?:linear|radial)Gradient[^>]*id=\"" + m[1] + "\"[\\s\\S]*?</(?:linear|radial)Gradient>"));
+        const xf = block && /gradientTransform="matrix\(([^)]+)\)"/.exec(block[0]);
+        if (!xf) return;
+        const n = xf[1].trim().split(/[\s,]+/).map(Number);
+        if (n.length === 6) ctx.transform(n[0], n[1], n[2], n[3], n[4], n[5]);
+      };
       if (obj.fill && obj.fill !== "none") {
+        ctx.save();
+        applyXf(obj.fill);
         ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
         ctx.fill(path);
+        ctx.restore();
       }
       if (obj.stroke && obj.stroke !== "none" && lod > 0.25) {
+        ctx.save();
+        applyXf(obj.stroke);
         ctx.strokeStyle = this.paintFor(ctx, obj.stroke, item);
         ctx.lineWidth = obj.strokeWidth || 1;
         ctx.stroke(path);
+        ctx.restore();
       }
       ctx.restore();
     }

@@ -1415,7 +1415,7 @@
       setNamedview: (nv) => { namedview = nv; },
       saveNamedview, syncFromEngine, setTool, paint, bboxOfSelection,
       selectedObjects, setStatus, exportPng, runBool, pages: () => pages,
-      preciseHit, clientToDoc,
+      preciseHit, clientToDoc, renderer,
       setPages: (next) => { pages = next; },
       clipboard, wrap, overlay, svgEl, preciseHit, clientToDoc, lastTool: () => lastTool,
     };
@@ -1424,15 +1424,7 @@
       InkTools.setActive(tool);
       const zoomIn = document.getElementById("zoom-tool-in");
       if (zoomIn) {
-        zoomIn.onclick = () => { view.scale = Math.min(32, view.scale * Math.SQRT2); paint(); };
-        document.getElementById("zoom-tool-out").onclick = () => { view.scale = Math.max(0.1, view.scale / Math.SQRT2); paint(); };
-        document.getElementById("zoom-tool-1").onclick = () => { view.scale = 1; paint(); };
-        document.getElementById("zoom-tool-page").onclick = () => document.getElementById("btn-zoom-fit").click();
-        document.getElementById("zoom-tool-sel").onclick = () => {
-          const box = bboxOfSelection();
-          if (box && InkTools.tools.zoom) InkTools.tools.zoom.setDisplayArea(box, 10);
-        };
-        document.getElementById("zoom-tool-draw").onclick = () => document.getElementById("btn-zoom-fit").click();
+        /* Zoom toolbar buttons are bound by web/js/tools/zoom.js to match toolbar-zoom.ui. */
       }
       const commit = document.getElementById("booleans-commit");
       if (commit) commit.onclick = () => InkTools.tools.booleans && InkTools.tools.booleans.commit && InkTools.tools.booleans.commit();

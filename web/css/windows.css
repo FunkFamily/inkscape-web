@@ -150,8 +150,9 @@ body {
 }
 .tool-controls {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   padding: 5px 10px;
@@ -159,6 +160,13 @@ body {
   font-size: 13px;
   flex: 0 0 auto;
   min-height: 30px;
+}
+#tool-controls-label { flex: 1 1 100%; }
+#owned-tool-controls, #owned-tool-controls .tool-opt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .tool-opt { display: flex; align-items: center; gap: 6px; color: var(--text); }
 .tool-opt[hidden] { display: none !important; }

@@ -8,6 +8,18 @@
   let selected = 0;
   let draft = null;
   let moving = null;
+  let resizing = null;
+
+  function hitResize(p, pg) {
+    const tol = 8 / T.api().view.scale;
+    const corners = [
+      { k: "nw", x: pg.x, y: pg.y },
+      { k: "ne", x: pg.x + pg.w, y: pg.y },
+      { k: "sw", x: pg.x, y: pg.y + pg.h },
+      { k: "se", x: pg.x + pg.w, y: pg.y + pg.h },
+    ];
+    return corners.find((c) => T.dist(p, c) <= tol) || null;
+  }
 
   function parsePages(defs, docW, docH) {
     const pages = [];
@@ -58,13 +70,30 @@
 
   T.register("pages", {
     hint: "Create and manage pages.",
-    async activate() { await refreshFromDefs(); T.api().paint(); },
+    async activate() {
+      await refreshFromDefs();
+      const btn = document.getElementById("pages-new");
+      if (btn && !btn._bound) {
+        btn._bound = true;
+        btn.onclick = async () => {
+          const h = T.api();
+          const pages = h.pages().map((pg) => ({ ...pg }));
+          const last = pages[pages.length - 1] || { x: 0, y: 0, w: h.scene.width, h: h.scene.height };
+          pages.push({ id: "page" + (pages.length + 1), x: last.x + last.w + 20, y: last.y, w: last.w, h: last.h });
+          selected = pages.length - 1;
+          await writePages(pages);
+        };
+      }
+      T.api().paint();
+    },
     pointerDown(p, snap) {
       if (snap.button !== 0) return;
       const i = pageUnder(p);
       if (i >= 0) {
         selected = i;
-        moving = { i, last: { x: p.x, y: p.y } };
+        const handle = hitResize(p, T.api().pages()[i]);
+        if (handle) resizing = { i, k: handle.k };
+        else moving = { i, last: { x: p.x, y: p.y } };
       } else {
         draft = { start: { x: p.x, y: p.y }, current: { x: p.x, y: p.y } };
       }
@@ -73,6 +102,17 @@
     pointerMove(p) {
       if (draft) {
         draft.current = { x: p.x, y: p.y };
+        T.api().paint();
+      } else if (resizing) {
+        const pages = T.api().pages().map((pg) => ({ ...pg }));
+        const pg = pages[resizing.i];
+        if (resizing.k.includes("w")) { pg.w += pg.x - p.x; pg.x = p.x; }
+        if (resizing.k.includes("e")) pg.w = p.x - pg.x;
+        if (resizing.k.includes("n")) { pg.h += pg.y - p.y; pg.y = p.y; }
+        if (resizing.k.includes("s")) pg.h = p.y - pg.y;
+        pg.w = Math.max(1, pg.w);
+        pg.h = Math.max(1, pg.h);
+        T.api().setPages(pages);
         T.api().paint();
       } else if (moving) {
         const pages = T.api().pages().map((pg) => ({ ...pg }));
@@ -104,9 +144,10 @@
           await writePages(pages);
         }
         draft = null;
-      } else if (moving) {
+      } else if (moving || resizing) {
         await writePages(h.pages());
         moving = null;
+        resizing = null;
       }
       h.paint();
     },

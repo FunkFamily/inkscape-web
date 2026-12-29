@@ -46,9 +46,16 @@
     drawOverlay() {
       if (!hoverId || !hoverPt) return;
       const h = T.api();
+      const fs = 12 / h.view.scale;
+      const w = (hoverId.length * 7 + 8) / h.view.scale;
+      h.overlay.appendChild(h.svgEl("rect", {
+        x: hoverPt.x, y: hoverPt.y - 2.5 * fs - fs,
+        width: w, height: fs + 6 / h.view.scale,
+        fill: "rgba(255,255,255,0.75)", stroke: "rgba(0,0,0,0.12)",
+      }));
       const label = h.svgEl("text", {
-        x: hoverPt.x, y: hoverPt.y - 18 / h.view.scale,
-        fill: "#000", "font-size": 12 / h.view.scale,
+        x: hoverPt.x + 4 / h.view.scale, y: hoverPt.y - 2.5 * fs,
+        fill: "#000", "font-size": fs,
       });
       label.textContent = hoverId;
       h.overlay.appendChild(label);

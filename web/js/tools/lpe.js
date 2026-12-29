@@ -86,6 +86,14 @@
       }
       T.api().paint();
     },
+    keyDown(evt) {
+      if (evt.key === "Escape") {
+        pts = [];
+        T.api().paint();
+        return true;
+      }
+      return false;
+    },
     drawOverlay() {
       if (!pts.length) return;
       const h = T.api();

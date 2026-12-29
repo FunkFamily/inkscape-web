@@ -66,7 +66,7 @@
     return t * t;
   }
 
-  async function tweakObjects(p, delta) {
+  async function tweakObjects(p, delta, invert) {
     const h = T.api();
     const r = radius();
     const f = force();
@@ -133,11 +133,13 @@
             pt.x += delta.x * ww;
             pt.y += delta.y * ww;
           } else if (m === "shrink") {
-            pt.x += (p.x - pt.x) * ww * 0.2;
-            pt.y += (p.y - pt.y) * ww * 0.2;
+            const dir = invert ? -1 : 1;
+            pt.x += (p.x - pt.x) * ww * 0.2 * dir;
+            pt.y += (p.y - pt.y) * ww * 0.2 * dir;
           } else if (m === "attract") {
-            pt.x += (p.x - pt.x) * ww * 0.25;
-            pt.y += (p.y - pt.y) * ww * 0.25;
+            const dir = invert ? -1 : 1;
+            pt.x += (p.x - pt.x) * ww * 0.25 * dir;
+            pt.y += (p.y - pt.y) * ww * 0.25 * dir;
           } else if (m === "roughen") {
             pt.x += (Math.random() - 0.5) * ww * 6;
             pt.y += (Math.random() - 0.5) * ww * 6;
@@ -158,15 +160,16 @@
       active = true;
       await InkEngine.call("beginUndo");
     },
-    async pointerMove(p) {
+    async pointerMove(p, snap) {
       T.api()._tweakCursor = p;
       if (!active || !last) {
         T.api().paint();
         return;
       }
-      const delta = { x: p.x - last.x, y: p.y - last.y };
+      const invert = snap && snap.shiftKey;
+      const delta = { x: (p.x - last.x) * (invert ? -1 : 1), y: (p.y - last.y) * (invert ? -1 : 1) };
       last = { x: p.x, y: p.y };
-      await tweakObjects(p, delta);
+      await tweakObjects(p, delta, invert);
     },
     async pointerUp() {
       active = false;
