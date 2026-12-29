@@ -19,6 +19,8 @@ Open the editor in a browser and:
 - Drag guides from the rulers, and turn the page grid on or off
 - Combine shapes with Union, Difference, Intersection, and the other Path menu booleans
 - Open dialogs such as Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Export, and Document Properties
+- Trace a picture into paths with Path → Trace Bitmap, including colour scans, pixel art, and SIOX
+- Run some Inkscape Python extensions from Extensions → Extension Gallery
 - Open and save SVG files that Inkscape can open
 - Export PNG and SVG
 - Use an Inkscape-like window: menus, toolbox, rulers, right-hand dialog dock, floating panels, colour palette, and status bar
@@ -53,6 +55,23 @@ Any static file host also works. Point it at the `web/` folder.
 7. Click **Save** to download the file. You can open that file in desktop Inkscape.
 
 A sample file is in `web/samples/two-rects.svg`. Use **Open** to load it.
+
+### Trace a picture
+
+1. Open **Path → Trace Bitmap**.
+2. Click **Choose File** and pick a PNG or JPEG. A sample picture is `web/samples/trace-test.png`.
+3. Leave **Colours** selected, or choose **Brightness cutoff**.
+4. Click **OK**. The picture becomes paths you can select and edit with the Node tool.
+
+### Run an extension
+
+1. Open `web/samples/two-rects.svg`.
+2. Select the red rectangle.
+3. Open **Extensions → Extension Gallery**.
+4. Click **Brighter**. The red rectangle should become a lighter red.
+5. Click **Desktop Cutting Plotter R14** to download a DXF file.
+
+Python extensions run in the browser on your machine. The first run loads Python, which can take a little while.
 
 ### Useful controls
 

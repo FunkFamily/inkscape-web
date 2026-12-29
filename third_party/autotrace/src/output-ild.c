@@ -1,0 +1,764 @@
+/*
+ * Copyright (C) 2005 Arjan van Vught
+ * SPDX-FileCopyrightText: © 2005 Robin Adams
+ * SPDX-FileCopyrightText: © 2017-2025 Peter Lemenkov
+ * SPDX-FileCopyrightText: © 2020 Han Mertens
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "logreport.h"
+#include "byteorder.h"
+#include "spline.h"
+#include "output-ild.h"
+#include <glib.h>
+
+#define _USE_MATH_DEFINES
+#include <math.h>
+
+#define ILDA_3D_DATA 0
+#define ILDA_2D_DATA 1
+#define ILDA_COLOR_TABLE 2
+#define ILDA_TRUE_COLOR 3
+#define ILDA_COLORS_NUM 256
+
+#define POINT_ATTRIB_BLANKED 0x01
+
+/* These should be user-adjustable. */
+#define write3DFrames 0
+#define trueColorWrite 1
+#define writeTable 0
+#define fromToZero 1
+#define insert_anchor_points 1
+
+#define lineDistance 800
+#define blankDistance 1200
+#define anchor_thresh 40
+
+typedef struct tagLaserPoint {
+  short int x;
+  short int y;
+  short int z;
+  unsigned char attrib;
+  unsigned char r;
+  unsigned char g;
+  unsigned char b;
+} LaserPoint;
+
+typedef LaserPoint *pLaserPoint;
+
+typedef struct tagLaserFrame {
+  GQueue *points; /* of LaserPoint * */
+} LaserFrame;
+
+typedef LaserFrame *pLaserFrame;
+
+typedef struct tagLaserSequence {
+  GQueue *frames; /* of LaserFrame * */
+} LaserSequence;
+
+typedef LaserSequence *pLaserSequence;
+
+/* The frames drawn so far, the one being drawn, and a statistic.  */
+typedef struct {
+  pLaserSequence sequence;
+  pLaserFrame frame;
+  int inserted_anchor_points;
+} ild_drawing;
+static unsigned char ilda[4] = {'I', 'L', 'D', 'A'};
+
+// ILDA standard color palette
+static unsigned char ilda_standard_color_palette[256][3] = {
+    {0, 0, 0},       // Black/blanked (fixed)
+    {255, 255, 255}, // White (fixed)
+    {255, 0, 0},     // Red (fixed)
+    {255, 255, 0},   // Yellow (fixed)
+    {0, 255, 0},     // Green (fixed)
+    {0, 255, 255},   // Cyan (fixed)
+    {0, 0, 255},     // Blue (fixed)
+    {255, 0, 255},   // Magenta (fixed)
+    {255, 128, 128}, // Light red
+    {255, 140, 128}, {255, 151, 128}, {255, 163, 128}, {255, 174, 128},
+    {255, 186, 128}, {255, 197, 128}, {255, 209, 128}, {255, 220, 128},
+    {255, 232, 128}, {255, 243, 128}, {255, 255, 128}, // Light yellow
+    {243, 255, 128}, {232, 255, 128}, {220, 255, 128}, {209, 255, 128},
+    {197, 255, 128}, {186, 255, 128}, {174, 255, 128}, {163, 255, 128},
+    {151, 255, 128}, {140, 255, 128}, {128, 255, 128}, // Light green
+    {128, 255, 140}, {128, 255, 151}, {128, 255, 163}, {128, 255, 174},
+    {128, 255, 186}, {128, 255, 197}, {128, 255, 209}, {128, 255, 220},
+    {128, 255, 232}, {128, 255, 243}, {128, 255, 255}, // Light cyan
+    {128, 243, 255}, {128, 232, 255}, {128, 220, 255}, {128, 209, 255},
+    {128, 197, 255}, {128, 186, 255}, {128, 174, 255}, {128, 163, 255},
+    {128, 151, 255}, {128, 140, 255}, {128, 128, 255}, // Light blue
+    {140, 128, 255}, {151, 128, 255}, {163, 128, 255}, {174, 128, 255},
+    {186, 128, 255}, {197, 128, 255}, {209, 128, 255}, {220, 128, 255},
+    {232, 128, 255}, {243, 128, 255}, {255, 128, 255}, // Light magenta
+    {255, 128, 243}, {255, 128, 232}, {255, 128, 220}, {255, 128, 209},
+    {255, 128, 197}, {255, 128, 186}, {255, 128, 174}, {255, 128, 163},
+    {255, 128, 151}, {255, 128, 140}, {255, 0, 0}, // Red (cycleable)
+    {255, 23, 0},    {255, 46, 0},    {255, 70, 0},    {255, 93, 0},
+    {255, 116, 0},   {255, 139, 0},   {255, 162, 0},   {255, 185, 0},
+    {255, 209, 0},   {255, 232, 0},   {255, 255, 0}, // Yellow (cycleable)
+    {232, 255, 0},   {209, 255, 0},   {185, 255, 0},   {162, 255, 0},
+    {139, 255, 0},   {116, 255, 0},   {93, 255, 0},    {70, 255, 0},
+    {46, 255, 0},    {23, 255, 0},    {0, 255, 0}, // Green (cycleable)
+    {0, 255, 23},    {0, 255, 46},    {0, 255, 70},    {0, 255, 93},
+    {0, 255, 116},   {0, 255, 139},   {0, 255, 162},   {0, 255, 185},
+    {0, 255, 209},   {0, 255, 232},   {0, 255, 255}, // Cyan (cycleable)
+    {0, 232, 255},   {0, 209, 255},   {0, 185, 255},   {0, 162, 255},
+    {0, 139, 255},   {0, 116, 255},   {0, 93, 255},    {0, 70, 255},
+    {0, 46, 255},    {0, 23, 255},    {0, 0, 255}, // Blue (cycleable)
+    {23, 0, 255},    {46, 0, 255},    {70, 0, 255},    {93, 0, 255},
+    {116, 0, 255},   {139, 0, 255},   {162, 0, 255},   {185, 0, 255},
+    {209, 0, 255},   {232, 0, 255},   {255, 0, 255}, // Magenta (cycleable)
+    {255, 0, 232},   {255, 0, 209},   {255, 0, 185},   {255, 0, 162},
+    {255, 0, 139},   {255, 0, 116},   {255, 0, 93},    {255, 0, 70},
+    {255, 0, 46},    {255, 0, 23},    {128, 0, 0}, // Dark red
+    {128, 12, 0},    {128, 23, 0},    {128, 35, 0},    {128, 47, 0},
+    {128, 58, 0},    {128, 70, 0},    {128, 81, 0},    {128, 93, 0},
+    {128, 105, 0},   {128, 116, 0},   {128, 128, 0}, // Dark yellow
+    {116, 128, 0},   {105, 128, 0},   {93, 128, 0},    {81, 128, 0},
+    {70, 128, 0},    {58, 128, 0},    {47, 128, 0},    {35, 128, 0},
+    {23, 128, 0},    {12, 128, 0},    {0, 128, 0}, // Dark green
+    {0, 128, 12},    {0, 128, 23},    {0, 128, 35},    {0, 128, 47},
+    {0, 128, 58},    {0, 128, 70},    {0, 128, 81},    {0, 128, 93},
+    {0, 128, 105},   {0, 128, 116},   {0, 128, 128}, // Dark cyan
+    {0, 116, 128},   {0, 105, 128},   {0, 93, 128},    {0, 81, 128},
+    {0, 70, 128},    {0, 58, 128},    {0, 47, 128},    {0, 35, 128},
+    {0, 23, 128},    {0, 12, 128},    {0, 0, 128}, // Dark blue
+    {12, 0, 128},    {23, 0, 128},    {35, 0, 128},    {47, 0, 128},
+    {58, 0, 128},    {70, 0, 128},    {81, 0, 128},    {93, 0, 128},
+    {105, 0, 128},   {116, 0, 128},   {128, 0, 128}, // Dark magenta
+    {128, 0, 116},   {128, 0, 105},   {128, 0, 93},    {128, 0, 81},
+    {128, 0, 70},    {128, 0, 58},    {128, 0, 47},    {128, 0, 35},
+    {128, 0, 23},    {128, 0, 12},    {255, 192, 192}, // Very light red
+    {255, 64, 64},                                     // Light-medium red
+    {192, 0, 0},                                       // Medium-dark red
+    {64, 0, 0},                                        // Very dark red
+    {255, 255, 192},                                   // Very light yellow
+    {255, 255, 64},                                    // Light-medium yellow
+    {192, 192, 0},                                     // Medium-dark yellow
+    {64, 64, 0},                                       // Very dark yellow
+    {192, 255, 192},                                   // Very light green
+    {64, 255, 64},                                     // Light-medium green
+    {0, 192, 0},                                       // Medium-dark green
+    {0, 64, 0},                                        // Very dark green
+    {192, 255, 255},                                   // Very light cyan
+    {64, 255, 255},                                    // Light-medium cyan
+    {0, 192, 192},                                     // Medium-dark cyan
+    {0, 64, 64},                                       // Very dark cyan
+    {192, 192, 255},                                   // Very light blue
+    {64, 64, 255},                                     // Light-medium blue
+    {0, 0, 192},                                       // Medium-dark blue
+    {0, 0, 64},                                        // Very dark blue
+    {255, 192, 255},                                   // Very light magenta
+    {255, 64, 255},                                    // Light-medium magenta
+    {192, 0, 192},                                     // Medium-dark magenta
+    {64, 0, 64},                                       // Very dark magenta
+    {255, 96, 96},                                     // Medium skin tone
+    {255, 255, 255},                                   // White (cycleable)
+    {245, 245, 245}, {235, 235, 235}, {224, 224, 224}, // Very light gray (7/8 intensity)
+    {213, 213, 213}, {203, 203, 203}, {192, 192, 192}, // Light gray (3/4 intensity)
+    {181, 181, 181}, {171, 171, 171}, {160, 160, 160}, // Medium-light gray (5/8 int.)
+    {149, 149, 149}, {139, 139, 139}, {128, 128, 128}, // Medium gray (1/2 intensity)
+    {117, 117, 117}, {107, 107, 107}, {96, 96, 96},    // Medium-dark gray (3/8 int.)
+    {85, 85, 85},    {75, 75, 75},    {64, 64, 64},    // Dark gray (1/4 intensity)
+    {53, 53, 53},    {43, 43, 43},    {32, 32, 32},    // Very dark gray (1/8 intensity)
+    {21, 21, 21},    {11, 11, 11},    {0, 0, 0}        // Black
+};
+
+static int find_best_match_color(unsigned char r, unsigned char g, unsigned char b)
+{
+  unsigned int i, dmin = 195076, d, ret = 0;
+  signed int t;
+
+  /* A linear scan of the 256 palette entries per point is cheap next to
+     the point generation itself.  */
+  for (i = 0; i < 256; i++) {
+    t = r - ilda_standard_color_palette[i][0];
+    d = t * t;
+    t = g - ilda_standard_color_palette[i][1];
+    d += t * t;
+    t = b - ilda_standard_color_palette[i][2];
+    d += t * t;
+    if (d < dmin) {
+      dmin = d;
+      ret = i;
+      if (dmin == 0)
+        return ret;
+    }
+  }
+  return ret;
+}
+
+static pLaserPoint newLaserPoint(void)
+{
+  return g_new0(LaserPoint, 1);
+}
+
+static pLaserFrame newLaserFrame(void)
+{
+  pLaserFrame p = g_new(LaserFrame, 1);
+
+  p->points = g_queue_new();
+
+  return (p);
+}
+
+static pLaserPoint frame_point_add(pLaserFrame fra)
+{
+  pLaserPoint point = newLaserPoint();
+
+  g_queue_push_tail(fra->points, point);
+
+  return point;
+}
+
+static int frame_point_count(LaserFrame *f)
+{
+  return g_queue_get_length(f->points);
+}
+
+static pLaserSequence newLaserSequence(void)
+{
+  pLaserSequence p = g_new(LaserSequence, 1);
+
+  p->frames = g_queue_new();
+
+  return (p);
+}
+
+static int sequence_frame_count(pLaserSequence seq)
+{
+  return g_queue_get_length(seq->frames);
+}
+
+static pLaserFrame sequence_frame_add(pLaserSequence seq)
+{
+  pLaserFrame frame = newLaserFrame();
+
+  g_queue_push_tail(seq->frames, frame);
+
+  return frame;
+}
+
+static void free_laser_frame(gpointer data)
+{
+  pLaserFrame frame = data;
+
+  g_queue_free_full(frame->points, g_free);
+  g_free(frame);
+}
+
+static void free_laser_sequence(pLaserSequence seq)
+{
+  g_queue_free_full(seq->frames, free_laser_frame);
+  g_free(seq);
+}
+
+/** write 2D/3D Frame to file */
+static int writeILDAFrame(FILE *file, LaserFrame *f, int format)
+{
+  unsigned char lastr = 0, lastg = 0, lastb = 0;
+  unsigned int lastc = 0;
+  unsigned char cbuffer[8];
+  int points, c, b, cpoints;
+  GList *l;
+
+  cpoints = frame_point_count(f);
+
+  points = 0;
+
+  for (l = f->points->head; l != NULL; l = l->next) {
+    LaserPoint *point = l->data;
+
+    if ((point->r == lastr) && (point->g == lastg) && (point->b == lastb)) {
+      c = lastc;
+    } else {
+      c = find_best_match_color(point->r, point->g, point->b);
+      lastc = c;
+      lastr = point->r;
+      lastg = point->g;
+      lastb = point->b;
+    }
+
+    if ((!(point->r || point->g || point->b)) || (point->attrib & POINT_ATTRIB_BLANKED)) {
+      b = 0x40; // set blanking bit if blank
+    } else {
+      b = 0x00;
+    }
+
+    if (points + 1 == cpoints)
+      b += 0x80; // set last point bit
+
+    at_put_u16be(&cbuffer[0], point->x);
+    at_put_u16be(&cbuffer[2], point->y);
+
+    if (format == ILDA_3D_DATA) {
+      at_put_u16be(&cbuffer[4], point->z);
+      cbuffer[6] = b;
+      cbuffer[7] = c;
+      fwrite((char *)cbuffer, sizeof(char), 8, file);
+    } else {
+      cbuffer[4] = b;
+      cbuffer[5] = c;
+      fwrite((char *)cbuffer, sizeof(char), 6, file);
+    }
+    points++;
+  }
+
+  return 0;
+}
+
+/** write new style header */
+static int writeILDAHeader(FILE *file, unsigned int format, unsigned int datalength)
+{
+  // write ILDA header
+  unsigned char fhbuffer[12];
+
+  memcpy(fhbuffer, ilda, 4);
+
+  at_put_u32be(&fhbuffer[4], format);
+  at_put_u32be(&fhbuffer[8], datalength);
+
+  return fwrite((char *)fhbuffer, sizeof(char), ((format > 2) ? 12 : 8), file);
+}
+
+/** write old-style frame header */
+static int writeILDAFrameHeader(FILE *file, LaserFrame *f, int format, unsigned int frames,
+                                unsigned int cframes)
+{
+  unsigned int cpoints = 0;
+  unsigned char fhbuffer[24];
+  unsigned char emptys[] = "                ";
+
+  writeILDAHeader(file, format, 0);
+
+  if (f) {
+    /* A 16 byte label, padded with spaces and without a terminator. */
+    int n = snprintf((char *)fhbuffer, sizeof(fhbuffer), "Frame #%04u", frames);
+    if (n < 16)
+      memset(fhbuffer + n, ' ', 16 - n);
+  } else {
+    memcpy(fhbuffer, emptys, 16); /* 16 bytes, no terminator */
+  }
+
+  if (f)
+    cpoints = frame_point_count(f);
+
+  at_put_u16be(&fhbuffer[16], cpoints);
+  at_put_u16be(&fhbuffer[18], frames);
+  at_put_u16be(&fhbuffer[20], cframes);
+  fhbuffer[22] = 0;
+  fhbuffer[23] = 0;
+
+  return fwrite((char *)fhbuffer, sizeof(char), 24, file);
+}
+
+/** write ILDA True Color information to file */
+static int writeILDATrueColor(FILE *file, LaserFrame *f)
+{
+  unsigned char cbuffer[4];
+  int cpoints;
+  GList *l;
+
+  cpoints = frame_point_count(f);
+
+  writeILDAHeader(file, ILDA_TRUE_COLOR, (cpoints * 3) + 4);
+
+  at_put_u32be(cbuffer, cpoints);
+
+  fwrite((char *)cbuffer, sizeof(char), 4, file);
+
+  for (l = f->points->head; l != NULL; l = l->next) {
+    LaserPoint *point = l->data;
+
+    cbuffer[0] = point->r;
+    cbuffer[1] = point->g;
+    cbuffer[2] = point->b;
+
+    fwrite((char *)cbuffer, sizeof(char), 3, file);
+  }
+
+  return 0;
+}
+
+/** write color table to file */
+static int writeILDAColorTable(FILE *file)
+{
+  unsigned int i, palette = 0, colors = ILDA_COLORS_NUM;
+  unsigned char fhbuffer[24];
+  unsigned char emptys[] = "Color Table     ";
+
+  writeILDAHeader(file, ILDA_COLOR_TABLE, 0);
+
+  memcpy(fhbuffer, emptys, 16); /* 16 bytes, no terminator */
+  at_put_u16be(&fhbuffer[16], colors);
+  at_put_u16be(&fhbuffer[18], palette);
+  fhbuffer[20] = 0;
+  fhbuffer[21] = 0;
+  fhbuffer[22] = 0;
+  fhbuffer[23] = 0;
+  fwrite((char *)fhbuffer, sizeof(char), 24, file);
+
+  for (i = 0; i < colors; i++) {
+    fhbuffer[0] = ilda_standard_color_palette[i][0];
+    fhbuffer[1] = ilda_standard_color_palette[i][1];
+    fhbuffer[2] = ilda_standard_color_palette[i][2];
+    fwrite((char *)fhbuffer, sizeof(char), 3, file);
+  }
+
+  return 0;
+}
+
+/** write Sequence to ILDA file */
+static int writeILDA(FILE *file, LaserSequence *s)
+{
+  int format = (write3DFrames) ? ILDA_3D_DATA : ILDA_2D_DATA;
+  int frames = 0, cframes;
+  GList *l;
+
+  if (writeTable) {
+    writeILDAColorTable(file);
+  }
+
+  cframes = sequence_frame_count(s);
+
+  for (l = s->frames->head; l != NULL; l = l->next) {
+    LaserFrame *f = l->data;
+
+    if (trueColorWrite)
+      writeILDATrueColor(file, f);
+    // write ILDA header for frame
+    writeILDAFrameHeader(file, f, format, frames, cframes);
+    writeILDAFrame(file, f, format);
+
+    frames++;
+  }
+
+  // write empty ILDA header at EOF
+  writeILDAFrameHeader(file, NULL, format, 0, cframes);
+
+  return 0;
+};
+
+static inline short int clip(double x)
+{
+  if (x > 32767.0)
+    x = 32767.0;
+  if (x < -32768.0)
+    x = -32768.0;
+  return (unsigned short)rint(x);
+}
+
+/** No descriptions */
+static void blankingPath(ild_drawing *d, int x1, int y1, int x2, int y2)
+{
+  int len, steps, i;
+  double lx, ly, t;
+  LaserPoint *p;
+  lx = x2 - x1;
+  ly = y2 - y1;
+  len = rint(sqrt(lx * lx + ly * ly));
+
+  if (!len)
+    return;
+
+  if (len < blankDistance) {
+    steps = 1;
+  } else {
+    steps = len / blankDistance;
+  }
+
+  for (i = 0; i <= steps; i++) {
+    t = (double)i / steps;
+    p = frame_point_add(d->frame);
+    p->x = clip((1 - t) * x1 + x2 * t);
+    p->y = clip((1 - t) * y1 + y2 * t);
+    p->z = 0;
+    p->r = 0;
+    p->g = 0;
+    p->b = 0;
+    p->attrib = POINT_ATTRIB_BLANKED;
+  }
+}
+
+/** No descriptions */
+static void blankingPathTo(ild_drawing *d, int x, int y)
+{
+  LaserPoint *last;
+
+  if (!d->frame)
+    return;
+  last = g_queue_peek_tail(d->frame->points);
+  if (!last)
+    return;
+  blankingPath(d, last->x, last->y, x, y);
+}
+
+/** No descriptions */
+static void frameDrawInit(ild_drawing *d, int x, int y, unsigned char r, unsigned char g,
+                          unsigned char b)
+{
+  if (!d->frame)
+    d->frame = sequence_frame_add(d->sequence); // we can't do frameInit here, because we don't
+                                                // know where the first point will be.
+  if (!frame_point_count(d->frame)) {
+    /* Continue from where the previous frame, if any, left off. */
+    GList *link = g_queue_find(d->sequence->frames, d->frame);
+    LaserFrame *previous = (link && link->prev) ? link->prev->data : NULL;
+    LaserPoint *last = previous ? g_queue_peek_tail(previous->points) : NULL;
+
+    if (last) {
+      blankingPath(d, last->x, last->y, x, y);
+    } else {
+      if (fromToZero)
+        blankingPath(d, 0, 0, x, y);
+    }
+  } else {
+    blankingPathTo(d, x, y);
+  }
+}
+
+static double getAngle(double b1x, double b1y, double b2x, double b2y)
+{
+  double acosa;
+  double b1v = sqrt(b1x * b1x + b1y * b1y);
+  double b2v = sqrt(b2x * b2x + b2y * b2y);
+
+  if ((b1v == 0) || (b2v == 0))
+    return 0.0;
+  acosa = (b1x * b2x + b1y * b2y) / (b1v * b2v);
+  if (acosa > 1.0)
+    acosa = 1.0;
+  if (acosa < -1.0)
+    acosa = -1.0;
+  return acos(acosa) * 180.0 / G_PI;
+}
+
+static void insertAnchorPoints(ild_drawing *d)
+{
+  GQueue *points = d->frame->points;
+  GList *l = points->head;
+  LaserPoint *p, *next, *pn;
+  double dx, dy, dx1, dy1, a;
+
+  if ((!l) || (!l->next))
+    return;
+
+  p = l->data;
+  next = l->next->data;
+  dx1 = next->x - p->x;
+  dy1 = next->y - p->y;
+  l = l->next;
+
+  while (l && l->next) {
+    p = l->data;
+    next = l->next->data;
+
+    dx = next->x - p->x;
+    dy = next->y - p->y;
+
+    DEBUG("anchor: x:%d y:%d x:%d y:%d dx1: %f dy1:%f dx: %f dy:%f", p->x, p->y, next->x, next->y,
+          dx1, dy1, dx, dy);
+
+    if (dx || dy) {
+      a = getAngle(dx1, dy1, dx, dy);
+      while (a > anchor_thresh) {
+        /* Dwell on a sharp corner: repeat the point after itself. */
+        pn = newLaserPoint();
+        *pn = *p;
+        g_queue_insert_after(points, l, pn);
+        d->inserted_anchor_points++;
+        l = l->next;
+        a -= anchor_thresh;
+      }
+      dx1 = dx;
+      dy1 = dy;
+    };
+
+    l = l->next;
+  }
+}
+
+static void frameDrawFinish(ild_drawing *d)
+{
+  LaserPoint *p;
+
+  if (fromToZero)
+    blankingPathTo(d, 0, 0);
+
+  if (sequence_frame_count(d->sequence) < 1) {
+    frameDrawInit(d, 0, 0, 0, 0, 0);
+
+    if (frame_point_count(d->frame) < 1) {
+      p = frame_point_add(d->frame); // add 0 point, else ILDA write will fail
+      p->x = 0;
+      p->y = 0;
+      p->z = 0;
+      p->r = 0;
+      p->g = 0;
+      p->b = 0;
+      p->attrib = POINT_ATTRIB_BLANKED;
+    }
+  }
+
+  if (insert_anchor_points)
+    insertAnchorPoints(d);
+}
+
+static void drawLine(ild_drawing *d, double x1, double y1, double x2, double y2, unsigned char r1,
+                     unsigned char g1, unsigned char b1)
+{
+  int i, len, steps;
+  double t, lx, ly;
+  LaserPoint *p;
+  DEBUG("Line from %f %f to %f %f color %d %d %d", x1, y1, x2, y2, r1, g1, b1);
+
+  frameDrawInit(d, rint(x1), rint(y1), r1, g1, b1);
+
+  lx = x2 - x1;
+  ly = y2 - y1;
+  len = rint(sqrt(lx * lx + ly * ly));
+
+  if (len < lineDistance) {
+    steps = 1;
+  } else {
+    steps = len / lineDistance;
+  }
+
+  for (i = 0; i <= steps; i++) {
+    t = (double)i / steps;
+    p = frame_point_add(d->frame);
+    p->x = clip((1 - t) * x1 + x2 * t);
+    p->y = clip((1 - t) * y1 + y2 * t);
+    p->z = 0;
+    p->r = r1;
+    p->g = g1;
+    p->b = b1;
+    p->attrib = 0;
+  }
+}
+
+static void drawCubicBezier(ild_drawing *d, double x1, double y1, double cx1, double cy1,
+                            double cx2, double cy2, double x2, double y2, unsigned char r1,
+                            unsigned char g1, unsigned char b1)
+{
+  int len, steps, i;
+  double t, lx, ly;
+  LaserPoint *p;
+  DEBUG("Cubic from %f %f over %f %f and %f %f to %f %f color %d %d %d", x1, y1, cx1, cy1, cx2, cy2,
+        x2, y2, r1, g1, b1);
+
+  frameDrawInit(d, rint(x1), rint(y1), r1, g1, b1);
+
+  // estimate arclength by convex hull FIXME: more precision
+  lx = cx1 - x1;
+  ly = cy1 - y1;
+  len = rint(sqrt(lx * lx + ly * ly));
+  lx = cx2 - cx1;
+  ly = cy2 - cy1;
+  len += rint(sqrt(lx * lx + ly * ly));
+  lx = x2 - cx2;
+  ly = y2 - cy2;
+  len += rint(sqrt(lx * lx + ly * ly));
+
+  if (len < lineDistance) {
+    steps = 1;
+  } else {
+    steps = len / lineDistance;
+  }
+
+  for (i = 0; i <= steps; i++) {
+    t = (double)i / steps;
+    p = frame_point_add(d->frame);
+    p->x = clip((1 - t) * (1 - t) * (1 - t) * x1 + cx1 * 3 * t * (1 - t) * (1 - t) +
+                cx2 * 3 * t * t * (1 - t) + x2 * t * t * t);
+    p->y = clip((1 - t) * (1 - t) * (1 - t) * y1 + cy1 * 3 * t * (1 - t) * (1 - t) +
+                cy2 * 3 * t * t * (1 - t) + y2 * t * t * t);
+    p->z = 0;
+    p->r = r1;
+    p->g = g1;
+    p->b = b1;
+    p->attrib = 0;
+  }
+}
+
+/* Parses the spline data and writes out ILDA (*.ILD) formatted file */
+static void OutputILDA(ild_drawing *d, FILE *fdes, int llx, int lly, int urx, int ury,
+                       spline_list_array_type shape)
+{
+  unsigned int this_list, this_spline;
+  spline_list_type curr_list;
+  spline_type curr_spline;
+  int last_degree;
+  at_real_coord LastPoint;
+
+  double sx = 65535.0 / (MAX(urx - llx, ury - lly));
+  double sy = 65535.0 / (MAX(urx - llx, ury - lly));
+
+  double ox = (llx + urx) / 2.0;
+  double oy = (lly + ury) / 2.0;
+
+  if (fdes == NULL)
+    return;
+
+  d->sequence = newLaserSequence();
+
+  LastPoint.x = 0;
+  LastPoint.y = 0;
+
+  // visit each spline-list
+  for (this_list = 0; this_list < SPLINE_LIST_ARRAY_LENGTH(shape); this_list++) {
+    curr_list = SPLINE_LIST_ARRAY_ELT(shape, this_list);
+
+    curr_spline = SPLINE_LIST_ELT(curr_list, 0);
+    LastPoint = START_POINT(curr_spline);
+
+    // visit each spline
+    for (this_spline = 0; this_spline < SPLINE_LIST_LENGTH(curr_list); this_spline++) {
+      curr_spline = SPLINE_LIST_ELT(curr_list, this_spline);
+      last_degree = ((int)SPLINE_DEGREE(curr_spline));
+
+      if (last_degree == LINEARTYPE) {
+        // output Line
+        drawLine(d, (LastPoint.x - ox) * sx, (LastPoint.y - oy) * sy,
+                 (END_POINT(curr_spline).x - ox) * sx, (END_POINT(curr_spline).y - oy) * sy,
+                 curr_list.color.r, curr_list.color.g, curr_list.color.b);
+      } else {
+        // output Bezier curve
+        drawCubicBezier(d, (LastPoint.x - ox) * sx, (LastPoint.y - oy) * sy,
+                        (CONTROL1(curr_spline).x - ox) * sx, (CONTROL1(curr_spline).y - oy) * sy,
+                        (CONTROL2(curr_spline).x - ox) * sx, (CONTROL2(curr_spline).y - oy) * sy,
+                        (END_POINT(curr_spline).x - ox) * sx, (END_POINT(curr_spline).y - oy) * sy,
+                        curr_list.color.r, curr_list.color.g, curr_list.color.b);
+      }
+      LastPoint = END_POINT(curr_spline);
+    }
+  }
+
+  frameDrawFinish(d);
+  writeILDA(fdes, d->sequence);
+}
+
+int output_ild_writer(FILE *file, gchar *name, int llx, int lly, int urx, int ury,
+                      at_output_opts_type *opts, at_spline_list_array_type shape,
+                      at_msg_func msg_func, gpointer msg_data, gpointer user_data)
+{
+
+  ild_drawing d = {0};
+
+  /* Output ILDA */
+  OutputILDA(&d, file, llx, lly, urx, ury, shape);
+
+  LOG("Wrote %d frame with %d points (%d anchors%s%s)", sequence_frame_count(d.sequence),
+      frame_point_count(d.frame), d.inserted_anchor_points,
+      trueColorWrite ? ", True Color Header" : "", writeTable ? ", Color Table" : "");
+
+  free_laser_sequence(d.sequence);
+
+  return 0;
+}

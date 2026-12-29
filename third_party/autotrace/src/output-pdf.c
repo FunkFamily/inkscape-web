@@ -1,0 +1,294 @@
+/*
+ * Copyright (C) 1999, 2000, 2001 Martin Weber
+ * SPDX-FileCopyrightText: © 2001 Per Grahn
+ * SPDX-FileCopyrightText: © 2001-2002 Martin Weber
+ * SPDX-FileCopyrightText: © 2001-2003 Masatake YAMATO
+ * SPDX-FileCopyrightText: © 2011 Edgar Antonio Palma de la Cruz
+ * SPDX-FileCopyrightText: © 2017-2025 Peter Lemenkov
+ * SPDX-FileCopyrightText: © 2020 Han Mertens
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+#include "spline.h"
+#include "color.h"
+#include "output-pdf.h"
+#include "gradient.h"
+#include "autotrace.h"
+#include <math.h>
+#include <stdarg.h>
+#include <string.h>
+
+/* Everything is written through pdf_out() so that the number of bytes
+   written so far is known: the cross-reference table at the end of the
+   file lists the byte offset of every object.  */
+typedef struct {
+  FILE *file;
+  size_t pos;
+  size_t offset[7]; /* byte offset of "N 0 obj" for N = 1..6 */
+} pdf_writer;
+
+static void pdf_out(pdf_writer *pdf, const char *format, ...) G_GNUC_PRINTF(2, 3);
+
+static void pdf_out(pdf_writer *pdf, const char *format, ...)
+{
+  va_list args;
+  int n;
+
+  va_start(args, format);
+  n = vfprintf(pdf->file, format, args);
+  va_end(args);
+  if (n > 0)
+    pdf->pos += n;
+}
+
+static void pdf_begin_object(pdf_writer *pdf, int number)
+{
+  pdf->offset[number] = pdf->pos;
+  pdf_out(pdf, "%d 0 obj\n", number);
+}
+
+/* Output macros.  */
+
+/* This should be used for outputting a string S on a line by itself.  */
+#define OUT_LINE(s) pdf_out(pdf, "%s\n", s)
+
+/* These output their arguments, preceded by the indentation.  */
+#define OUT(...) pdf_out(pdf, __VA_ARGS__)
+
+/* The content stream is built in memory first, because its length has to
+   be written before it.  */
+#define SOUT_LINE(s) g_string_append_printf(stream, "%s\n", s)
+#define SOUT(...) g_string_append_printf(stream, __VA_ARGS__)
+#define SOUT_REAL(r)                                                                               \
+  do {                                                                                             \
+    double _r = (r);                                                                               \
+    double _frac = fabs(_r - round(_r));                                                           \
+    g_string_append_printf(stream, _frac < 0.0001 ? "%.0f " : "%.3f ", _r);                        \
+  } while (0)
+
+/* For a PostScript command with two real arguments, e.g., lineto.  OP
+   should be a constant string.  */
+#define SOUT_COMMAND2(first, second, op)                                                           \
+  do {                                                                                             \
+    SOUT_REAL(first);                                                                              \
+    SOUT_REAL(second);                                                                             \
+    SOUT(op "\n");                                                                                 \
+  } while (0)
+
+/* For a PostScript command with six real arguments, e.g., curveto.
+   Again, OP should be a constant string.  */
+#define SOUT_COMMAND6(first, second, third, fourth, fifth, sixth, op)                              \
+  do {                                                                                             \
+    SOUT_REAL(first);                                                                              \
+    SOUT_REAL(second);                                                                             \
+    SOUT(" ");                                                                                     \
+    SOUT_REAL(third);                                                                              \
+    SOUT_REAL(fourth);                                                                             \
+    SOUT(" ");                                                                                     \
+    SOUT_REAL(fifth);                                                                              \
+    SOUT_REAL(sixth);                                                                              \
+    SOUT(" " op " \n");                                                                            \
+  } while (0)
+
+/* This should be called before the others in this file.  It writes some
+   preliminary boilerplate: the catalog, outlines, pages and page objects. */
+
+/* TRUE if any outline in SHAPE carries a gradient fill (#440).  */
+static gboolean shape_has_gradient(spline_list_array_type shape)
+{
+  unsigned i;
+
+  for (i = 0; i < SPLINE_LIST_ARRAY_LENGTH(shape); i++)
+    if (SPLINE_LIST_ARRAY_ELT(shape, i).gradient != NULL)
+      return TRUE;
+  return FALSE;
+}
+
+static void output_pdf_header(pdf_writer *pdf, int llx, int lly, int urx, int ury,
+                              spline_list_array_type shape)
+{
+  OUT_LINE("%PDF-1.2");
+  pdf_begin_object(pdf, 1);
+  OUT_LINE("   << /Type /Catalog");
+  OUT_LINE("      /Outlines 2 0 R");
+  OUT_LINE("      /Pages 3 0 R");
+  OUT_LINE("   >>");
+  OUT_LINE("endobj");
+  pdf_begin_object(pdf, 2);
+  OUT_LINE("   << /Type /Outlines");
+  OUT_LINE("      /Count 0");
+  OUT_LINE("   >>");
+  OUT_LINE("endobj");
+  pdf_begin_object(pdf, 3);
+  OUT_LINE("   << /Type /Pages");
+  OUT_LINE("      /Kids [4 0 R]");
+  OUT_LINE("      /Count 1");
+  OUT_LINE("   >>");
+  OUT_LINE("endobj");
+  pdf_begin_object(pdf, 4);
+  OUT_LINE("   << /Type /Page");
+  OUT_LINE("      /Parent 3 0 R");
+  OUT("      /MediaBox [%d %d %d %d]\n", llx, lly, urx, ury);
+  OUT_LINE("      /Contents 5 0 R");
+  if (shape_has_gradient(shape)) {
+    /* Name a shading for every gradient-filled outline, as a direct
+       dictionary in the resources so the fixed object layout is untouched;
+       output_pdf_content() paints each with `/ShN sh' (#440).  */
+    unsigned i;
+
+    OUT_LINE("      /Resources << /ProcSet 6 0 R");
+    OUT_LINE("                    /Shading <<");
+    for (i = 0; i < SPLINE_LIST_ARRAY_LENGTH(shape); i++) {
+      spline_list_type list = SPLINE_LIST_ARRAY_ELT(shape, i);
+      GString *dict;
+
+      if (list.gradient == NULL)
+        continue;
+      dict = at_gradient_shading_dict(list.gradient);
+      OUT("                       /Sh%u %s\n", i, dict->str);
+      g_string_free(dict, TRUE);
+    }
+    OUT_LINE("                    >>");
+    OUT_LINE("      >>");
+  } else
+    OUT_LINE("      /Resources << /ProcSet 6 0 R >>");
+  OUT_LINE("   >>");
+  OUT_LINE("endobj");
+}
+
+/* Paint a gradient-filled outline: build its path, clip to it, then paint
+   the axial shading named /ShIDX in the page resources (#440).  */
+static void out_pdf_gradient(GString *stream, spline_list_type list, unsigned idx)
+{
+  spline_type first = SPLINE_LIST_ELT(list, 0);
+  unsigned this_spline;
+
+  SOUT_LINE("q");
+  SOUT_COMMAND2(START_POINT(first).x, START_POINT(first).y, "m");
+  for (this_spline = 0; this_spline < SPLINE_LIST_LENGTH(list); this_spline++) {
+    spline_type s = SPLINE_LIST_ELT(list, this_spline);
+
+    if (SPLINE_DEGREE(s) == LINEARTYPE)
+      SOUT_COMMAND2(END_POINT(s).x, END_POINT(s).y, "l");
+    else
+      SOUT_COMMAND6(CONTROL1(s).x, CONTROL1(s).y, CONTROL2(s).x, CONTROL2(s).y, END_POINT(s).x,
+                    END_POINT(s).y, "c");
+  }
+  SOUT_LINE("h W n");
+  SOUT("/Sh%u sh\n", idx);
+  SOUT_LINE("Q");
+}
+
+/* This outputs the content stream (object 5) which draws the shape in
+   SHAPE.  */
+
+static void output_pdf_content(pdf_writer *pdf, spline_list_array_type shape)
+{
+  GString *stream = g_string_new(NULL);
+  unsigned this_list;
+  spline_list_type list;
+  /* Whether a flat-colour subpath is still open and needs its f/S emitted.  */
+  gboolean any_flat = FALSE;
+
+  at_color last_color = {0, 0, 0};
+
+  for (this_list = 0; this_list < SPLINE_LIST_ARRAY_LENGTH(shape); this_list++) {
+    unsigned this_spline;
+    spline_type first;
+
+    list = SPLINE_LIST_ARRAY_ELT(shape, this_list);
+    first = SPLINE_LIST_ELT(list, 0);
+
+    if (list.gradient != NULL) {
+      /* A gradient fill is self-contained (its own q ... Q); close any open
+         flat subpath first so it isn't swept into the gradient's clip.  */
+      if (any_flat) {
+        SOUT_LINE((shape.centerline || list.open) ? "S" : "f");
+        any_flat = FALSE;
+      }
+      out_pdf_gradient(stream, list, this_list);
+      continue;
+    }
+
+    if (!any_flat || !at_color_equal(&list.color, &last_color)) {
+      if (any_flat) {
+        SOUT_LINE((shape.centerline || list.open) ? "S" : "f");
+        /* A fill (f) closes each subpath; a stroke (S) does not, so a
+           closed centerline closes its own below.  */
+      }
+      SOUT("%.3f %.3f %.3f %s\n", (double)list.color.r / 255.0, (double)list.color.g / 255.0,
+           (double)list.color.b / 255.0, (shape.centerline || list.open) ? "RG" : "rg");
+      last_color = list.color;
+      any_flat = TRUE;
+    }
+    SOUT_COMMAND2(START_POINT(first).x, START_POINT(first).y, "m");
+
+    for (this_spline = 0; this_spline < SPLINE_LIST_LENGTH(list); this_spline++) {
+      spline_type s = SPLINE_LIST_ELT(list, this_spline);
+
+      if (SPLINE_DEGREE(s) == LINEARTYPE)
+        SOUT_COMMAND2(END_POINT(s).x, END_POINT(s).y, "l");
+      else
+        SOUT_COMMAND6(CONTROL1(s).x, CONTROL1(s).y, CONTROL2(s).x, CONTROL2(s).y, END_POINT(s).x,
+                      END_POINT(s).y, "c");
+    }
+    /* A closed centerline, such as a ring, ends where it starts: close its
+       subpath, so that its stroke joins there (#482).  */
+    if (shape.centerline && !list.open)
+      SOUT_LINE("h");
+  }
+  if (any_flat)
+    SOUT_LINE((shape.centerline || list.open) ? "S" : "f");
+
+  pdf_begin_object(pdf, 5);
+  OUT("   << /Length %zu >>\n", stream->len);
+  OUT_LINE("stream");
+  fwrite(stream->str, 1, stream->len, pdf->file);
+  pdf->pos += stream->len;
+  OUT_LINE("endstream");
+  OUT_LINE("endobj");
+
+  g_string_free(stream, TRUE);
+}
+
+/* This should be called after the others in this file.  It writes the
+   procedure set, the cross-reference table and the trailer.  */
+
+static void output_pdf_tailor(pdf_writer *pdf)
+{
+  size_t xref;
+  int number;
+
+  pdf_begin_object(pdf, 6);
+  OUT_LINE("   [/PDF]");
+  OUT_LINE("endobj");
+
+  xref = pdf->pos;
+  OUT_LINE("xref");
+  OUT_LINE("0 7");
+  OUT_LINE("0000000000 65535 f ");
+  for (number = 1; number <= 6; number++)
+    OUT("%010zu 00000 n \n", pdf->offset[number]);
+  OUT_LINE("trailer");
+  OUT_LINE("   << /Size 7");
+  OUT_LINE("      /Root 1 0 R");
+  OUT_LINE("   >>");
+  OUT_LINE("startxref");
+  OUT("%zu\n", xref);
+  OUT_LINE("%%EOF");
+}
+
+int output_pdf_writer(FILE *pdf_file, gchar *name, int llx, int lly, int urx, int ury,
+                      at_output_opts_type *opts, spline_list_array_type shape, at_msg_func msg_func,
+                      gpointer msg_data, gpointer user_data)
+{
+  pdf_writer writer = {pdf_file, 0, {0}};
+  pdf_writer *pdf = &writer;
+
+  output_pdf_header(pdf, llx, lly, urx, ury, shape);
+  output_pdf_content(pdf, shape);
+  output_pdf_tailor(pdf);
+
+  return 0;
+}

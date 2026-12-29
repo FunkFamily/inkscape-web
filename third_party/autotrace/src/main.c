@@ -1,0 +1,760 @@
+/*
+ * SPDX-FileCopyrightText: © 2000 Enrico Persiani
+ * SPDX-FileCopyrightText: © 2000 Johannes.Schindelin
+ * SPDX-FileCopyrightText: © 2000 MenTaLguY
+ * SPDX-FileCopyrightText: © 2000-2003 Martin Weber
+ * SPDX-FileCopyrightText: © 2000-2003 Masatake YAMATO
+ * SPDX-FileCopyrightText: © 2001 Per Grahn
+ * SPDX-FileCopyrightText: © 2017-2025 Peter Lemenkov
+ * SPDX-FileCopyrightText: © 2020 Han Mertens
+ * SPDX-FileCopyrightText: © 2020 uglygus
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+/* main.c: main driver for autotrace -- convert bitmaps to splines. */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif /* Def: HAVE_CONFIG_H */
+
+#include "autotrace.h"
+#include "logreport.h"
+#include <getopt.h>
+#include "filename.h"
+#include "atou.h"
+#include "input.h"
+
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#endif
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
+#undef N_
+#include "intl.h"
+#ifdef ENABLE_NLS
+#include <locale.h>
+#endif
+#include <glib.h>
+#include <glib/gstdio.h>
+
+/* Pointers to functions based on input format.  (-input-format)  */
+static at_bitmap_reader *input_reader = NULL;
+
+/* The name of the file we're going to write.  (-output-file) */
+
+static char *output_name = (char *)"";
+
+/* The output function. (-output-format) */
+static at_spline_writer *output_writer = NULL;
+
+/* Whether to print version information */
+static gboolean printed_version;
+
+/* Whether to dump a bitmap file */
+static gboolean dumping_bitmap = FALSE;
+
+/* Report tracing status in real time (--report-progress) */
+static gboolean report_progress = FALSE;
+#define dot_printer_max_column 50
+#define dot_printer_char '|'
+static void dot_printer(gfloat percentage, gpointer client_data);
+
+static char *read_command_line(int, char *[], at_fitting_opts_type *, at_input_opts_type *,
+                               at_output_opts_type *);
+
+static void dump(at_bitmap *bitmap, FILE *fp);
+
+/* Create NAME for writing with an explicit mode of 0644 (the umask still
+   applies), rather than the 0666 that fopen() would ask for, and as a
+   binary stream.  Returns NULL with errno set on failure.  */
+static FILE *create_output_file(const char *name);
+
+static void input_list_formats(FILE *file);
+static void output_list_formats(FILE *file);
+
+static void exception_handler(const gchar *msg, at_msg_type type, gpointer data);
+static void exit_on_error(GError *error) G_GNUC_NORETURN;
+
+#define DEFAULT_FORMAT "eps"
+
+int main(int argc, char *argv[])
+{
+  at_fitting_opts_type *fitting_opts;
+  at_input_opts_type *input_opts;
+  at_output_opts_type *output_opts;
+  char *input_name;
+  at_splines_type *splines;
+  at_bitmap *bitmap;
+  FILE *output_file;
+  FILE *dump_file;
+  GError *error = NULL;
+
+  at_progress_func progress_reporter = NULL;
+  int progress_stat = 0;
+
+  /* Initialize logging first */
+  init_logging();
+
+  autotrace_init();
+
+#ifdef ENABLE_NLS
+  setlocale(LC_ALL, "");
+  bindtextdomain(PACKAGE, LOCALEDIR);
+  textdomain(PACKAGE);
+#endif /* Def: ENABLE_NLS */
+
+  fitting_opts = at_fitting_opts_new();
+  input_opts = at_input_opts_new();
+  output_opts = at_output_opts_new();
+
+  input_name = read_command_line(argc, argv, fitting_opts, input_opts, output_opts);
+
+  if (output_name != NULL && input_name != NULL && 0 == g_ascii_strcasecmp(output_name, input_name))
+    FATAL(_("Input and output file may not be the same"));
+
+  /* Set input_reader if it is not set in command line args */
+  if (!input_reader)
+    input_reader = at_input_get_handler(input_name);
+
+  /* Set output_writer if it is not set in command line args
+     Step1. Guess from a file name.
+     Step2. Use default. */
+  if (!output_writer)
+    output_writer = at_output_get_handler(output_name);
+  if (!output_writer) {
+    output_writer = at_output_get_handler_by_suffix(DEFAULT_FORMAT);
+    if (output_writer == NULL)
+      FATAL(_("Default format %s is not supported"), DEFAULT_FORMAT);
+  }
+
+  /* Open output file */
+  if (!strcmp(output_name, "")) {
+    output_file = stdout;
+#ifdef _WIN32
+    /* stdout is a text stream on Windows and would turn every LF into
+       CR LF, which corrupts the binary formats.  */
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
+  } else {
+    output_file = create_output_file(output_name);
+    if (output_file == NULL) {
+      int err = errno;
+      perror(output_name);
+      at_input_opts_free(input_opts);
+      at_output_opts_free(output_opts);
+      at_fitting_opts_free(fitting_opts);
+      exit(err);
+    }
+  }
+
+  /* Open the main input file.  */
+  if (input_reader != NULL) {
+    bitmap = at_bitmap_read_with_error(input_reader, input_name, input_opts, exception_handler,
+                                       NULL, &error);
+    if (bitmap == NULL) {
+      at_input_opts_free(input_opts);
+      at_output_opts_free(output_opts);
+      at_fitting_opts_free(fitting_opts);
+      exit_on_error(error);
+    }
+
+    at_input_opts_free(input_opts);
+  } else
+    FATAL(_("Unsupported input format"));
+
+  if (report_progress) {
+    progress_reporter = dot_printer;
+    fprintf(stderr, "%-15s", input_name);
+  };
+
+  splines = at_splines_trace(bitmap, fitting_opts, exception_handler, NULL, progress_reporter,
+                             &progress_stat, NULL, NULL, &error);
+  if (splines == NULL) {
+    at_bitmap_free(bitmap);
+    at_output_opts_free(output_opts);
+    at_fitting_opts_free(fitting_opts);
+    exit_on_error(error);
+  }
+
+  /* Dump loaded bitmap if needed */
+  if (dumping_bitmap) {
+    gboolean gray = at_bitmap_get_planes(bitmap) == 1;
+    g_autofree gchar *input_rootname = remove_suffix(input_name);
+    g_autofree gchar *dumpfile_name =
+        g_strconcat(input_rootname, gray ? ".dump.pgm" : ".dump.ppm", NULL);
+
+    dump_file = create_output_file(dumpfile_name);
+    if (dump_file == NULL) {
+      int err = errno;
+      perror(dumpfile_name);
+      at_bitmap_free(bitmap);
+      at_splines_free(splines);
+      at_output_opts_free(output_opts);
+      at_fitting_opts_free(fitting_opts);
+      exit(err);
+    }
+    fprintf(dump_file, "%s\n# Created by AutoTrace\n%d %d\n255\n", gray ? "P5" : "P6",
+            at_bitmap_get_width(bitmap), at_bitmap_get_height(bitmap));
+    dump(bitmap, dump_file);
+    fclose(dump_file);
+  }
+
+  /* A failed write, such as one to a full disk, used to go unnoticed.  */
+  if (!at_splines_write_with_error(output_writer, output_file, output_name, output_opts, splines,
+                                   exception_handler, NULL, &error)) {
+    at_bitmap_free(bitmap);
+    at_splines_free(splines);
+    at_output_opts_free(output_opts);
+    at_fitting_opts_free(fitting_opts);
+    exit_on_error(error);
+  }
+  at_output_opts_free(output_opts);
+
+  if (output_file != stdout && fclose(output_file) != 0) {
+    at_bitmap_free(bitmap);
+    at_splines_free(splines);
+    at_fitting_opts_free(fitting_opts);
+    exit_on_error(g_error_new(AT_ERROR, AT_ERROR_FAILED, _("Writing %s failed: %s"), output_name,
+                              g_strerror(errno)));
+  }
+
+  at_splines_free(splines);
+  at_bitmap_free(bitmap);
+  at_fitting_opts_free(fitting_opts);
+
+  if (report_progress)
+    fputs("\n", stderr);
+
+  return 0;
+}
+
+/* Parse a real-valued option argument.  atof() honours LC_NUMERIC, so in a
+   locale with a decimal comma "2.5" silently became 2; always parse in the
+   C locale instead.  */
+static gfloat parse_real(const gchar *s)
+{
+  gchar *end;
+  gdouble value = g_ascii_strtod(s, &end);
+
+  if (end == s || *end != '\0')
+    FATAL(_("Invalid real number: '%s'"), s);
+
+  return (gfloat)value;
+}
+
+/* Parse a resize dimension such as "10.5cm" or "200" into a positive
+   length.  A unit suffix, if present, is returned in *UNIT and *HAS_UNIT is
+   set; a bare number leaves both untouched.  Exits on a bad number, an
+   unknown unit, or a value that isn't positive.  */
+static gfloat parse_dimension(const gchar *s, at_output_dimension_unit *unit, gboolean *has_unit)
+{
+  static const struct {
+    const char *suffix;
+    at_output_dimension_unit unit;
+  } units[] = {{"px", AT_UNIT_PX}, {"pt", AT_UNIT_PT}, {"pc", AT_UNIT_PC},    {"mm", AT_UNIT_MM},
+               {"cm", AT_UNIT_CM}, {"in", AT_UNIT_IN}, {"%", AT_UNIT_PERCENT}};
+  gchar *end;
+  gdouble value = g_ascii_strtod(s, &end);
+
+  if (end == s)
+    FATAL(_("Invalid dimension: '%s'"), s);
+  while (g_ascii_isspace(*end))
+    end++;
+
+  *has_unit = FALSE;
+  if (*end != '\0') {
+    for (gsize i = 0; i < G_N_ELEMENTS(units); i++)
+      if (g_ascii_strcasecmp(end, units[i].suffix) == 0) {
+        *unit = units[i].unit;
+        *has_unit = TRUE;
+        break;
+      }
+    if (!*has_unit)
+      FATAL(_("Unknown unit in dimension '%s'; use px, pt, pc, mm, cm, in or %%"), s);
+  }
+
+  if (!(value > 0))
+    FATAL(_("Dimension must be positive: '%s'"), s);
+
+  return (gfloat)value;
+}
+
+/* Reading the options.  */
+
+#define USAGE1                                                                                     \
+  "Options:\
+<input_name> must be a supported image file.\n\
+  You can use '--' or '-' to start an option.\n\
+  You can use any unambiguous abbreviation for an option name.\n\
+  You can separate option names and values with '=' or ' '.\n\
+\n\
+-background-color <hexadecimal>: the color of the background that should\n\
+    be ignored, for example FFFFFF; default is no background color.\n\n\
+-centerline: trace a character's centerline, rather than its outline.\n\n\
+-charcode <unsigned>: code of character to load from GF font file.\n\n\
+-color-count <unsigned>: number of colors a color bitmap is reduced to,\n\
+    it does not work on grayscale, allowed are 1..256;\n\
+    default is 0, that means no color reduction is done.\n\n\
+-corner-always-threshold <angle-in-degrees>: if the angle at a pixel is\n\
+    less than this, it is considered a corner, even if it is within\n\
+    `corner-surround' pixels of another corner; default is 60.\n\n\
+-corner-surround <unsigned>: number of pixels on either side of a\n\
+    point to consider when determining if that point is a corner;\n\
+    default is 4.\n\n\
+-corner-threshold <angle-in-degrees>: if a pixel, its predecessor(s),\n\
+    and its successor(s) meet at an angle smaller than this, it's a\n\
+    corner; default is 100.\n\n\
+-despeckle-level <unsigned>: 0..20; default is 0: no despeckling.\n\
+    Merge regions smaller than 2^(level-1) pixels into their most\n\
+    similar neighbour, if its colour is close enough.\n\n\
+-despeckle-tightness <real>: 0.0..8.0; default is 2.0.  Higher values\n\
+    merge only regions of a similar colour.  With the defaults, black\n\
+    specks on white stay; for black-and-white images, use\n\
+    -despeckle-tightness 0 -noise-removal 1.\n\n\
+-dpi <unsigned>: The dots per inch value in the input image, affects scaling\n\
+    of mif output image\n\n"
+#define USAGE2                                                                                     \
+  "\n\
+-error-threshold <real>: subdivide fitted curves that are off by\n\
+    more pixels than this; default is 2.0.\n\n\
+-filter-iterations <unsigned>: smooth the curve this many times\n\
+    before fitting; default is 4.\n\n\
+-gradients: when the whole image is a single linear colour gradient, write\n\
+    it as one shape with a gradient fill (SVG, PDF, EPS) rather than a stack\n\
+    of flat colour bands; other output formats fall back to a flat colour.\n\
+    Default doesn't.\n\n\
+-input-format: Available formats: %s.\n\n\
+-help: print this message.\n\n\
+-keep-knees: keep the pixels where an outline steps one pixel aside and\n\
+    back, which are removed before fitting by default.  That often traces\n\
+    curves and anti-aliased edges more closely, with more and shorter\n\
+    curves, but can round off sharp corners.\n\n\
+-line-reversion-threshold <real>: if a spline is closer to a straight\n\
+    line than this, weighted by the square of the curve length, keep it a\n\
+    straight line even if it is a list with curves; default is .01.\n\n\
+-line-threshold <real>: if the spline is not more than this far away\n\
+    from the straight line defined by its endpoints,\n\
+    then output a straight line; default is 1.\n\n\
+-list-output-formats: print a list of supported output formats to stderr.\n\n\
+-list-input-formats: print a list of supported input formats to stderr.\n\n\
+-list-presets: print a list of the presets to stderr.\n\n\
+-log <level>: print diagnostics of this level and above to stderr;\n\
+    one of error, warning, info, debug; default is warning.\n\n\
+-noise-removal <real>: 0.0..1.0; default is 0.99.  The base limit on the\n\
+    colour difference that despeckling merges, as a fraction of the full\n\
+    range; -despeckle-tightness adjusts it for each region size.\n\n\
+-output-file <filename>: write to <filename>; the default, and\n\
+    a <filename> of -, is standard output.\n\n\
+-output-format <format>: use format <format> for the output file. Available formats:\n\
+    %s\n\n\
+-preserve-width: preserve line width prior to thinning.\n\n\
+-preset <name>: start from the options of the preset <name>, one of\n\
+    lineart, logo, photo and scan (see -list-presets).  It applies before\n\
+    every other option, wherever it is, so they change it.\n\n\
+-remove-adjacent-corners: remove corners that are adjacent.\n\n\
+-restore-corners: put back a sharp corner that anti-aliasing or blur has\n\
+    rounded, by fitting a line to the edge on either side of the bend and\n\
+    moving the corner to their intersection; a smooth curve is left alone.\n\
+    Best combined with -subpixel-edges.  Default doesn't.\n\n\
+-smoothness <real>: edge-preserving smoothing radius for photographs, in\n\
+    pixels; 0 (the default) is off.  Run before colour reduction, it\n\
+    averages out sensor noise while keeping edges, so that -color-count\n\
+    finds fewer, cleaner regions.  The photo preset sets it.\n\n\
+-snap-antialiasing: give anti-aliased edge pixels the nearer of the flat\n\
+    colours on either side before tracing, so that each edge becomes one\n\
+    outline rather than many thin ones.  Images without a few flat colours,\n\
+    such as most photographs, are traced unchanged.\n\n\
+-subpixel-edges: place each outline edge at the sub-pixel position read from\n\
+    the anti-aliased pixels across it, rather than at a whole-pixel boundary,\n\
+    so that curves and diagonals follow the artwork more closely.  Best\n\
+    combined with -snap-antialiasing.  Default doesn't.\n\n\
+-svg-separate-paths: in SVG output, write each stroke of a -centerline\n\
+    trace as its own path element.  By default the strokes of one colour\n\
+    make up a single path, one subpath per stroke.\n\n\
+-tangent-surround <unsigned>: number of points on either side of a\n\
+    point to consider when computing the tangent at that point; default is 3.\n\n\
+-report-progress: report tracing status in real time.\n\n\
+-debug-bitmap: dump loaded bitmap to <input_name>.bitmap.ppm or pgm.\n\n\
+-version: print the version number of this program.\n\n\
+-W <dim>, -H <dim>: resize SVG output to this width (-W) or height (-H),\n\
+    keeping the aspect ratio if only one is given.  <dim> is a number with\n\
+    an optional unit: px (the default), pt, pc, mm, cm, in or %%.  The\n\
+    drawing is scaled through a viewBox; other output formats ignore it.\n\
+    For example, -W 10.5cm.\n\n\
+-width-weight-factor <real>: weight factor for fitting the linewidth.\n\n\
+"
+
+/* We return the name of the image to process.  */
+
+static char *read_command_line(int argc, char *argv[], at_fitting_opts_type *fitting_opts,
+                               at_input_opts_type *input_opts, at_output_opts_type *output_opts)
+{
+  int g; /* `getopt' return code.  */
+  int option_index;
+  /* -W and -H share one unit; this tracks whether one was set explicitly,
+     so a second, different unit is rejected rather than silently ignored.  */
+  gboolean resize_unit_set = FALSE;
+  struct option long_options[] = {{"background-color", 1, 0, 0},
+                                  {"centerline", 0, 0, 0},
+                                  {"charcode", 1, 0, 0},
+                                  {"color-count", 1, 0, 0},
+                                  {"corner-always-threshold", 1, 0, 0},
+                                  {"corner-surround", 1, 0, 0},
+                                  {"corner-threshold", 1, 0, 0},
+                                  {"debug-bitmap", 0, (int *)&dumping_bitmap, 1},
+                                  {"despeckle-level", 1, 0, 0},
+                                  {"despeckle-tightness", 1, 0, 0},
+                                  {"dpi", 1, 0, 0},
+                                  {"error-threshold", 1, 0, 0},
+                                  {"filter-iterations", 1, 0, 0},
+                                  {"gradients", 0, 0, 0},
+                                  {"H", 1, 0, 0},
+                                  {"help", 0, 0, 0},
+                                  {"input-format", 1, 0, 0},
+                                  {"keep-knees", 0, 0, 0},
+                                  {"line-reversion-threshold", 1, 0, 0},
+                                  {"line-threshold", 1, 0, 0},
+                                  {"list-input-formats", 0, 0, 0},
+                                  {"list-output-formats", 0, 0, 0},
+                                  {"list-presets", 0, 0, 0},
+                                  {"log", 1, 0, 0},
+                                  {"noise-removal", 1, 0, 0},
+                                  {"output-file", 1, 0, 0},
+                                  {"output-format", 1, 0, 0},
+                                  {"preserve-width", 0, 0, 0},
+                                  {"preset", 1, 0, 0},
+                                  {"remove-adjacent-corners", 0, 0, 0},
+                                  {"report-progress", 0, (int *)&report_progress, 1},
+                                  {"restore-corners", 0, 0, 0},
+                                  {"smoothness", 1, 0, 0},
+                                  {"snap-antialiasing", 0, 0, 0},
+                                  {"subpixel-edges", 0, 0, 0},
+                                  {"svg-separate-paths", 0, 0, 0},
+                                  {"tangent-surround", 1, 0, 0},
+                                  {"version", 0, (int *)&printed_version, 1},
+                                  {"W", 1, 0, 0},
+                                  {"width-weight-factor", 1, 0, 0},
+                                  {0, 0, 0, 0}};
+
+  /* Test whether getopt found an option ``A''.
+     Assumes the option index is in the variable `option_index', and the
+     option table in a variable `long_options'.  */
+
+#define ARGUMENT_IS(a) (0 == g_ascii_strcasecmp(long_options[option_index].name, a))
+
+  /* -preset applies before every other option, wherever it is, so that
+     they change it (issue #343): a first pass looks only for it.  Errors
+     are reported by the second pass.  The leading "-" makes the first
+     pass return the other arguments in order (as 1) instead of moving
+     them, which would make the second pass read them differently: a file
+     name would become the argument of an option at the end that lacks
+     one.  Setting optind to 0 restarts getopt in glibc, the BSDs and
+     MinGW.  */
+  opterr = 0;
+  while ((g = getopt_long_only(argc, argv, "-", long_options, &option_index)) != EOF) {
+    at_fitting_opts_type *preset;
+
+    if (g != 0 || !ARGUMENT_IS("preset"))
+      continue;
+    preset = at_fitting_opts_new_preset(optarg);
+    if (preset == NULL)
+      FATAL(_("Preset %s doesn't exist; -list-presets lists them"), optarg);
+    /* The last -preset wins, so start from the defaults each time.  */
+    g_free(fitting_opts->background_color);
+    *fitting_opts = *preset;
+    preset->background_color = NULL;
+    at_fitting_opts_free(preset);
+  }
+  opterr = 1;
+  optind = 0;
+
+  while (TRUE) {
+
+    g = getopt_long_only(argc, argv, "", long_options, &option_index);
+
+    if (g == EOF)
+      break;
+
+    if (g == '?')
+      exit(1); /* Unknown option.  */
+
+    assert(g == 0); /* We have no short option names.  */
+
+    if (ARGUMENT_IS("background-color")) {
+      g_autoptr(GError) error = NULL;
+
+      fitting_opts->background_color = at_color_parse(optarg, &error);
+      if (error)
+        FATAL("%s", error->message);
+      input_opts->background_color = at_color_copy(fitting_opts->background_color);
+    }
+
+    else if (ARGUMENT_IS("centerline"))
+      fitting_opts->centerline = TRUE;
+
+    else if (ARGUMENT_IS("charcode")) {
+      fitting_opts->charcode = strtoul(optarg, 0, 0);
+      input_opts->charcode = fitting_opts->charcode;
+    }
+
+    else if (ARGUMENT_IS("color-count"))
+      fitting_opts->color_count = atou(optarg);
+
+    else if (ARGUMENT_IS("corner-always-threshold"))
+      fitting_opts->corner_always_threshold = parse_real(optarg);
+
+    else if (ARGUMENT_IS("corner-surround"))
+      fitting_opts->corner_surround = atou(optarg);
+
+    else if (ARGUMENT_IS("corner-threshold"))
+      fitting_opts->corner_threshold = parse_real(optarg);
+
+    else if (ARGUMENT_IS("despeckle-level"))
+      fitting_opts->despeckle_level = atou(optarg);
+
+    else if (ARGUMENT_IS("despeckle-tightness"))
+      fitting_opts->despeckle_tightness = parse_real(optarg);
+
+    else if (ARGUMENT_IS("dpi"))
+      output_opts->dpi = atou(optarg);
+
+    else if (ARGUMENT_IS("error-threshold"))
+      fitting_opts->error_threshold = parse_real(optarg);
+
+    else if (ARGUMENT_IS("filter-iterations"))
+      fitting_opts->filter_iterations = atou(optarg);
+
+    else if (ARGUMENT_IS("gradients"))
+      fitting_opts->gradients = TRUE;
+
+    else if (ARGUMENT_IS("W") || ARGUMENT_IS("H")) {
+      /* Resize the output to this width (-W) or height (-H), in SVG; see
+         at_output_opts_type.new_width (issue #52).  */
+      at_output_dimension_unit u = output_opts->unit;
+      gboolean has_unit;
+      gfloat value = parse_dimension(optarg, &u, &has_unit);
+
+      if (has_unit) {
+        if (resize_unit_set && u != output_opts->unit)
+          FATAL(_("-W and -H must use the same unit"));
+        output_opts->unit = u;
+        resize_unit_set = TRUE;
+      }
+      if (ARGUMENT_IS("W"))
+        output_opts->new_width = value;
+      else
+        output_opts->new_height = value;
+    }
+
+    else if (ARGUMENT_IS("help")) {
+      char *ishortlist, *oshortlist;
+      fprintf(stderr, _("Usage: %s [options] <input_file_name>\n"), argv[0]);
+      fprintf(stderr, USAGE1);
+      fprintf(stderr, USAGE2, ishortlist = at_input_shortlist(),
+              oshortlist = at_output_shortlist());
+      g_free(ishortlist);
+      g_free(oshortlist);
+      fprintf(stderr, _("\nYou can get the source code of autotrace from \n%s\n"), at_home_site());
+      exit(0);
+    }
+
+    else if (ARGUMENT_IS("input-format")) {
+      input_reader = at_input_get_handler_by_suffix(optarg);
+      if (!input_reader)
+        FATAL(_("Input format %s is not supported"), optarg);
+    }
+
+    else if (ARGUMENT_IS("keep-knees"))
+      fitting_opts->keep_knees = TRUE;
+
+    else if (ARGUMENT_IS("log"))
+      set_log_level(optarg);
+
+    else if (ARGUMENT_IS("line-reversion-threshold"))
+      fitting_opts->line_reversion_threshold = parse_real(optarg);
+
+    else if (ARGUMENT_IS("line-threshold"))
+      fitting_opts->line_threshold = parse_real(optarg);
+
+    else if (ARGUMENT_IS("list-input-formats")) {
+      fprintf(stderr, _("Supported input formats:\n"));
+      input_list_formats(stderr);
+      exit(0);
+    }
+
+    else if (ARGUMENT_IS("list-output-formats")) {
+      fprintf(stderr, _("Supported output formats:\n"));
+      output_list_formats(stderr);
+      exit(0);
+    }
+
+    else if (ARGUMENT_IS("list-presets")) {
+      const gchar *const *name;
+      fprintf(stderr, _("Presets:\n"));
+      for (name = at_fitting_opts_preset_names(); *name != NULL; name++)
+        fprintf(stderr, "  %-8s %s\n", *name, at_fitting_opts_preset_description(*name));
+      exit(0);
+    }
+
+    else if (ARGUMENT_IS("noise-removal"))
+      fitting_opts->noise_removal = parse_real(optarg);
+
+    else if (ARGUMENT_IS("output-file"))
+      /* "-" is the usual spelling for standard output, which an empty
+         name selects below.  */
+      output_name = strcmp(optarg, "-") == 0 ? "" : optarg;
+
+    else if (ARGUMENT_IS("output-format")) {
+      output_writer = at_output_get_handler_by_suffix(optarg);
+      if (output_writer == NULL)
+        FATAL(_("Output format %s is not supported"), optarg);
+    }
+
+    else if (ARGUMENT_IS("preserve-width"))
+      fitting_opts->preserve_width = TRUE;
+
+    else if (ARGUMENT_IS("preset"))
+      ; /* Applied by the first pass above.  */
+
+    else if (ARGUMENT_IS("snap-antialiasing"))
+      fitting_opts->snap_antialiasing = TRUE;
+
+    else if (ARGUMENT_IS("subpixel-edges"))
+      fitting_opts->subpixel_edges = TRUE;
+
+    else if (ARGUMENT_IS("remove-adjacent-corners"))
+      fitting_opts->remove_adjacent_corners = TRUE;
+
+    else if (ARGUMENT_IS("restore-corners"))
+      fitting_opts->restore_corners = TRUE;
+
+    else if (ARGUMENT_IS("smoothness"))
+      fitting_opts->smoothness = parse_real(optarg);
+
+    else if (ARGUMENT_IS("svg-separate-paths"))
+      output_opts->svg_separate_paths = TRUE;
+
+    else if (ARGUMENT_IS("tangent-surround"))
+      fitting_opts->tangent_surround = atou(optarg);
+
+    else if (ARGUMENT_IS("version"))
+      printf(_("AutoTrace version %s.\n"), at_version(FALSE));
+
+    else if (ARGUMENT_IS("width-weight-factor"))
+      fitting_opts->width_weight_factor = parse_real(optarg);
+
+    /* Else it was just a flag; getopt has already done the assignment.  */
+  }
+  /* Just wanted to know the version number?  */
+  if (printed_version && optind == argc)
+    exit(0);
+
+  /* Exactly one (non-empty) argument left?  */
+  if (optind + 1 == argc && *argv[optind] != 0)
+    return (argv[optind]);
+  else {
+    fprintf(stderr, "Usage: %s [options] <image_file_name>\n", argv[0]);
+    fprintf(stderr, "(%s.)\n",
+            optind == argc ? "Missing <image_name>" : "Too many <image_file_name>s");
+    fputs("For more information, use ''-help''.\n", stderr);
+    exit(1);
+  }
+  return NULL; /* stop warnings */
+}
+
+/* Print a NULL-terminated list of suffix/description pairs, with the
+   suffixes right-aligned to the longest one so that the descriptions line
+   up.  */
+static void print_format_list(FILE *file, const char **list)
+{
+  const char **pair;
+  int width = 0;
+
+  for (pair = list; *pair; pair += 2) {
+    int len = (int)strlen(pair[0]);
+    if (len > width)
+      width = len;
+  }
+  for (pair = list; *pair; pair += 2)
+    fprintf(file, "%*s %s\n", width, pair[0], pair[1]);
+}
+
+static void input_list_formats(FILE *file)
+{
+  const char **list = at_input_list_new();
+
+  print_format_list(file, list);
+  at_input_list_free(list);
+}
+
+static void output_list_formats(FILE *file)
+{
+  const char **list = at_output_list_new();
+
+  print_format_list(file, list);
+  at_output_list_free(list);
+}
+
+static void dot_printer(gfloat percentage, gpointer client_data)
+{
+  int *current = (int *)client_data;
+  float unit = (float)1.0 / (float)(dot_printer_max_column);
+  int maximum = (int)(percentage / unit);
+
+  while (*current < maximum) {
+    fputc(dot_printer_char, stderr);
+    (*current)++;
+  }
+}
+
+static FILE *create_output_file(const char *name)
+{
+  int fd = g_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
+  FILE *file;
+
+  if (fd < 0)
+    return NULL;
+  file = fdopen(fd, "wb");
+  if (file == NULL)
+    g_close(fd, NULL);
+  return file;
+}
+
+static void dump(at_bitmap *bitmap, FILE *fp)
+{
+  gsize size = (gsize)at_bitmap_get_width(bitmap) * at_bitmap_get_height(bitmap) *
+               at_bitmap_get_planes(bitmap);
+
+  fwrite(AT_BITMAP_BITS(bitmap), 1, size, fp);
+}
+
+/* Print the message of a failed read, trace or write, and stop with exit
+   status 1, as a fatal message used to (issue #345).  */
+static void exit_on_error(GError *error)
+{
+  /* After -report-progress's dots, start a line of its own.  */
+  if (report_progress)
+    fputs("\n", stderr);
+  fprintf(stderr, "%s\n", error ? error->message : _("Unknown error"));
+  exit(1);
+}
+
+/* The library's warnings.  A fatal message no longer comes here: the
+   functions above return it as a GError.  */
+static void exception_handler(const gchar *msg, at_msg_type type, gpointer data)
+{
+  if (type == AT_MSG_FATAL) {
+    fprintf(stderr, "%s\n", msg);
+    exit(1);
+  } else if (type == AT_MSG_WARNING)
+    fprintf(stderr, "%s\n", msg);
+  else
+    exception_handler(_("Wrong type of msg"), AT_MSG_FATAL, NULL);
+}

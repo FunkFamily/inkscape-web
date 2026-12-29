@@ -1,0 +1,26 @@
+.trace-preview, .ext-log {
+  width: 100%;
+  min-height: 72px;
+  background: #1f1f1f;
+  color: #eee;
+  border: 1px solid #111;
+  margin: 8px 0;
+}
+.ext-log {
+  min-height: 90px;
+  max-height: 180px;
+  overflow: auto;
+  font: 12px/1.35 monospace;
+  white-space: pre-wrap;
+  padding: 6px;
+}
+.ext-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.ext-list button { text-align: left; }
+.ext-list button[disabled] { opacity: 0.7; }
+.ext-status-run { color: #9d9; }
+.ext-status-no { color: #e0a0a0; }
+.trace-tabs { display: flex; gap: 4px; margin: 8px 0; }
+.trace-tab { flex: 1; }
+.trace-tab.active { font-weight: 700; }
+.ext-search { width: 100%; margin: 6px 0; }
+.ext-cats { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
