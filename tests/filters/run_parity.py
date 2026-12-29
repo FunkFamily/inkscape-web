@@ -121,6 +121,38 @@ def on_white(path: Path):
     return Image.alpha_composite(bg, im)
 
 
+def compare_png_raw(a: Path, b: Path):
+    """Compare stored PNG pixels. Empty pixels must match as stored."""
+    from PIL import Image
+
+    ia = Image.open(a).convert("RGBA")
+    ib = Image.open(b).convert("RGBA")
+    if ia.size != ib.size:
+        return {"match": False, "reason": f"size {ia.size} vs {ib.size}"}
+    pa, pb = ia.load(), ib.load()
+    w, h = ia.size
+    diff = 0
+    maxd = 0
+    total = w * h
+    for y in range(h):
+        for x in range(w):
+            da = pa[x, y]
+            db = pb[x, y]
+            d = max(abs(da[i] - db[i]) for i in range(4))
+            if d:
+                diff += 1
+                maxd = max(maxd, d)
+    return {
+        "match": diff == 0,
+        "pixels_different": diff,
+        "pixels_total": total,
+        "max_channel_delta": maxd,
+        "pct_different": round(100.0 * diff / total, 3),
+        "browser_empty": list(ia.getpixel((0, 0))),
+        "inkscape_empty": list(ib.getpixel((0, 0))),
+    }
+
+
 def compare_png(a: Path, b: Path):
     ia, ib = on_white(a), on_white(b)
     if ia.size != ib.size:
@@ -193,16 +225,34 @@ def browser_render(svg_path: Path, png_path: Path):
               const image = tctx.createImageData(w, h);
               image.data.set(mod.HEAPU8.subarray(ptr, ptr + w * h * 4));
               tctx.putImageData(image, 0, 0);
-              const canvas = document.createElement("canvas");
-              canvas.width = 200;
-              canvas.height = 200;
-              canvas.getContext("2d").drawImage(tile, x, y);
-              return canvas.toDataURL("image/png");
+              const bytes = mod.HEAPU8.subarray(ptr, ptr + w * h * 4);
+              let binary = "";
+              for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+              return { x, y, w, h, pixels: btoa(binary) };
             }""",
             {"defs": defs.group(0), "id": filt.group(1), "path": path},
         )
         browser.close()
-    png_path.write_bytes(base64.b64decode(data.split(",", 1)[1]))
+    from PIL import Image
+
+    # Canvas export stores empty pixels as transparent black. Write the
+    # renderer bytes directly so empty pixels stay transparent white, as in
+    # the Inkscape 1.5 PNG.
+    page = bytearray([255, 255, 255, 0]) * (200 * 200)
+    tile = base64.b64decode(data["pixels"])
+    x, y, w, h = data["x"], data["y"], data["w"], data["h"]
+    for row in range(h):
+        dest_y = y + row
+        if dest_y < 0 or dest_y >= 200:
+            continue
+        for col in range(w):
+            dest_x = x + col
+            if dest_x < 0 or dest_x >= 200:
+                continue
+            src = (row * w + col) * 4
+            dst = (dest_y * 200 + dest_x) * 4
+            page[dst:dst + 4] = tile[src:src + 4]
+    Image.frombytes("RGBA", (200, 200), bytes(page)).save(png_path)
 
 
 def display_env():
@@ -438,7 +488,7 @@ def main():
 
     try:
         browser_render(OUT / "web-blur.svg", OUT / "web-blur-browser.png")
-        report["checks"]["blur_png_browser_vs_inkscape"] = compare_png(
+        report["checks"]["blur_png_browser_vs_inkscape"] = compare_png_raw(
             OUT / "web-blur-browser.png", OUT / "web-blur-inkscape.png"
         )
         report["checks"]["blur_png_browser_vs_inkscape"]["pass"] = report["checks"]["blur_png_browser_vs_inkscape"]["match"]
@@ -447,7 +497,7 @@ def main():
 
     try:
         browser_render(OUT / "web-inset.svg", OUT / "web-inset-browser.png")
-        report["checks"]["inset_png_browser_vs_inkscape"] = compare_png(
+        report["checks"]["inset_png_browser_vs_inkscape"] = compare_png_raw(
             OUT / "web-inset-browser.png", OUT / "web-inset-inkscape.png"
         )
         report["checks"]["inset_png_browser_vs_inkscape"]["pass"] = report["checks"]["inset_png_browser_vs_inkscape"]["match"]
