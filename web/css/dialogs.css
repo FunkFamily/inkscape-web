@@ -1,0 +1,55 @@
+/* Extra layout for the remaining Inkscape dialogs. */
+.dialog-body fieldset {
+  border: 1px solid #222;
+  margin: 8px 0;
+  padding: 6px;
+}
+.dialog-body details { margin: 8px 0; }
+.dlg-section { font-weight: 700; margin: 8px 0 4px; }
+.op-id-row { display: flex; gap: 4px; flex: 1; }
+.op-id-row input { flex: 1; }
+.op-loc, .op-blur { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.op-loc label, .op-blur label { flex: 1 1 70px; }
+.swatch-head, .tf-search, .css-head { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.swatch-head select, .swatch-head input, .tf-search input { flex: 1; }
+.swatch-grid.named .swatch { width: auto; min-width: 16px; padding: 0 4px; color: #111; font-size: 10px; }
+.swatch-grid.list { flex-direction: column; }
+.swatch.selected { outline: 2px solid #4a90d9; }
+.tf-preview { min-height: 36px; padding: 6px; background: #fff; color: #111; margin: 6px 0; }
+#tf-family { width: 100%; min-height: 140px; }
+.fc-split, .prefs-split, .res-split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.xml-split { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.xml-split.horizontal { grid-template-columns: minmax(90px, 1fr) minmax(90px, 1fr); }
+#xml-tree { min-width: 0; width: 100%; }
+#xml-tree, #css-tree, #res-kinds, #res-items, #fc-collections, #fc-fonts, #pref-tree, #history-list, .gallery-list, #spell-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  background: #2a2a2a;
+  border: 1px solid #111;
+}
+#xml-tree li, #css-tree li, #res-kinds li, #res-items li, #fc-collections li, #fc-fonts li, #pref-tree li, #history-list li, .gallery-list li, #spell-suggestions li {
+  padding: 4px 6px;
+  cursor: pointer;
+}
+#xml-tree li.current, #css-tree li.current, #res-kinds li.current, #res-items li.current, #fc-collections li.current, #pref-tree li.current, .gallery-list li.current, #spell-suggestions li.current {
+  background: #3d5a78;
+}
+.spell-row { display: flex; gap: 8px; }
+.spell-actions { display: flex; flex-direction: column; gap: 4px; }
+.sym-grid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 240px; overflow: auto; }
+.sym-tile { background: #fff; border: 1px solid #111; padding: 2px; }
+.sym-tile.current { outline: 2px solid #4a90d9; }
+.sym-tile svg { width: 100%; height: 100%; }
+.icon-sizes { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.icon-actual { background: #fff; border: 1px solid #111; cursor: pointer; }
+.icon-actual.current { outline: 2px solid #4a90d9; }
+#icon-mag { background: #fff; display: block; }
+.sf-table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.sf-table th, .sf-table td { border: 1px solid #222; padding: 2px 4px; }
+.file-btn { background: #444; border: 1px solid #222; padding: 4px 8px; cursor: pointer; }
+.proto-btn { width: 100%; min-height: 64px; white-space: pre-wrap; }
+#pref-tree ul { list-style: none; padding-left: 12px; }
+.xml-toolbar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }

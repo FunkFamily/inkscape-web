@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Other dialogs parity runner</title>
+  <script>localStorage.removeItem("inkscape-web-document");</script>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    iframe { width: 1280px; height: 800px; border: 0; }
+    #parity-out { white-space: pre-wrap; font: 12px monospace; }
+  </style>
+</head>
+<body>
+  <iframe id="editor" src="../web/index.html?reset=1"></iframe>
+  <pre id="parity-out">running</pre>
+  <script>
+  const KEYS = {
+    ObjectProperties: "objects",
+    Swatches: "swatches",
+    Text: "textfont",
+    LegacyText: "legacytext",
+    FontCollections: "fontcollections",
+    Spellcheck: "spellcheck",
+    Find: "find",
+    SVGFonts: "svgfonts",
+    ExtensionsGallery: "extensions",
+    CloneTiler: "clonetiler",
+    Symbols: "symbols",
+    DocumentResources: "resources",
+    Selectors: "selectors",
+    XMLEditor: "xml",
+    UndoHistory: "history",
+    IconPreview: "iconpreview",
+    DocumentProperties: "document",
+    Preferences: "prefs",
+    DebugWindow: "debug",
+    Prototype: "prototype",
+  };
+
+  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+  async function waitReady(win) {
+    for (let i = 0; i < 80; i++) {
+      if (win.InkEditor && win.InkEngine && win.InkDialogs) return;
+      await sleep(100);
+    }
+    throw new Error("editor did not become ready");
+  }
+
+  function dialogText(doc, id) {
+    const el = doc.querySelector('.dialog-body[data-dialog="' + id + '"]');
+    if (!el) return "";
+    return el.innerHTML + " " + el.textContent + " " + Array.from(el.querySelectorAll("[title],[placeholder]")).map((n) => (n.getAttribute("title") || "") + " " + (n.getAttribute("placeholder") || "")).join(" ");
+  }
+
+  async function openDialog(win, id) {
+    const btn = win.document.querySelector('.dialog-strip [data-dialog="' + id + '"]')
+      || win.document.querySelector('[data-dialog="' + id + '"]');
+    // Dialogs not on the strip still exist in the store; force-open through the menu helper if present.
+    const menuButtons = Array.from(win.document.querySelectorAll(".menu-nav button"));
+    // Use the same open path as the UI: click a matching menu item when we can, otherwise move the body into the dock by clicking strip or dispatching.
+    const strip = win.document.querySelector('.dialog-strip [data-dialog="' + id + '"]');
+    if (strip) strip.click();
+    else {
+      // Fall back: Object/Edit/View/Text/Filters/Extensions/File menus.
+      for (const menu of menuButtons) {
+        menu.click();
+        const item = Array.from(win.document.querySelectorAll("#menu-panel button")).find((b) => (b.textContent || "").toLowerCase().includes(id) );
+        if (item) { item.click(); break; }
+      }
+      const body = win.document.querySelector('.dialog-body[data-dialog="' + id + '"]');
+      const dock = win.document.getElementById("dock-body");
+      if (body && dock && body.parentNode !== dock) dock.appendChild(body);
+    }
+    await sleep(50);
+  }
+
+  async function run() {
+    const iframe = document.getElementById("editor");
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = reject;
+    });
+    const win = iframe.contentWindow;
+    const doc = win.document;
+    await waitReady(win);
+    const labels = await (await fetch("inkscape-dialog-labels.json")).json();
+    const results = {};
+
+    // Make a rectangle and some text so dialogs have a selection to work on.
+    await win.InkEngine.call("addRect", 40, 40, 80, 50);
+    const textId = await win.InkEngine.call("addText", 40, 140, "Hello teh world");
+    await win.InkEngine.call("select", textId, 0);
+    await win.InkEditor.syncFromEngine();
+
+    for (const [key, id] of Object.entries(KEYS)) {
+      const missing = [];
+      await openDialog(win, id);
+      const hay = dialogText(doc, id);
+      (labels[key] || []).forEach((label) => {
+        if (!hay.includes(label)) missing.push(label);
+      });
+      results[key] = { uiMissing: missing, uiOk: missing.length === 0 };
+    }
+
+    // Behaviour checks that later compare with desktop Inkscape in the Python driver.
+    const behavior = {};
+
+    await openDialog(win, "document");
+    doc.getElementById("doc-width").value = "400";
+    doc.getElementById("doc-height").value = "300";
+    doc.getElementById("doc-apply").click();
+    await sleep(200);
+    let svg = await win.InkEngine.saveSvg();
+    behavior.documentSize = { width: /width="([^"]+)"/.exec(svg)[1], height: /height="([^"]+)"/.exec(svg)[1] };
+
+    await win.InkEngine.call("select", (await win.InkEngine.refreshState()).selection[0] || "", 0);
+    await win.InkEngine.run("selectAll");
+    await win.InkEditor.syncFromEngine();
+    const rect = win.InkEditor.scene.drawList.find((d) => d.obj.type === "rect");
+    if (rect) {
+      await win.InkEngine.call("select", rect.id, 0);
+      await win.InkEditor.syncFromEngine();
+    }
+    await openDialog(win, "swatches");
+    await sleep(200);
+    const swatch = doc.querySelector("#swatch-grid .swatch");
+    if (swatch) swatch.click();
+    await sleep(150);
+    svg = await win.InkEngine.saveSvg();
+    behavior.swatchFill = rect ? ((/id="rect[^"]*"[\s\S]*?fill:([^;"]+)/.exec(svg) || [])[1] || "") : "";
+    const selected = win.InkEditor.selectedObjects()[0];
+    behavior.swatchFill = selected ? selected.fill : behavior.swatchFill;
+
+    const textItems = win.InkEditor.scene.drawList.filter((d) => d.obj.type === "text");
+    const textObj = textItems[textItems.length - 1];
+    if (textObj) {
+      await win.InkEngine.call("select", textObj.id, 0);
+      await win.InkEditor.syncFromEngine();
+    }
+    await openDialog(win, "textfont");
+    doc.getElementById("tf-family").value = "serif";
+    doc.getElementById("tf-size").value = "32";
+    doc.getElementById("tf-text").value = "Hello teh world";
+    doc.getElementById("tf-apply").click();
+    await sleep(150);
+    const afterText = win.InkEditor.selectedObjects()[0];
+    behavior.textFont = afterText ? { family: afterText.fontFamily, size: afterText.fontSize, text: afterText.text } : null;
+
+    await openDialog(win, "spellcheck");
+    doc.getElementById("spell-start").click();
+    for (let i = 0; i < 20; i++) {
+      const banner = doc.getElementById("spell-banner").textContent || "";
+      if (banner && !/Checking|Press Start/.test(banner)) break;
+      await sleep(150);
+    }
+    behavior.spell = { banner: doc.getElementById("spell-banner").textContent };
+
+    await openDialog(win, "find");
+    doc.getElementById("find-text").value = "teh";
+    doc.getElementById("find-replace").value = "the";
+    doc.getElementById("find-replace-go").click();
+    await sleep(200);
+    svg = await win.InkEngine.saveSvg();
+    behavior.findReplace = { hasThe: svg.includes("Hello the world") || svg.includes(">Hello the world<") || svg.includes("Hello the world"), svgHasTeh: svg.includes("teh") };
+
+    if (rect) {
+      await win.InkEngine.call("select", rect.id, 0);
+      await win.InkEditor.syncFromEngine();
+    }
+    await openDialog(win, "objects");
+    doc.getElementById("op-label").value = "ParityRect";
+    doc.getElementById("op-label").dispatchEvent(new Event("change"));
+    doc.getElementById("op-title").value = "A title";
+    doc.getElementById("op-title").dispatchEvent(new Event("change"));
+    await sleep(400);
+    svg = await win.InkEngine.saveSvg();
+    behavior.objectProps = { label: svg.includes("ParityRect"), title: svg.includes("A title") };
+
+    if (rect) {
+      await win.InkEngine.call("select", rect.id, 0);
+      await win.InkEditor.syncFromEngine();
+    }
+    await openDialog(win, "clonetiler");
+    doc.getElementById("tile-rows").value = "2";
+    doc.getElementById("tile-cols").value = "2";
+    doc.getElementById("tile-apply").click();
+    await sleep(250);
+    svg = await win.InkEngine.saveSvg();
+    behavior.tiledClones = { uses: (svg.match(/<use\b/g) || []).length, tiled: svg.includes("inkscape:tiled-clone-of") };
+
+    await openDialog(win, "xml");
+    await sleep(100);
+    behavior.xml = { hasSvg: dialogText(doc, "xml").includes("svg") || !!doc.querySelector("#xml-tree li") };
+
+    await openDialog(win, "extensions");
+    doc.getElementById("eg-run").click();
+    behavior.extensions = { note: doc.getElementById("eg-info").textContent };
+
+    const out = { results, behavior, svg: await win.InkEngine.saveSvg() };
+    document.getElementById("parity-out").textContent = JSON.stringify(out);
+    document.body.dataset.done = "1";
+    document.title = "parity-done";
+  }
+
+  run().catch((err) => {
+    document.getElementById("parity-out").textContent = JSON.stringify({ error: String(err && err.stack || err) });
+    document.body.dataset.done = "1";
+    document.title = "parity-error";
+  });
+  </script>
+</body>
+</html>

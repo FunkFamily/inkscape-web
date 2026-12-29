@@ -33,7 +33,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 Honest notes:
 
 - All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
-- All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
+- The dialogs this branch owns open with more of Inkscape's controls, but none of them do the same thing as desktop Inkscape one-for-one. Label checks alone are not parity. Filter Gallery is left for the filters worker. Extension Gallery lists extensions; running Python extensions is out of scope.
 - Snapping, guides, and grids are closer to Inkscape 1.5-dev, including a 10 px tolerance, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
@@ -81,31 +81,31 @@ Tool count: 26.
 | `Objects` | Layers and Objects | Basic | simplified | Layers and objects tree with hide, lock, rename, add, duplicate, and delete. Not the GTK tree. |
 | `AlignDistribute` | Align and Distribute | Basic | simplified | Align and distribute buttons move the selection. Not every Inkscape align option. |
 | `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs apply to the selection. Desktop checks showed move, scale, and 90° rotate bounding boxes matching Inkscape. Not marked parity: skew, matrix, and the full GTK dialog were not shown to match. |
-| `ObjectProperties` | Object Properties | Basic | simplified | Label, hide, and lock can be set. Interactivity fields are missing. |
+| `ObjectProperties` | Object Properties | Basic | simplified | Title, description, ID, location, size, label, lock, blur, filter, and interactivity fields are present. Not a full match of desktop Inkscape. |
 | `Export` | Export | Basic | simplified | Export dialog can save SVG or PNG. Batch export and other formats are missing. |
-| `Swatches` | Swatches | Basic | simplified | Swatch grid sets fill or stroke. Not Inkscape swatch palettes. |
-| `Text` | Text and Font | Typography | simplified | Font, size, and text content can be applied. Full typography controls are missing. |
-| `LegacyText` | Legacy Text and Font | Typography | simplified | Can apply text content. Not the legacy GTK dialog. |
-| `FontCollections` | Font Collections | Typography | simplified | Lists the generic browser font families. |
-| `Spellcheck` | Check Spelling | Typography | simplified | Checks selected text with a simple pass. Not libspelling. |
-| `Find` | Find/Replace | Typography | simplified | Find and replace work on text and ids. |
-| `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
+| `Swatches` | Swatches | Basic | simplified | Palette list, search, and fill or stroke from the Inkscape default palette. Not the full desktop Swatches dialog. |
+| `Text` | Text and Font | Typography | simplified | Font, Features, and Text tabs can apply family, size, and text. Not the full desktop Text and Font dialog. |
+| `LegacyText` | Legacy Text and Font | Typography | simplified | Family, size, style, alignment, and text can be applied. Not the legacy GTK dialog. |
+| `FontCollections` | Font Collections | Typography | simplified | Collections can be created, edited, and searched. Not the desktop Font Collections dialog. |
+| `Spellcheck` | Check Spelling | Typography | simplified | Start, suggestions, Accept, Ignore, and Add are present. Not libspelling or desktop Inkscape spelling. |
+| `Find` | Find/Replace | Typography | simplified | Find and Replace All work on text and ids, with scope and property options. Not the full desktop Find/Replace dialog. |
+| `SVGFonts` | SVG Font Editor | Typography | simplified | Can create an SVG font and copy curves from a path. Not the full desktop SVG Font Editor. |
 | `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
 | `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
 | `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
 | `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
-| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Dialog opens. Python extensions do not run. |
-| `CloneTiler` | Tiled Clones | EffectsActions | simplified | Creates a simple grid of duplicates. Not full tiled clones. |
-| `Symbols` | Symbols | Assets | simplified | Can store the selection and stamp copies. |
-| `DocumentResources` | Document Resources | Assets | simplified | Shows document defs. |
-| `Selectors` | Selectors and CSS | Advanced | simplified | Can apply a simple fill selector. |
-| `XMLEditor` | XML Editor | Advanced | simplified | Shows and can apply the SVG source. |
-| `UndoHistory` | Undo History | Advanced | simplified | Shows undo and redo counts. |
-| `IconPreview` | Icon Preview | Advanced | simplified | Shows a small preview of the drawing. |
-| `DocumentProperties` | Document Properties | Settings | simplified | Page size, units, grid, and guides can be changed. |
-| `Preferences` | Preferences | Settings | simplified | Snapping preference can be saved. |
-| `DebugWindow` | Debugger | Diagnostics | simplified | Shows selection, zoom, and object count. |
-| `Prototype` | Prototype | Other | simplified | Debug-only panel shows the current selection. |
+| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Gallery search and Run controls are present. Python extensions do not run. |
+| `CloneTiler` | Tiled Clones | EffectsActions | simplified | Can create a grid of clones with the Inkscape tab names. Not full desktop tiled clones. |
+| `Symbols` | Symbols | Assets | simplified | Can browse stock symbol sets and stamp or store symbols. Not the full desktop Symbols dialog. |
+| `DocumentResources` | Document Resources | Assets | simplified | Lists document resources and can delete or vacuum unused defs. Not the full desktop dialog. |
+| `Selectors` | Selectors and CSS | Advanced | simplified | Can add a selector and a property. Not the full desktop Selectors and CSS dialog. |
+| `XMLEditor` | XML Editor | Advanced | simplified | Shows a tree and attribute list, and can add, delete, indent, raise, and lower nodes. Not the full desktop XML Editor. |
+| `UndoHistory` | Undo History | Advanced | simplified | Shows recorded changes. Not the desktop undo event log. |
+| `IconPreview` | Icon Preview | Advanced | simplified | Shows magnified and actual-size previews. Not the full desktop Icon Preview. |
+| `DocumentProperties` | Document Properties | Settings | simplified | Display, Guides, Grids, Color, Scripting, Metadata, and License tabs are present. Page size can change. Not the full desktop Document Properties dialog. |
+| `Preferences` | Preferences | Settings | simplified | Preference page names follow Inkscape. Most desktop preference controls are missing. |
+| `DebugWindow` | Debugger | Diagnostics | simplified | Memory and Messages tabs show browser editor state. Not the desktop Debugger. |
+| `Prototype` | Prototype | Other | simplified | Debug-only panel shows the document SVG id and selection. Not compared as a full desktop match. |
 
 Dialog count: 29. `Spellcheck` is compiled only when libspelling is enabled. `Prototype` is a debug-only dialog.
 
