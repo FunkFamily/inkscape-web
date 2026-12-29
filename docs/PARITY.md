@@ -34,7 +34,7 @@ Honest notes:
 
 - All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
-- Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
+- Snapping, guides, and grids are closer to Inkscape 1.5-dev, including a 10 px tolerance, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
 
@@ -44,8 +44,8 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 
 | Tool | Source enum | Status | Notes |
 |---|---|---|---|
-| Select | `TOOLS_SELECT` | simplified | Click, Shift-click, rubber-band, move, scale, rotate/skew handles, and arrow nudge are in place. A desktop check showed a 10,20 move matching Inkscape `transform-translate`. The full Select tool is not yet one-for-one. |
-| Node | `TOOLS_NODES` | simplified | Node drag, insert, delete, and cusp/smooth/line/curve controls are in place. A desktop check showed Object to Path corners matching the rectangle. Node dragging was not compared with the desktop Node tool. |
+| Select | `TOOLS_SELECT` | simplified | Click, Shift-add, enclosed and touch rubber-band, drag-move, 2 px nudge, second-click rotate handles, toolbar width, 90° rotate, flip, Tab cycle, and 2× scale were checked against Inkscape 1.5-dev. Still missing desktop pieces such as Alt-scroll cycling, full group enter/exit, and the GTK Select toolbar. |
+| Node | `TOOLS_NODES` | simplified | Node click, drag, insert, delete, join, break, reverse, and Object to Path were checked in the browser. Desktop Node GUI editing, LPE nodes, clip/mask editing, and sculpting are still not one-for-one. |
 | Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
 | Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
 | Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
@@ -1042,9 +1042,9 @@ Notes from source, not from memory:
 
 | Area | Status | Notes |
 |---|---|---|
-| Snapping | simplified | Snap uses a 10 px screen tolerance and can snap to grids, guides, bounding boxes, nodes, and the page. Grid nearest-point math is in place. Not compared with desktop Inkscape snap. |
-| Guides | simplified | Drag guides from the rulers. Horizontal, vertical, and angled guides can be stored in namedview. Not the full desktop guide editor. |
-| Grids | simplified | Rectangular page grid with origin, spacing, and major lines. Not axonometric or the full desktop grid dialog. |
+| Snapping | simplified | Snap uses a 10 px screen tolerance. Grid, guide, page-corner, global-off, and outside-tolerance checks passed. Alignment, distribution, perpendicular, tangential, mask, and clip snap are still missing. |
+| Guides | simplified | Guides drag from the rulers, persist in namedview, and can be edited. The full desktop guide dialog and guide-drag snapping are not complete. |
+| Grids | simplified | Rectangular and axonometric grids draw, and origin plus spacing persist in namedview. The full desktop Document Properties grid page is not one-for-one. |
 | SVG output identical to desktop Inkscape | not started | Combined editor writes SVG that desktop Inkscape can open. That is not identity. |
 | Layout matching Inkscape | simplified | Combined editor has menus, toolbox, rulers, dock, floating panels, palette, and status bar. It is not the GTK window. |
 

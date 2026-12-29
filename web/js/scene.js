@@ -38,7 +38,7 @@
       x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
     if (!Number.isFinite(x0)) return null;
-    const pad = Math.max(1, stroke || 1);
+    const pad = stroke > 0 ? stroke / 2 : 0;
     return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
   }
 
@@ -119,7 +119,7 @@
         const h = obj.fontSize || 24;
         box = transformBox({ x0: obj.x, y0: obj.y - h, x1: obj.x + w, y1: obj.y + h * 0.3 }, world);
       } else {
-        const raw = bboxFromPath(obj.d, obj.strokeWidth);
+        const raw = bboxFromPath(obj.d, obj.stroke && obj.stroke !== "none" ? obj.strokeWidth : 0);
         if (raw) box = transformBox(raw, world);
       }
       if (!box) return;
