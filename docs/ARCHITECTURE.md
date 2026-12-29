@@ -150,7 +150,7 @@ Pyodide is the planned way to run the Python extensions in the browser. That is 
 
 These are blocked by the browser sandbox or by missing desktop programs, not by missing UI work:
 
-- GTK itself, native windows, and the desktop print dialog
+- Native desktop windows, the desktop print dialog, and the operating system’s own window manager. GTK compiled to WebAssembly can show a real Inkscape window in a browser; that path is researched in [`WINDOW-SYSTEM.md`](WINDOW-SYSTEM.md). The main editor still uses a browser-native window and dock manager.
 - Spawning external programs: Python as a system process, Scribus (`Export to PDF via Scribus`), Ghostscript, and similar helpers
 - Reading the user’s desktop fontconfig database and matching desktop font hinting exactly, unless the same font files are loaded into the engine
 - Direct disk paths, recent-file OS integration, and native file dialogs beyond the browser file picker

@@ -10,6 +10,7 @@ This pull request is the plan only:
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the browser app and MCP server should be built
 - [`docs/PARITY.md`](docs/PARITY.md) — the checklist of Inkscape tools, dialogs, menus, shortcuts, actions, and export formats
+- [`docs/WINDOW-SYSTEM.md`](docs/WINDOW-SYSTEM.md) — how desktop windows work, and which browser window system this project should use
 - The GPL license Inkscape-derived work must use
 - Credit to Inkscape
 
@@ -19,6 +20,7 @@ The full Inkscape-in-the-browser app is **not built yet**. A separate open pull 
 
 1. Open [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the approach and the order of later work.
 2. Open [`docs/PARITY.md`](docs/PARITY.md) to see each Inkscape feature and whether it is done.
+3. Open [`docs/WINDOW-SYSTEM.md`](docs/WINDOW-SYSTEM.md) for the window-system finding. Start with the plain-English section at the top.
 
 There is nothing to install from this pull request.
 
