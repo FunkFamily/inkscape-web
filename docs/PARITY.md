@@ -30,7 +30,7 @@ These counts are for this export build, started from the tools-and-dialogs edito
 | Menu items | 226 | 0 | 226 | 50 | 176 |
 | Actions | 349 | 0 | 349 | 32 | 317 |
 | Shortcuts | 280 | 0 | 280 | 51 | 229 |
-| Export formats | 33 | 17 | 16 | 16 | 0 |
+| Export formats | 33 | 20 | 13 | 13 | 0 |
 
 Honest notes:
 
@@ -38,7 +38,7 @@ Honest notes:
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and grids were rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). They are closer, including a 10 px tolerance, alignment, distribution, clip, mask, perpendicular, and tangential snap, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
-- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Seventeen export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, compressed plain SVG, optimized SVG, PNG, JPEG, TIFF, PDF, WebP, DXF R14, DXF R12, HPGL, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
+- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Twenty export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, compressed plain SVG, optimized SVG, PNG, JPEG, TIFF, PDF, PostScript, EPS, WebP, WMF, DXF R14, DXF R12, HPGL, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
 
 Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & Distribute, Transform, Text & Font, XML Editor, Path Effects/LPEs, Filters, Export, Document Properties, Swatches, Symbols, Preferences. They are included below under the names Inkscape itself uses.
 
@@ -993,7 +993,7 @@ Shortcut binding count: 280.
 
 ## Export formats
 
-Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Seventeen rows passed.
+Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Twenty rows passed.
 
 | Kind | Extension | Id | Name | Source | Status | Notes |
 |---|---|---|---|---|---|---|
@@ -1016,22 +1016,22 @@ Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and
 | extension | `.zip` | `jessyink.export` | JessyInk zipped pdf or png output | `jessyink_export.inx` | simplified | Browser writes a layer zip. Desktop JessyInk export wrote an empty zip because its nested Inkscape call failed on this computer. Not a match. |
 | extension | `.zip` | `org.inkscape.output.compressed_media` | Compressed Inkscape SVG with media export | `media_zip.inx` | simplified | Browser writes a media zip. Compared with desktop Inkscape; bytes differed. |
 | internal | `.emf` | `org.inkscape.output.emf` | EMF Output | `emf-inout.cpp` | simplified | Browser writes EMF. Compared with desktop Inkscape; bytes differed. |
-| internal | `.eps` | `SP_MODULE_KEY_PRINT_CAIRO_EPS` | Encapsulated PostScript | `cairo-ps-out.cpp` | simplified | Browser writes EPS. Compared with desktop Inkscape after drawing both files to PNG; pixels differed. |
+| internal | `.eps` | `SP_MODULE_KEY_PRINT_CAIRO_EPS` | Encapsulated PostScript | `cairo-ps-out.cpp` | parity | Compared with desktop Inkscape after drawing both files to PNG. Pixels matched. |
 | internal | `.gif` | `org.inkscape.output.gif.animated` | Animated GIF | `gif.cpp` | simplified | Browser writes a one-frame GIF. Desktop Inkscape wrote a 39-byte GIF with no image frames, and the picture compare could not decode it. Not a match. |
 | internal | `.odg` | `org.inkscape.output.odf` | OpenDocument Drawing Output | `odf.cpp` | simplified | Browser writes ODG. Compared with desktop Inkscape; bytes differed. |
 | internal | `.pdf` | `org.inkscape.output.pdf.cairorenderer` | Portable Document Format | `cairo-renderer-pdf-out.cpp` | parity | Compared with desktop Cairo PDF 1.5 after drawing both files to PNG. Pixels matched. |
 | internal | `.pdf` | `org.inkscape.output.pdf.capypdf` | Portable Document Format | `pdf-output.cpp` | simplified | Browser writes a PDF 2.0 stand-in. Compared with desktop CapyPDF output after drawing both files to PNG; pixels differed. CapyPDF is not embedded in the browser. |
 | internal | `.png` | `SP_MODULE_KEY_RASTER_PNG` | Portable Network Graphic | `png-output.cpp` | parity | Compared with desktop Inkscape PNG. Pixels matched. |
 | internal | `.pov` | `org.inkscape.output.pov` | PovRay Output | `pov-out.cpp` | simplified | Browser writes POV-Ray. Compared with desktop Inkscape; bytes differed. |
-| internal | `.ps` | `SP_MODULE_KEY_PRINT_CAIRO_PS` | PostScript | `cairo-ps-out.cpp` | simplified | Browser writes PostScript. Compared with desktop Inkscape after drawing both files to PNG; page sizes differed. |
+| internal | `.ps` | `SP_MODULE_KEY_PRINT_CAIRO_PS` | PostScript | `cairo-ps-out.cpp` | parity | Compared with desktop Inkscape after drawing both files to PNG. Pixels matched. |
 | internal | `.svg` | `SP_MODULE_KEY_OUTPUT_SVG` | SVG Output | `svg.cpp` | parity | Compared with desktop plain SVG. Bytes matched. |
 | internal | `.svg` | `SP_MODULE_KEY_OUTPUT_SVG_INKSCAPE` | SVG Output Inkscape | `svg.cpp` | parity | Compared with desktop Inkscape SVG. Bytes matched. |
 | internal | `.svgz` | `SP_MODULE_KEY_OUTPUT_SVGZ` | SVGZ Output | `svgz.cpp` | parity | Compared with desktop compressed SVG after decompression. Desktop 1.5-dev still wrote Inkscape data for this export, and the unzipped bytes matched. |
 | internal | `.svgz` | `SP_MODULE_KEY_OUTPUT_SVGZ_INKSCAPE` | SVGZ Output | `svgz.cpp` | parity | Compared with desktop compressed Inkscape SVG after decompression. Bytes matched. |
 | internal | `.tex` | `org.inkscape.output.latex` | LaTeX Output | `latex-pstricks-out.cpp` | parity | Compared with desktop Inkscape LaTeX. Bytes matched. |
-| internal | `.wmf` | `org.inkscape.output.wmf` | WMF Output | `wmf-inout.cpp` | simplified | Browser writes WMF. Compared with desktop Inkscape after drawing both files to PNG; page sizes differed. |
+| internal | `.wmf` | `org.inkscape.output.wmf` | WMF Output | `wmf-inout.cpp` | parity | Compared with desktop Inkscape after drawing both files to PNG. Pixels matched. |
 
-Export row count: 33. Match count: 17. Compared and different: 13. Not compared: 3.
+Export row count: 33. Match count: 20. Compared and different: 10. Not compared: 3.
 
 Notes from source, not from memory:
 

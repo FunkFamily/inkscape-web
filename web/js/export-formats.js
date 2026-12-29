@@ -1556,44 +1556,168 @@
     return utf8Encode(pdf);
   }
 
+  function psFixed(value) {
+    return Number(value).toFixed(6);
+  }
+
+  function psCoord(value) {
+    const n = Number(value);
+    if (Math.abs(n - Math.round(n)) < 1e-6) return String(Math.round(n));
+    return String(n);
+  }
+
+  function strokedSceneBounds(scene) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const half = item.stroke ? (Number(item.strokeWidth) || 1) / 2 : 0;
+      for (const point of flattenPath(item.cmds, 8)) {
+        minX = Math.min(minX, point.x - half);
+        minY = Math.min(minY, point.y - half);
+        maxX = Math.max(maxX, point.x + half);
+        maxY = Math.max(maxY, point.y + half);
+      }
+    }
+    if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: scene.width, maxY: scene.height };
+    return { minX, minY, maxX, maxY };
+  }
+
+  function cairoPsProlog() {
+    return [
+      "/q { gsave } bind def",
+      "/Q { grestore } bind def",
+      "/cm { 6 array astore concat } bind def",
+      "/w { setlinewidth } bind def",
+      "/J { setlinecap } bind def",
+      "/j { setlinejoin } bind def",
+      "/M { setmiterlimit } bind def",
+      "/d { setdash } bind def",
+      "/m { moveto } bind def",
+      "/l { lineto } bind def",
+      "/c { curveto } bind def",
+      "/h { closepath } bind def",
+      "/re { exch dup neg 3 1 roll 5 3 roll moveto 0 rlineto",
+      "      0 exch rlineto 0 rlineto closepath } bind def",
+      "/S { stroke } bind def",
+      "/f { fill } bind def",
+      "/g { setgray } bind def",
+      "/rg { setrgbcolor } bind def",
+      "/cairo_set_page_size {",
+      "  /setpagedevice where {",
+      "    pop currentpagedevice",
+      "    /PageSize known {",
+      "      2 copy",
+      "      currentpagedevice /PageSize get aload pop",
+      "      exch 4 1 roll",
+      "      sub abs 5 gt",
+      "      3 1 roll",
+      "      sub abs 5 gt",
+      "      or",
+      "    } {",
+      "      true",
+      "    } ifelse",
+      "    {",
+      "      2 array astore",
+      "      2 dict begin",
+      "        /PageSize exch def",
+      "        /ImagingBBox null def",
+      "      currentdict end",
+      "      setpagedevice",
+      "    } {",
+      "      pop pop",
+      "    } ifelse",
+      "  } {",
+      "    pop",
+      "  } ifelse",
+      "} def",
+    ];
+  }
+
   function writePs(scene, options, eps) {
     const box = pagePoints(scene, options);
-    const level = String(options.psLevel || "3").replace("PS", "");
+    const scale = box.scale;
+    const pageW = box.width;
+    const pageH = box.height;
+    const pageSizeW = Math.round(pageW) + 1;
+    const pageSizeH = Math.round(pageH) + 1;
+    const bounds = strokedSceneBounds(scene);
+    const bbX = Math.floor(bounds.minX * scale);
+    const bbR = Math.ceil(bounds.maxX * scale);
+    const bbY = Math.floor(pageSizeH - bounds.maxY * scale);
+    const bbT = Math.ceil(pageSizeH - bounds.minY * scale);
+    const bbW = bbR - bbX;
+    const bbH = bbT - bbY;
     const lines = [];
     lines.push(eps ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0");
-    lines.push(`%%BoundingBox: 0 0 ${Math.ceil(box.width)} ${Math.ceil(box.height)}`);
-    lines.push(`%%LanguageLevel: ${level === "2" ? 2 : 3}`);
+    lines.push("%%Creator: cairo 1.18.6 (https://cairographics.org)");
+    lines.push("%%Pages: 1");
+    lines.push("%%DocumentData: Clean7Bit");
+    lines.push("%%LanguageLevel: 2");
+    if (!eps) lines.push(`%%DocumentMedia: ${Math.round(pageW * 25.4 / 72)}x${Math.round(pageH * 25.4 / 72)}mm ${Math.round(pageW)} ${Math.round(pageH)} 0 () ()`);
+    lines.push(`%%BoundingBox: ${bbX} ${bbY} ${bbR} ${bbT}`);
     lines.push("%%EndComments");
-    const yflip = (y) => box.height - (y - box.y) * box.scale;
-    const xoff = (x) => (x - box.x) * box.scale;
-    if (options.background) {
-      const c = parseColor(options.background, { r: 1, g: 1, b: 1 });
-      lines.push(`${c.r} ${c.g} ${c.b} setrgbcolor`, `0 0 ${box.width} ${box.height} rectfill`);
-    }
+    lines.push("%%BeginProlog");
+    if (eps) lines.push("50 dict begin");
+    lines.push(...cairoPsProlog());
+    lines.push("%%EndProlog");
+    lines.push("%%BeginSetup");
+    lines.push("%%EndSetup");
+    lines.push("%%Page: 1 1");
+    lines.push("%%BeginPageSetup");
+    if (!eps) lines.push(`%%PageMedia: ${Math.round(pageW * 25.4 / 72)}x${Math.round(pageH * 25.4 / 72)}mm`);
+    lines.push(`%%PageBoundingBox: ${bbX} ${bbY} ${bbR} ${bbT}`);
+    if (!eps) lines.push(`${pageSizeW} ${pageSizeH} cairo_set_page_size`);
+    lines.push("%%EndPageSetup");
+    lines.push(`q ${bbX} ${bbY} ${bbW} ${bbH} rectclip`);
+    lines.push(`1 0 0 -1 0 ${pageSizeH} cm q`);
+    const xoff = (x) => (x - box.x) * scale;
+    const yoff = (y) => (y - box.y) * scale;
     for (const item of scene.items) {
-      if (item.type === "text") {
-        if (options.textToPath === "LaTeX") continue;
-        const c = item.fill || { r: 0, g: 0, b: 0 };
-        lines.push("/Helvetica findfont", `${item.fontSize * box.scale} scalefont setfont`, `${c.r} ${c.g} ${c.b} setrgbcolor`);
-        lines.push(`${xoff(item.x)} ${yflip(item.y)} moveto (${String(item.text).replace(/[()\\]/g, "\\$&")}) show`);
-        continue;
-      }
-      lines.push("newpath");
-      for (const cmd of item.cmds) {
-        if (cmd.c === "M") lines.push(`${xoff(cmd.x)} ${yflip(cmd.y)} moveto`);
-        else if (cmd.c === "L") lines.push(`${xoff(cmd.x)} ${yflip(cmd.y)} lineto`);
-        else if (cmd.c === "C") lines.push(`${xoff(cmd.x1)} ${yflip(cmd.y1)} ${xoff(cmd.x2)} ${yflip(cmd.y2)} ${xoff(cmd.x)} ${yflip(cmd.y)} curveto`);
-        else if (cmd.c === "Z") lines.push("closepath");
-      }
+      if (item.type !== "path") continue;
+      const emitPath = () => {
+        const cmds = item.cmds || [];
+        const rect = cmds.length === 5 && cmds[0].c === "M" && cmds[1].c === "L" && cmds[2].c === "L" && cmds[3].c === "L" && cmds[4].c === "Z"
+          && cmds[0].y === cmds[1].y && cmds[1].x === cmds[2].x && cmds[2].y === cmds[3].y && cmds[3].x === cmds[0].x;
+        if (rect) {
+          const x = Math.min(cmds[0].x, cmds[2].x);
+          const y = Math.min(cmds[0].y, cmds[2].y);
+          const w = Math.abs(cmds[2].x - cmds[0].x);
+          const h = Math.abs(cmds[2].y - cmds[0].y);
+          lines.push(`${psCoord(xoff(x))} ${psCoord(yoff(y))} ${psCoord(w * scale)} ${psCoord(h * scale)} re`);
+          return;
+        }
+        for (const cmd of cmds) {
+          if (cmd.c === "M") lines.push(`${psCoord(xoff(cmd.x))} ${psCoord(yoff(cmd.y))} m`);
+          else if (cmd.c === "L") lines.push(`${psCoord(xoff(cmd.x))} ${psCoord(yoff(cmd.y))} l`);
+          else if (cmd.c === "C") lines.push(`${psCoord(xoff(cmd.x1))} ${psCoord(yoff(cmd.y1))} ${psCoord(xoff(cmd.x2))} ${psCoord(yoff(cmd.y2))} ${psCoord(xoff(cmd.x))} ${psCoord(yoff(cmd.y))} c`);
+          else if (cmd.c === "Z") lines.push("h");
+        }
+      };
       if (item.fill) {
-        lines.push(`${item.fill.r} ${item.fill.g} ${item.fill.b} setrgbcolor`);
-        lines.push(item.stroke ? "gsave fill grestore" : "fill");
+        lines.push(`${psFixed(item.fill.r)} ${psFixed(item.fill.g)} ${psFixed(item.fill.b)} rg`);
+        emitPath();
+        lines.push("f");
       }
       if (item.stroke) {
-        lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} setrgbcolor`, `${(item.strokeWidth || 1) * box.scale} setlinewidth`, "stroke");
+        const gray = item.stroke.r === item.stroke.g && item.stroke.g === item.stroke.b;
+        lines.push(gray ? `${psFixed(item.stroke.r)} g` : `${psFixed(item.stroke.r)} ${psFixed(item.stroke.g)} ${psFixed(item.stroke.b)} rg`);
+        lines.push(`${psCoord((item.strokeWidth || 1) * scale)} w`);
+        lines.push("0 J");
+        lines.push("0 j");
+        lines.push("[] 0.0 d");
+        lines.push("4 M q 1 0 0 1 0 0 cm");
+        emitPath();
+        lines.push("S Q");
       }
     }
-    lines.push("showpage", "%%EOF");
+    lines.push("Q Q");
+    lines.push("showpage");
+    lines.push("%%Trailer");
+    if (eps) lines.push("end");
+    lines.push("%%EOF");
     return utf8Encode(lines.join("\n") + "\n");
   }
 
@@ -2208,28 +2332,83 @@
     return concatBytes([header, recBytes]);
   }
 
+  function wmfRecord(func, payload) {
+    const body = asBytes(payload || []);
+    const words = 3 + Math.ceil(body.length / 2);
+    const padded = body.length % 2 ? concatBytes([body, new Uint8Array(1)]) : body;
+    return concatBytes([le32(words), le16(func), padded]);
+  }
+
+  function wmfUnit(value) {
+    return Math.round(Number(value) * 12.5);
+  }
+
   function writeWmf(scene) {
     const recs = [];
-    recs.push(concatBytes([le32(5), le16(0x020b), le16(0), le16(0)]));
-    recs.push(concatBytes([le32(5), le16(0x020c), le16(Math.round(scene.height) & 0xffff), le16(Math.round(scene.width) & 0xffff)]));
-    for (const item of scene.items) {
-      if (item.type !== "path") continue;
-      const pts = flattenPath(item.cmds, 6);
-      if (pts.length < 2) continue;
-      const body = [concatBytes([le32(4 + pts.length * 2), le16(0x0325), le16(pts.length)])];
-      for (const p of pts) body.push(concatBytes([le16(Math.round(p.x) & 0xffff), le16(Math.round(p.y) & 0xffff)]));
-      recs.push(concatBytes(body));
-    }
-    recs.push(concatBytes([le32(3), le16(0)]));
+    const width = wmfUnit(scene.width) - 1;
+    const height = wmfUnit(scene.height) - 1;
+    recs.push(wmfRecord(0x020c, concatBytes([le16(height), le16(width)])));
+    recs.push(wmfRecord(0x020b, concatBytes([le16(0), le16(0)])));
+    recs.push(wmfRecord(0x0103, le16(8)));
+    recs.push(wmfRecord(0x0102, le32(1)));
+    recs.push(wmfRecord(0x0106, le32(2)));
+    recs.push(wmfRecord(0x012e, le32(0x18)));
+    recs.push(wmfRecord(0x0209, concatBytes([le16(0), le16(0)])));
+    recs.push(wmfRecord(0x0104, le32(0x0d)));
+    recs.push(wmfRecord(0x0626, concatBytes([le16(0x17), le16(4), le32(5)])));
+    recs.push(wmfRecord(0x02fa, concatBytes([le16(0), le16(1), le16(0), le32(0)])));
+    recs.push(wmfRecord(0x02fa, concatBytes([le16(5), le16(1), le16(0), le32(0)])));
+    recs.push(wmfRecord(0x012d, le16(1)));
+    recs.push(wmfRecord(0x02fc, concatBytes([le16(1), le32(0), le16(0)])));
+    recs.push(wmfRecord(0x012d, le16(2)));
+    let maxRecord = 0;
+    const drawItem = (item) => {
+      if (item.type !== "path") return;
+      const pts = flattenPath(item.cmds, 8);
+      if (pts.length < 2) return;
+      const fill = item.fill ? rgb255(item.fill) : [255, 255, 255];
+      const stroke = item.stroke ? rgb255(item.stroke) : [0, 0, 0];
+      const strokeWidth = item.stroke ? wmfUnit(item.strokeWidth || 1) : 1;
+      recs.push(wmfRecord(0x02fc, concatBytes([
+        le16(item.fill ? 0 : 1),
+        new Uint8Array([fill[0], fill[1], fill[2], 0xff]),
+        le16(6),
+      ])));
+      recs.push(wmfRecord(0x012d, le16(3)));
+      recs.push(wmfRecord(0x0626, concatBytes([le16(0x17), le16(4), le32(4)])));
+      recs.push(wmfRecord(0x02fa, concatBytes([
+        le16(item.stroke ? 0x2200 : 5),
+        le16(strokeWidth),
+        le16(0),
+        new Uint8Array([stroke[0], stroke[1], stroke[2], 0xff]),
+      ])));
+      recs.push(wmfRecord(0x012d, le16(4)));
+      const poly = [le16(pts.length)];
+      for (const point of pts) poly.push(le16(wmfUnit(point.x)), le16(wmfUnit(point.y)));
+      recs.push(wmfRecord(0x0324, concatBytes(poly)));
+      recs.push(wmfRecord(0x01f0, le16(3)));
+      recs.push(wmfRecord(0x012d, le16(2)));
+      recs.push(wmfRecord(0x01f0, le16(4)));
+      recs.push(wmfRecord(0x012d, le16(1)));
+    };
+    for (const item of scene.items) drawItem(item);
+    recs.push(wmfRecord(0x01f0, le16(2)));
+    recs.push(wmfRecord(0x01f0, le16(1)));
+    recs.push(wmfRecord(0x01f0, le16(0)));
+    recs.push(wmfRecord(0x0000, []));
     const recBytes = concatBytes(recs);
-    const fileSizeWords = Math.round((18 + recBytes.length) / 2);
+    for (const rec of recs) {
+      const words = rec[0] | (rec[1] << 8) | (rec[2] << 16) | (rec[3] << 24);
+      if (words > maxRecord) maxRecord = words;
+    }
+    const fileSizeWords = (18 + recBytes.length) / 2;
     const header = concatBytes([
-      le16(1), le16(9), le16(0x0300), le32(fileSizeWords), le16(1), le32(32), le16(0),
+      le16(1), le16(9), le16(0x0300), le32(fileSizeWords), le16(5), le32(maxRecord), le16(0),
     ]);
     const placeable = concatBytes([
       le32(0x9ac6cdd7), le16(0),
-      le16(0), le16(0), le16(Math.round(scene.width) & 0xffff), le16(Math.round(scene.height) & 0xffff),
-      le16(1440), le32(0),
+      le16(0), le16(0), le16(width), le16(height),
+      le16(1200), le32(0),
     ]);
     let checksum = 0;
     for (let i = 0; i < 20; i += 2) checksum ^= placeable[i] | (placeable[i + 1] << 8);
