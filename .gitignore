@@ -1,0 +1,43 @@
+# Secrets and local credentials. This repository is public.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+*token*
+*secret*
+credentials.json
+secrets/
+
+# Dependencies and language environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build output
+build/
+dist/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+*.o
+*.a
+*.so
+*.wasm
+*.js.map
+emsdk/
+.emscripten_cache/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
