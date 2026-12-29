@@ -174,23 +174,52 @@
     return d;
   }
 
+  function douglasPeucker(pts, eps) {
+    if (pts.length < 3) return pts.slice();
+    const keep = new Uint8Array(pts.length);
+    keep[0] = 1;
+    keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [start, end] = stack.pop();
+      let maxD = 0, idx = start;
+      const a = pts[start], b = pts[end];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      for (let i = start + 1; i < end; i++) {
+        const d = Math.abs((pts[i].x - a.x) * dy - (pts[i].y - a.y) * dx) / len;
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > eps) {
+        keep[idx] = 1;
+        stack.push([start, idx], [idx, end]);
+      }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+
   function simplifyPath(d) {
-    const pts = [];
     const re = /[ML]\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g;
-    let m;
     const parts = d.split("Z");
     return parts.map((part) => {
-      pts.length = 0;
+      const pts = [];
+      let m;
+      re.lastIndex = 0;
       while ((m = re.exec(part))) pts.push({ x: Number(m[1]), y: Number(m[2]) });
       if (pts.length < 3) return "";
-      const keep = [pts[0]];
-      for (let i = 1; i < pts.length - 1; i++) {
-        const a = keep[keep.length - 1], b = pts[i], c = pts[i + 1];
-        const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        if (Math.abs(cross) > 0.2) keep.push(b);
+      const closed = pts[0].x === pts[pts.length - 1].x && pts[0].y === pts[pts.length - 1].y;
+      const ring = closed ? pts.slice(0, -1) : pts.slice();
+      if (ring.length < 3) return "";
+      let far = 1, farD = -1;
+      for (let i = 1; i < ring.length; i++) {
+        const d = Math.hypot(ring[i].x - ring[0].x, ring[i].y - ring[0].y);
+        if (d > farD) { farD = d; far = i; }
       }
-      keep.push(pts[pts.length - 1]);
-      return "M " + keep.map((p) => p.x + " " + p.y).join(" L ") + " Z";
+      const left = douglasPeucker(ring.slice(0, far + 1), 1.15);
+      const right = douglasPeucker(ring.slice(far).concat([ring[0]]), 1.15);
+      const simple = left.slice(0, -1).concat(right);
+      if (simple.length < 4) return "";
+      return "M " + simple.map((p) => p.x + " " + p.y).join(" L ") + " Z";
     }).filter(Boolean).join(" ");
   }
 
@@ -217,6 +246,7 @@
     const oldSel = (h.state().selection || []).slice();
     const id = await InkEngine.run("addFilledPath", d, T.fillColor());
     await InkEngine.call("setStroke", "none");
+    await InkEngine.run("setAttr", "fill-rule", "evenodd");
     if (snap && snap.shiftKey && oldSel.length) {
       await InkEngine.call("select", oldSel.concat([id]).join(","), 0);
       await InkEngine.call("booleanOp", "union");

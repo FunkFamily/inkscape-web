@@ -27,6 +27,9 @@
     const el = document.getElementById("gradient-spread");
     return (el && el.value) || "pad";
   }
+  function linked() {
+    return T.checked("gradient-linked", false);
+  }
 
   function snapAngle(from, to) {
     const dx = to.x - from.x;
@@ -99,16 +102,10 @@
       stops + "</linearGradient>";
   }
 
-  async function writeGradient(g) {
-    const h = T.api();
-    const objs = h.selectedObjects();
-    if (!objs.length) {
-      h.setStatus("Select objects on which to create gradient.");
-      return;
-    }
-    const id = g.id || ("gradient" + Date.now());
+  async function writeOne(g) {
+    const id = g.id || ("gradient" + Date.now() + Math.random().toString(16).slice(2, 6));
     g.id = id;
-    if (!g.stops || !g.stops.length) g.stops = defaultStops(g.c1 || currentFill(objs[0]), g.c2);
+    if (!g.stops || !g.stops.length) g.stops = defaultStops(g.c1, g.c2);
     g.spread = g.spread || spread();
     const block = gradientBlock(g);
     let defs = (await InkEngine.query("defs")) || "<defs id=\"defs1\"></defs>";
@@ -118,6 +115,38 @@
     await InkEngine.run("setDefs", defs);
     if (target() === "stroke") await InkEngine.call("setStroke", "url(#" + id + ")");
     else await InkEngine.call("setFill", "url(#" + id + ")");
+  }
+
+  async function writeGradient(g) {
+    const h = T.api();
+    const objs = h.selectedObjects();
+    if (!objs.length) {
+      h.setStatus("Select objects on which to create gradient.");
+      return;
+    }
+    const ids = objs.map((o) => o.id);
+    if (!g.stops || !g.stops.length) g.stops = defaultStops(g.c1 || currentFill(objs[0]), g.c2);
+    if (!linked() && ids.length > 1 && !g.id) {
+      let last = null;
+      for (let i = 0; i < objs.length; i++) {
+        await InkEngine.call("select", objs[i].id, 0);
+        const copy = {
+          ...g,
+          id: "gradient" + Date.now() + i,
+          stops: g.stops.map((s) => ({ ...s })),
+          c1: currentFill(objs[i]),
+        };
+        if (copy.stops[0]) copy.stops[0].c = copy.c1;
+        await writeOne(copy);
+        last = copy;
+      }
+      await InkEngine.call("select", ids.join(","), 0);
+      await h.syncFromEngine();
+      handles = last;
+      syncToolbar();
+      return;
+    }
+    await writeOne(g);
     await h.syncFromEngine();
     handles = g;
     syncToolbar();
@@ -203,7 +232,6 @@
       return;
     }
     const g = bboxGradient(box, type(), currentFill(h.selectedObjects()[0]));
-    if (handles && handles.id) g.id = handles.id;
     await writeGradient(g);
   }
 
@@ -362,6 +390,7 @@
   T.register("gradient", {
     hint: "Drag or double click to create a gradient on selected objects, drag handles to adjust gradients.",
     async activate() {
+      handles = null;
       bindToolbar();
       await loadFromSelection();
     },

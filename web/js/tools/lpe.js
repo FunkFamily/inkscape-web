@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * LPE / geometry tool. Matches Inkscape src/ui/tools/lpe-tool.cpp subtools:
- * line segment, circle by 3 points, circle with radius, parallel, perpendicular
- * bisector, angle bisector, mirror symmetry.
+ * LPE / geometry tool. Matches Inkscape src/ui/tools/lpe-tool.cpp and the
+ * geometry effects: line segment defaults to an open line clipped to the
+ * page box, and construction handles stay live so dragging a handle changes
+ * the drawing.
  */
 (function () {
   const T = window.InkTools;
   let pts = [];
+  let live = null;
+  let dragHandle = null;
 
   function mode() {
     const el = document.querySelector('input[name="lpe-mode"]:checked');
@@ -21,18 +24,97 @@
     return { cx: ux, cy: uy, r };
   }
 
-  async function addPath(d, lpe) {
+  function clipLine(a, b) {
+    const w = T.api().scene.width;
+    const h = T.api().scene.height;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if (!dx && !dy) return [a, b];
+    const hits = [];
+    const tryEdge = (t) => {
+      const p = { x: a.x + dx * t, y: a.y + dy * t };
+      if (p.x >= -0.5 && p.x <= w + 0.5 && p.y >= -0.5 && p.y <= h + 0.5) hits.push({ t, p });
+    };
+    if (dx) { tryEdge((0 - a.x) / dx); tryEdge((w - a.x) / dx); }
+    if (dy) { tryEdge((0 - a.y) / dy); tryEdge((h - a.y) / dy); }
+    hits.sort((p, q) => p.t - q.t);
+    if (hits.length < 2) return [a, b];
+    return [hits[0].p, hits[hits.length - 1].p];
+  }
+
+  function pathFor(kind, points) {
+    if (kind === "line" && points.length >= 2) {
+      const ends = clipLine(points[0], points[1]);
+      return "M " + ends[0].x + " " + ends[0].y + " L " + ends[1].x + " " + ends[1].y;
+    }
+    if (kind === "circle3" && points.length >= 3) {
+      const c = circle3(points[0], points[1], points[2]);
+      if (!c) return "";
+      return "M " + (c.cx + c.r) + " " + c.cy + " A " + c.r + " " + c.r + " 0 1 0 " + (c.cx - c.r) + " " + c.cy + " A " + c.r + " " + c.r + " 0 1 0 " + (c.cx + c.r) + " " + c.cy;
+    }
+    if (kind === "radius" && points.length >= 2) {
+      const r = T.dist(points[0], points[1]);
+      return "M " + (points[0].x + r) + " " + points[0].y + " A " + r + " " + r + " 0 1 0 " + (points[0].x - r) + " " + points[0].y + " A " + r + " " + r + " 0 1 0 " + (points[0].x + r) + " " + points[0].y;
+    }
+    if (kind === "parallel" && points.length >= 3) {
+      const dx = points[1].x - points[0].x, dy = points[1].y - points[0].y;
+      return "M " + points[2].x + " " + points[2].y + " L " + (points[2].x + dx) + " " + (points[2].y + dy);
+    }
+    if (kind === "perp" && points.length >= 2) {
+      const mx = (points[0].x + points[1].x) / 2, my = (points[0].y + points[1].y) / 2;
+      const dx = points[1].x - points[0].x, dy = points[1].y - points[0].y;
+      return "M " + (mx - dy) + " " + (my + dx) + " L " + (mx + dy) + " " + (my - dx);
+    }
+    if (kind === "angle" && points.length >= 3) {
+      const a = points[0], v = points[1], b = points[2];
+      const a1 = Math.atan2(a.y - v.y, a.x - v.x);
+      const a2 = Math.atan2(b.y - v.y, b.x - v.x);
+      const mid = (a1 + a2) / 2;
+      const len = Math.max(T.dist(a, v), T.dist(b, v));
+      return "M " + v.x + " " + v.y + " L " + (v.x + Math.cos(mid) * len) + " " + (v.y + Math.sin(mid) * len);
+    }
+    return "";
+  }
+
+  async function addPath(d, lpe, kind, points) {
     const id = await InkEngine.call("addPath", d);
     await InkEngine.call("setFill", "none");
     await InkEngine.call("setStroke", "#1b1b1b");
     if (lpe) await InkEngine.run("setAttr", "inkscape:path-effect", lpe);
+    await InkEngine.run("setAttr", "data-lpe-kind", kind);
+    await InkEngine.run("setAttr", "data-lpe-points", points.map((p) => p.x + "," + p.y).join(" "));
     await T.api().syncFromEngine();
+    live = { id, kind, points: points.map((p) => ({ ...p })) };
+    return id;
+  }
+
+  async function rewriteLive() {
+    if (!live) return;
+    const d = pathFor(live.kind, live.points);
+    if (!d) return;
+    await InkEngine.call("select", live.id, 0);
+    await InkEngine.run("setPath", d);
+    await InkEngine.run("setAttr", "data-lpe-points", live.points.map((p) => p.x + "," + p.y).join(" "));
+    await T.api().syncFromEngine();
+  }
+
+  function hitHandle(p) {
+    if (!live) return -1;
+    const tol = 8 / T.api().view.scale;
+    for (let i = 0; i < live.points.length; i++) {
+      if (T.dist(p, live.points[i]) <= tol) return i;
+    }
+    return -1;
   }
 
   T.register("lpetool", {
     hint: "Choose a subtool from the toolbar.",
     pointerDown(p, snap) {
       if (snap.button !== 0) return;
+      const handle = hitHandle(p);
+      if (handle >= 0) {
+        dragHandle = handle;
+        return;
+      }
       const m = mode();
       if (m === "none") {
         const id = T.api().preciseHit(p.x, p.y);
@@ -45,36 +127,35 @@
       pts.push({ x: p.x, y: p.y });
       T.api().paint();
     },
+    pointerMove(p) {
+      if (dragHandle == null || !live) return;
+      live.points[dragHandle] = { x: p.x, y: p.y };
+      T.api().paint();
+    },
     async pointerUp() {
+      if (dragHandle != null) {
+        dragHandle = null;
+        await rewriteLive();
+        return;
+      }
       const m = mode();
       if (m === "line" && pts.length >= 2) {
-        await addPath("M " + pts[0].x + " " + pts[0].y + " L " + pts[1].x + " " + pts[1].y, "#lpe-line");
+        await addPath(pathFor("line", pts), "#lpe-line", "line", pts.slice(0, 2));
         pts = [];
       } else if (m === "circle3" && pts.length >= 3) {
-        const c = circle3(pts[0], pts[1], pts[2]);
-        if (c) await addPath("M " + (c.cx + c.r) + " " + c.cy + " A " + c.r + " " + c.r + " 0 1 0 " + (c.cx - c.r) + " " + c.cy + " A " + c.r + " " + c.r + " 0 1 0 " + (c.cx + c.r) + " " + c.cy, "#lpe-circle3");
+        await addPath(pathFor("circle3", pts), "#lpe-circle3", "circle3", pts.slice(0, 3));
         pts = [];
       } else if (m === "radius" && pts.length >= 2) {
-        const r = T.dist(pts[0], pts[1]);
-        await addPath("M " + (pts[0].x + r) + " " + pts[0].y + " A " + r + " " + r + " 0 1 0 " + (pts[0].x - r) + " " + pts[0].y + " A " + r + " " + r + " 0 1 0 " + (pts[0].x + r) + " " + pts[0].y, "#lpe-radius");
+        await addPath(pathFor("radius", pts), "#lpe-radius", "radius", pts.slice(0, 2));
         pts = [];
       } else if (m === "parallel" && pts.length >= 3) {
-        const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
-        const ox = pts[2].x - pts[0].x, oy = pts[2].y - pts[0].y;
-        await addPath("M " + pts[2].x + " " + pts[2].y + " L " + (pts[2].x + dx) + " " + (pts[2].y + dy), "#lpe-parallel");
+        await addPath(pathFor("parallel", pts), "#lpe-parallel", "parallel", pts.slice(0, 3));
         pts = [];
       } else if (m === "perp" && pts.length >= 2) {
-        const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
-        const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
-        await addPath("M " + (mx - dy) + " " + (my + dx) + " L " + (mx + dy) + " " + (my - dx), "#lpe-perp");
+        await addPath(pathFor("perp", pts), "#lpe-perp", "perp", pts.slice(0, 2));
         pts = [];
       } else if (m === "angle" && pts.length >= 3) {
-        const a = pts[0], v = pts[1], b = pts[2];
-        const a1 = Math.atan2(a.y - v.y, a.x - v.x);
-        const a2 = Math.atan2(b.y - v.y, b.x - v.x);
-        const mid = (a1 + a2) / 2;
-        const len = Math.max(T.dist(a, v), T.dist(b, v));
-        await addPath("M " + v.x + " " + v.y + " L " + (v.x + Math.cos(mid) * len) + " " + (v.y + Math.sin(mid) * len), "#lpe-angle");
+        await addPath(pathFor("angle", pts), "#lpe-angle", "angle", pts.slice(0, 3));
         pts = [];
       } else if (m === "mirror" && pts.length >= 2) {
         const sel = T.api().selectedObjects()[0];
@@ -95,14 +176,15 @@
       return false;
     },
     drawOverlay() {
-      if (!pts.length) return;
       const h = T.api();
-      pts.forEach((p) => {
+      const marks = live ? live.points : pts;
+      marks.forEach((p) => {
         h.overlay.appendChild(h.svgEl("circle", {
-          cx: p.x, cy: p.y, r: 3.5 / h.view.scale, fill: "#f6c453", stroke: "#2b6cb0",
+          cx: p.x, cy: p.y, r: 4.5 / h.view.scale, fill: "#f6c453", stroke: "#2b6cb0",
         }));
       });
     },
     circle3,
+    live() { return live; },
   });
 })();

@@ -522,6 +522,7 @@ async function main() {
       "--export-plain-svg=" + join(OUT, "bool-desk.svg"),
     ], { encoding: "utf8" });
     await cdp.eval("InkTest.tool('booleans')");
+    await new Promise((r) => setTimeout(r, 400));
     await cdp.eval("InkTools.tools.booleans.commit()");
     const webSvg = await cdp.eval("InkTest.svg()");
     writeFileSync(join(OUT, "bool-web.svg"), webSvg);
@@ -567,6 +568,8 @@ async function main() {
     await cdp.eval("InkTest.click(140, 90)");
     const n = await cdp.eval("InkEditor.scene.drawList.length");
     if (n < 1) throw new Error("LPE line tool created nothing");
+    const box = await cdp.eval("InkEditor.scene.drawList[0].box");
+    if (box.x1 - box.x0 < 700) throw new Error("line segment was not extended across the page: " + JSON.stringify(box));
     const svg = await cdp.eval("InkTest.svg()");
     inkscapePlain(svg, "lpe");
     return "line segment created";
@@ -817,6 +820,159 @@ async function main() {
     if (views < 2) throw new Error("New page did not add a view, count " + views);
     inkscapePlain(svg, "pages-new");
     return "new page views " + views;
+  });
+
+  await check("gradient-unlinked-objects-keep-separate-gradients", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 40, 40, 80, 50);
+      await InkEngine.call("setFill", "#cc0000");
+      await InkEditor.syncFromEngine();
+      await InkEngine.call("addRect", 180, 40, 80, 50);
+      await InkEngine.call("setFill", "#0033aa");
+      await InkEngine.run("selectAll");
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("document.getElementById('gradient-linked').checked = false");
+    await cdp.eval("document.querySelector('input[name=gradient-new-type][value=linear]').checked = true");
+    await cdp.eval("InkTest.tool('gradient')");
+    await cdp.eval("InkTools.tools.gradient.defaultGradient()");
+    await new Promise((r) => setTimeout(r, 200));
+    const svg = await cdp.eval("InkTest.svg()");
+    const ids = [...svg.matchAll(/linearGradient[^>]*id="([^"]+)"/g)].map((m) => m[1]);
+    if (ids.length < 2) throw new Error("unlinked gradients " + ids.join(","));
+    inkscapePlain(svg, "gradient-unlinked");
+    return "separate gradients " + ids.length;
+  });
+
+  await check("paintbucket-fill-stays-inside-stroke", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 100, 100, 80, 80);
+      await InkEngine.call("setFill", "none");
+      await InkEngine.call("setStroke", "#000000");
+      await InkEngine.call("setStrokeWidth", 4);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("InkTest.tool('paintbucket')");
+    await cdp.eval("InkTest.click(140, 140)");
+    const svg = await cdp.eval("InkTest.svg()");
+    const query = inkscapeQuery(svg, "bucket-inside");
+    const fill = query.trim().split("\n").find((line) => /^path/.test(line));
+    if (!fill) throw new Error("no fill path " + query);
+    const box = fill.split(",").slice(1).map(Number);
+    if (box[0] < 98 || box[1] < 98 || box[0] + box[2] > 184 || box[1] + box[3] > 184) {
+      throw new Error("fill escaped the stroke " + box.join(","));
+    }
+    if (box[2] < 60 || box[3] < 60) throw new Error("fill too small " + box.join(","));
+    return "fill box " + box.join(",");
+  });
+
+  await check("connector-routes-around-avoided-shape", async () => {
+    await cdp.eval("InkTest.reset()");
+    const ids = await cdp.eval(`(async () => {
+      const a = await InkEngine.call("addRect", 40, 80, 40, 30);
+      await InkEditor.syncFromEngine();
+      const mid = await InkEngine.call("addRect", 120, 60, 40, 70);
+      await InkEditor.syncFromEngine();
+      const b = await InkEngine.call("addRect", 220, 80, 40, 30);
+      await InkEditor.syncFromEngine();
+      return [a, mid, b];
+    })()`);
+    await cdp.eval(`(async () => {
+      await InkEngine.call("select", ${JSON.stringify(ids[1])}, 0);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("document.getElementById('connector-curvature').value = 0");
+    await cdp.eval("InkTest.tool('connector')");
+    await cdp.eval("InkTools.tools.connector.avoidSelected()");
+    await cdp.eval("InkTest.drag(60, 95, 240, 95)");
+    const svg = await cdp.eval("InkTest.svg()");
+    const conn = svg.match(/<path[^>]*inkscape:connector-type="orthogonal"[^>]*d="([^"]+)"/) ||
+      svg.match(/d="([^"]+)"[^>]*inkscape:connector-type="orthogonal"/);
+    if (!conn) throw new Error("connector path missing");
+    const tokens = conn[1].match(/[MLHVQZ]|-?\d*\.?\d+/g) || [];
+    let x = 0, y = 0, crossed = false;
+    const hit = (x1, y1, x2, y2) => {
+      const minx = Math.min(x1, x2), maxx = Math.max(x1, x2);
+      const miny = Math.min(y1, y2), maxy = Math.max(y1, y2);
+      return maxx > 122 && minx < 158 && maxy > 62 && miny < 128;
+    };
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t === "M" || t === "L") {
+        const nx = Number(tokens[++i]), ny = Number(tokens[++i]);
+        if (t === "L" && hit(x, y, nx, ny)) crossed = true;
+        x = nx; y = ny;
+      } else if (t === "H") {
+        const nx = Number(tokens[++i]);
+        if (hit(x, y, nx, y)) crossed = true;
+        x = nx;
+      } else if (t === "V") {
+        const ny = Number(tokens[++i]);
+        if (hit(x, y, x, ny)) crossed = true;
+        y = ny;
+      }
+    }
+    if (crossed) throw new Error("connector crossed the avoided shape: " + conn[1]);
+    inkscapePlain(svg, "connector-avoid");
+    return "routed around avoided shape";
+  });
+
+  await check("booleans-intersection-fragment-matches-inkscape", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 10, 10, 40, 40);
+      await InkEngine.call("convertToPath");
+      await InkEditor.syncFromEngine();
+      await InkEngine.call("addRect", 30, 10, 40, 40);
+      await InkEngine.call("convertToPath");
+      await InkEngine.run("selectAll");
+      await InkEditor.syncFromEngine();
+    })()`);
+    const startSvg = await cdp.eval("InkTest.svg()");
+    writeFileSync(join(OUT, "bool-inter-start.svg"), startSvg);
+    const desk = spawnSync(INKSCAPE, [
+      join(OUT, "bool-inter-start.svg"),
+      "--actions=select-all;path-intersection",
+      "--export-plain-svg=" + join(OUT, "bool-inter-desk.svg"),
+    ], { encoding: "utf8" });
+    if (desk.status !== 0) throw new Error("desktop intersection failed: " + (desk.stderr || ""));
+    await cdp.eval("InkTest.tool('booleans')");
+    await new Promise((r) => setTimeout(r, 600));
+    await cdp.eval("InkTools.tools.booleans.selectFragmentAt({x:40,y:30})");
+    await cdp.eval("InkTools.tools.booleans.commit()");
+    const webSvg = await cdp.eval("InkTest.svg()");
+    const webQuery = inkscapeQuery(webSvg, "bool-inter-web");
+    const deskQuery = inkscapeQuery(readFileSync(join(OUT, "bool-inter-desk.svg"), "utf8"), "bool-inter-desk");
+    const drawables = (text) => text.trim().split("\n").filter((line) => line && /,/.test(line) && !/^svg|^layer|^namedview|^defs/i.test(line));
+    const webItems = drawables(webQuery);
+    const deskItems = drawables(deskQuery);
+    if (webItems.length !== 1) throw new Error("web intersection count " + webItems.length + " " + webQuery);
+    if (deskItems.length !== 1) throw new Error("desktop intersection count " + deskItems.length + " " + deskQuery);
+    const webBox = webItems[0].split(",").slice(1).map(Number);
+    const deskBox = deskItems[0].split(",").slice(1).map(Number);
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(webBox[i] - deskBox[i]) > 0.6) {
+        throw new Error("intersection bbox mismatch web " + webBox + " desktop " + deskBox);
+      }
+    }
+    return "intersection bbox " + webBox.join(",");
+  });
+
+  await check("lpe-line-handle-changes-the-drawing", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("document.querySelector('input[name=lpe-mode][value=line]').checked = true");
+    await cdp.eval("InkTest.tool('lpetool')");
+    await cdp.eval("InkTest.click(100, 100)");
+    await cdp.eval("InkTest.click(200, 100)");
+    const before = await cdp.eval("InkTest.svg()");
+    await cdp.eval("InkTest.drag(200, 100, 200, 180)");
+    const after = await cdp.eval("InkTest.svg()");
+    if (before === after) throw new Error("dragging the line handle did not change the path");
+    if (!/data-lpe-kind="line"/.test(after)) throw new Error("live line data missing");
+    inkscapePlain(after, "lpe-handle");
+    return "line handle changed the path";
   });
 
   await check("pages-resize-updates-viewbox", async () => {
