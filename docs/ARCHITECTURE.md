@@ -16,6 +16,8 @@ A reverse-engineering report of Ubuntu Inkscape **1.2.2** (`REA-INKSCAPE-ANALYSI
 
 The editor in open PR #2 is a simplified UI. It is not this parity target.
 
+Austin approved the window-system research in PR #4. That research is the source for the window layout in this plan. The main editor uses a browser-native window layout that copies Inkscape’s docks, docked dialogs, and floating panels. A thin GTK-like layer, and a separate labeled mode that runs real Inkscape in a browser VM, are later optional phases.
+
 ---
 
 ## 1. What must stay true
@@ -35,7 +37,7 @@ Where an earlier plan said “rewrite a slim document model and a small tool set
 The engine does **not** have to be a straight compile of all of Inkscape’s C++.
 
 - **Reuse Inkscape C++ in WebAssembly** when that code is already fast and small, or when a rewrite would risk exact output. Proven examples: lib2geom, Livarot path booleans, and later the Cairo/Inkscape writers used for identity export.
-- **Rewrite as a browser-native engine** when a direct WASM port would be slow, heavy, or a poor fit. Proven examples: the GTK window, toolbars, and dialogs; a single-threaded Cairo canvas redraw of a huge drawing; whole-document undo copies.
+- **Rewrite as a browser-native engine** when a direct WASM port would be slow, heavy, or a poor fit. Proven examples: the window chrome, toolbars, and dialogs; a single-threaded Cairo canvas redraw of a huge drawing; whole-document undo copies. The window layout still has to look and behave like Inkscape.
 
 Correctness is judged by matching desktop Inkscape output, not by sharing every C++ class.
 
@@ -113,7 +115,7 @@ Browser-native scene graph:
 - Spatial index for hit-testing
 - Undo/redo as diffs, not whole-document copies
 
-Reuse Inkscape’s SVG semantics and, where needed for exact output, Inkscape’s own object/style/LPE/filter code. Do not keep GTK document windows.
+Reuse Inkscape’s SVG semantics and, where needed for exact output, Inkscape’s own object/style/LPE/filter code. The main editor does not embed GTK document windows. It uses the browser-native window layout in section 4.6.
 
 ### 4.3 Threads
 
@@ -144,13 +146,29 @@ A full Inkscape C++ WASM build plus Pyodide would be a large first download. Tha
 
 Pyodide is the planned way to run the Python extensions in the browser. That is a goal, not a completed port. Extensions that shell out to other programs cannot run in the browser.
 
+### 4.6 Window layout
+
+The main editor copies Inkscape’s window layout with ordinary browser UI:
+
+- menu bar
+- tool controls bar
+- left toolbox
+- canvas in the middle, on the GPU path in section 4.1
+- dialog dock on the right
+- colour palette and status bar
+- dialogs that can dock, tab, and float
+
+Docked dialogs stay in the dock. A dialog can be torn off into a floating panel inside the page, and a floating panel can be docked again. This is the layout approved from the PR #4 window-system research.
+
+Public GTK-in-the-browser ports show that a real Inkscape window can appear in a browser. That does not make GTK the main editor. Those ports use a deprecated GTK backend, need unofficial patches, and do not give this project’s GPU canvas.
+
 ---
 
 ## 5. What cannot run in a browser
 
 These are blocked by the browser sandbox or by missing desktop programs, not by missing UI work:
 
-- GTK itself, native windows, and the desktop print dialog
+- The computer’s own window manager, real X11/Wayland/Windows/macOS windows for a GTK program, and the desktop print dialog
 - Spawning external programs: Python as a system process, Scribus (`Export to PDF via Scribus`), Ghostscript, and similar helpers
 - Reading the user’s desktop fontconfig database and matching desktop font hinting exactly, unless the same font files are loaded into the engine
 - Direct disk paths, recent-file OS integration, and native file dialogs beyond the browser file picker
@@ -225,8 +243,8 @@ Each phase is one working, mergeable pull request. Do not merge unless asked. A 
 1. **This plan.** Architecture, parity tracker, GPL license. No editor required.
 2. **Working canvas shell.** Browser page with WebGPU/WebGL2 canvas, a real scene graph, pan/zoom, and a visible drawing. Keep using the page after refresh. Start the benchmark harness with empty or tiny baselines written to `docs/PERFORMANCE.md`.
 3. **Path math in workers.** Move lib2geom/Livarot booleans off the UI thread. Union/difference still works. UI stays usable while it runs.
-4. **Inkscape chrome.** Menus, toolbars, and default shortcuts from `menus.ui` and `inkscape.xml`, wired to the scene graph. Unfinished commands stay visible and marked, matching `PARITY.md`.
-5. **Core dialogs, first group.** Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Document Properties, Export. Each dialog must open and change the document.
+4. **Inkscape chrome and window layout.** Menus, toolbars, and default shortcuts from `menus.ui` and `inkscape.xml`, wired to the scene graph. The page uses Inkscape’s layout: menu, tool controls, left toolbox, canvas, right dialog dock, palette, and status bar. Dialogs can dock, tab, and float. Unfinished commands stay visible and marked, matching `PARITY.md`.
+5. **Core dialogs, first group.** Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Document Properties, Export. Each dialog must open in the dock or as a floating panel, and change the document.
 6. **Tools to parity, first group.** Select, Node, Rect, Arc, Star, Pen, Pencil, Text, Zoom, Dropper. Snapping, guides, and grids land here or in the next PR if this one would stop being reviewable.
 7. **Remaining tools and dialogs.** Continue through `PARITY.md` until every tool and named dialog is at least usable, then tighten to parity.
 8. **Text, filters, and live path effects.** Prefer Inkscape’s own effect and filter code where rewrite would change output. Run heavy work in workers.
@@ -236,6 +254,11 @@ Each phase is one working, mergeable pull request. Do not merge unless asked. A 
 12. **PWA, Docker, CI hardening.** Offline cache, cross-origin isolation headers documented, full regression and performance jobs.
 
 Snapping, guides, and grids are required for parity. They are called out in phase 6 so they are not forgotten after the first tools land.
+
+Optional later phases, after the main editor works. They are not required for the phases above:
+
+13. **Thin GTK-like layer.** Windows, widgets, and events with names close to GTK, implemented in the browser, so more of Inkscape’s real dialog code can be reused. Only if rewriting every dialog by hand becomes the bottleneck.
+14. **Labeled “run real Inkscape” mode.** A browser VM that runs desktop Inkscape. It stays a separate, clearly labeled mode. It is not the everyday editor.
 
 ---
 
@@ -255,5 +278,7 @@ This plan does not vendor the Inkscape tree.
 - Poppler and CapyPDF are still unproven in this project.
 - Pyodide may not provide every native module an extension imports.
 - Cross-origin isolation can break third-party assets if headers are wrong.
+- A browser-native dock can look like Inkscape and still miss docking details, shortcuts, and accessibility.
+- A browser VM mode depends on a large download and, for some engines, a licence that does not allow self-hosting.
 
 No blocker for updating this plan. The later work is large because parity and identity output are large, not because lib2geom failed to compile.
