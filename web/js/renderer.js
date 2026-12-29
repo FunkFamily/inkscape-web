@@ -23,7 +23,7 @@
     }
 
     pathFor(obj) {
-      const key = obj.id + ":" + (obj.d || "") + ":" + (obj.text || "");
+      const key = obj.id + ":" + (obj.d || "") + ":" + (obj.text || "") + ":" + (obj.fontWeight || "") + ":" + (obj.fontStyle || "");
       let path = this.pathCache.get(obj.id);
       if (path && path.key === key) return path.value;
       const value = obj.type === "text" ? null : new Path2D(obj.d || "");
@@ -115,10 +115,14 @@
         return;
       }
       if (obj.type === "text") {
-        ctx.font = (obj.fontSize || 24) + "px " + (obj.fontFamily || "sans-serif");
+        const weight = obj.fontWeight && obj.fontWeight !== "normal" ? obj.fontWeight + " " : "";
+        const italic = obj.fontStyle && obj.fontStyle !== "normal" ? obj.fontStyle + " " : "";
+        ctx.font = italic + weight + (obj.fontSize || 40) + "px " + (obj.fontFamily || "sans-serif");
         if (obj.fill && obj.fill !== "none") {
           ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
-          ctx.fillText(obj.text || "", obj.x, obj.y);
+          const lines = String(obj.text || "").split("\n");
+          const lh = (obj.lineHeight || 1.25) * (obj.fontSize || 40);
+          lines.forEach((line, i) => ctx.fillText(line, obj.x, obj.y + i * lh));
         }
         ctx.restore();
         return;

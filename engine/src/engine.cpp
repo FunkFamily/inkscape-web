@@ -102,6 +102,11 @@ struct Style {
     double stroke_width = 1.5;
     double opacity = 1.0;
     std::string fill_rule = "nonzero";
+    std::string font_family;
+    std::string font_weight;
+    std::string font_style;
+    double font_size = 0;
+    double line_height = 0;
 };
 
 struct PathNode {
@@ -129,7 +134,10 @@ struct Object {
     std::string d;
     std::string text;
     std::string font_family = "sans-serif";
-    double font_size = 24;
+    double font_size = 40;
+    std::string font_weight = "normal";
+    std::string font_style = "normal";
+    double line_height = 1.25;
     std::string raw_xml;
     std::vector<Object> children;
 };
@@ -426,6 +434,11 @@ void parse_style_attr(Style &style, const std::string &css)
         else if (key == "stroke-width") style.stroke_width = parse_double(val, style.stroke_width);
         else if (key == "opacity") style.opacity = parse_double(val, style.opacity);
         else if (key == "fill-rule") style.fill_rule = val;
+        else if (key == "font-size") style.font_size = parse_double(val, style.font_size);
+        else if (key == "font-family") style.font_family = val;
+        else if (key == "font-weight") style.font_weight = val;
+        else if (key == "font-style") style.font_style = val;
+        else if (key == "line-height") style.line_height = parse_double(val, style.line_height);
     }
 }
 
@@ -439,6 +452,10 @@ void read_style(Style &style, XmlNode const &node)
     if (node.has_attr("stroke-width")) style.stroke_width = parse_double(node.attr("stroke-width"), style.stroke_width);
     if (node.has_attr("opacity")) style.opacity = parse_double(node.attr("opacity"), style.opacity);
     if (node.has_attr("fill-rule")) style.fill_rule = node.attr("fill-rule");
+    if (node.has_attr("font-family")) style.font_family = node.attr("font-family");
+    if (node.has_attr("font-size")) style.font_size = parse_double(node.attr("font-size"), style.font_size);
+    if (node.has_attr("font-weight")) style.font_weight = node.attr("font-weight");
+    if (node.has_attr("font-style")) style.font_style = node.attr("font-style");
     if (node.has_attr("style")) parse_style_attr(style, node.attr("style"));
 }
 
@@ -796,6 +813,7 @@ void Engine::commit_undo()
         if (a.rx != b.rx || a.ry != b.ry || a.cx != b.cx || a.cy != b.cy) return true;
         if (a.r1 != b.r1 || a.r2 != b.r2 || a.sides != b.sides || a.arg != b.arg) return true;
         if (a.d != b.d || a.text != b.text || a.font_family != b.font_family || a.font_size != b.font_size) return true;
+        if (a.font_weight != b.font_weight || a.font_style != b.font_style || a.line_height != b.line_height) return true;
         if (a.raw_xml != b.raw_xml || a.extra != b.extra) return true;
         if (a.children.size() != b.children.size()) return true;
         for (size_t i = 0; i < a.children.size(); ++i) {
@@ -921,17 +939,33 @@ Object Engine::load_object(XmlNode const &node)
         o.y = parse_double(node.attr("y"));
         o.text = node.text;
         if (o.text.empty()) {
+            bool first_line = true;
             for (auto const &c : node.children) {
                 if (c.is_text) o.text += c.text;
-                else if (local_name(c.name) == "tspan") o.text += c.text;
+                else if (local_name(c.name) == "tspan") {
+                    if (!first_line && c.attr("sodipodi:role") == "line") o.text += "\n";
+                    o.text += c.text;
+                    if (c.has_attr("style")) {
+                        Style span;
+                        parse_style_attr(span, c.attr("style"));
+                        if (!span.font_weight.empty() && span.font_weight != "normal") o.font_weight = span.font_weight;
+                        if (!span.font_style.empty() && span.font_style != "normal") o.font_style = span.font_style;
+                    }
+                    first_line = false;
+                }
             }
         }
-        if (node.has_attr("font-size")) o.font_size = parse_double(node.attr("font-size"), 24);
+        if (node.has_attr("font-size")) o.font_size = parse_double(node.attr("font-size"), 40);
         if (node.has_attr("font-family")) o.font_family = node.attr("font-family");
         if (node.has_attr("style")) {
             Style tmp = o.style;
             parse_style_attr(tmp, node.attr("style"));
             o.style = tmp;
+            if (tmp.font_size > 0) o.font_size = tmp.font_size;
+            if (!tmp.font_family.empty()) o.font_family = tmp.font_family;
+            if (!tmp.font_weight.empty()) o.font_weight = tmp.font_weight;
+            if (!tmp.font_style.empty()) o.font_style = tmp.font_style;
+            if (tmp.line_height > 0) o.line_height = tmp.line_height;
         }
     } else {
         o.type = "raw";
@@ -946,7 +980,9 @@ Object Engine::load_object(XmlNode const &node)
         if (kv.first == "id" || kv.first == "style" || kv.first == "transform" || kv.first == "d" ||
             kv.first == "x" || kv.first == "y" || kv.first == "width" || kv.first == "height" ||
             kv.first == "cx" || kv.first == "cy" || kv.first == "rx" || kv.first == "ry" ||
-            kv.first == "r" || kv.first == "fill" || kv.first == "stroke") {
+            kv.first == "r" || kv.first == "fill" || kv.first == "stroke" ||
+            kv.first == "font-size" || kv.first == "font-family" || kv.first == "font-weight" ||
+            kv.first == "font-style" || kv.first == "xml:space") {
             continue;
         }
         o.extra[kv.first] = kv.second;
@@ -1015,19 +1051,57 @@ XmlNode Engine::save_object(Object const &o) const
         n.name = "text";
         n.set_attr("x", fmt_num(o.x));
         n.set_attr("y", fmt_num(o.y));
-        n.set_attr("font-size", fmt_num(o.font_size));
-        n.set_attr("font-family", o.font_family);
-        n.text = o.text;
-        XmlNode t;
-        t.is_text = true;
-        t.text = o.text;
-        n.children.push_back(t);
+        n.set_attr("xml:space", "preserve");
+        std::stringstream lines(o.text);
+        std::string line;
+        int line_i = 0;
+        const double lh = (o.line_height > 0 ? o.line_height : 1.25) * o.font_size;
+        bool any = false;
+        while (std::getline(lines, line, '\n')) {
+            XmlNode span;
+            span.name = "tspan";
+            span.set_attr("sodipodi:role", "line");
+            span.set_attr("x", fmt_num(o.x));
+            span.set_attr("y", fmt_num(o.y + line_i * lh));
+            if ((o.font_weight != "normal" && !o.font_weight.empty()) || (o.font_style != "normal" && !o.font_style.empty())) {
+                span.set_attr("style", "font-style:" + (o.font_style.empty() ? "normal" : o.font_style)
+                    + ";font-weight:" + (o.font_weight.empty() ? "normal" : o.font_weight));
+            }
+            span.text = line;
+            XmlNode t;
+            t.is_text = true;
+            t.text = line;
+            span.children.push_back(t);
+            n.children.push_back(span);
+            line_i++;
+            any = true;
+        }
+        if (!any) {
+            XmlNode span;
+            span.name = "tspan";
+            span.set_attr("sodipodi:role", "line");
+            span.set_attr("x", fmt_num(o.x));
+            span.set_attr("y", fmt_num(o.y));
+            n.children.push_back(span);
+        }
     } else {
         n.name = "path";
         n.set_attr("d", o.d);
     }
     n.set_attr("id", o.id);
-    n.set_attr("style", style_to_css(o.style));
+    {
+        std::string css = style_to_css(o.style);
+        if (o.type == "text") {
+            // Inkscape 1.5 keeps the text element at normal weight/style and
+            // writes bold/italic on the line tspans.
+            css = "font-style:normal;font-weight:normal;font-size:" + fmt_num(o.font_size)
+                + "px;line-height:" + fmt_num(o.line_height > 0 ? o.line_height : 1.25)
+                + ";font-family:" + o.font_family
+                + ";direction:ltr;fill:" + (o.style.fill == "#000000" ? "black" : o.style.fill)
+                + ";fill-opacity:1;stroke:none";
+        }
+        n.set_attr("style", css);
+    }
     std::string tf = affine_to_svg(o.transform);
     if (!tf.empty()) n.set_attr("transform", tf);
     if (!o.visible) n.set_attr("display", "none");
@@ -1081,6 +1155,9 @@ static void json_object(std::ostringstream &os, Object const &o)
        << ",\"rx\":" << fmt_num(o.rx) << ",\"ry\":" << fmt_num(o.ry)
        << ",\"text\":\"" << json_escape(o.text) << "\",\"fontSize\":" << fmt_num(o.font_size)
        << ",\"fontFamily\":\"" << json_escape(o.font_family) << "\""
+       << ",\"fontWeight\":\"" << json_escape(o.font_weight.empty() ? "normal" : o.font_weight) << "\""
+       << ",\"fontStyle\":\"" << json_escape(o.font_style.empty() ? "normal" : o.font_style) << "\""
+       << ",\"lineHeight\":" << fmt_num(o.line_height > 0 ? o.line_height : 1.25)
        << ",\"locked\":" << (o.locked ? "true" : "false")
        << ",\"sides\":" << o.sides << ",\"r1\":" << fmt_num(o.r1) << ",\"r2\":" << fmt_num(o.r2)
        << ",\"clipPath\":\"" << json_escape(o.extra.count("clip-path") ? o.extra.at("clip-path") : "") << "\""
@@ -1432,10 +1509,15 @@ const char *ink_engine_add_text(void *engine, double x, double y, const char *te
     o.type = "text";
     o.x = x;
     o.y = y;
-    o.text = text ? text : "Text";
+    o.text = text ? text : "";
     apply_default_style(o);
     o.style.stroke = "none";
-    o.style.fill = "#1b1b1b";
+    o.style.fill = "#000000";
+    o.font_family = "sans-serif";
+    o.font_size = 40;
+    o.font_weight = "normal";
+    o.font_style = "normal";
+    o.line_height = 1.25;
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
     e->end_change();
@@ -2295,6 +2377,14 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
                 o->style.stroke = sb;
             } else if (sa == "fill-rule") {
                 o->style.fill_rule = sb;
+            } else if (sa == "font-weight") {
+                o->font_weight = sb.empty() ? "normal" : sb;
+            } else if (sa == "font-style") {
+                o->font_style = sb.empty() ? "normal" : sb;
+            } else if (sa == "font-family" && !sb.empty()) {
+                o->font_family = sb;
+            } else if (sa == "font-size") {
+                o->font_size = parse_double(sb, o->font_size);
             } else if (!sa.empty()) {
                 o->extra[sa] = sb;
             }

@@ -115,9 +115,13 @@
       if (!vis) return;
       let box = null;
       if (obj.type === "text") {
-        const w = Math.max(8, (obj.text || "").length * (obj.fontSize || 24) * 0.6);
-        const h = obj.fontSize || 24;
-        box = transformBox({ x0: obj.x, y0: obj.y - h, x1: obj.x + w, y1: obj.y + h * 0.3 }, world);
+        const size = obj.fontSize || 40;
+        const lines = String(obj.text || "").split("\n");
+        const longest = lines.reduce((n, line) => Math.max(n, line.length), 1);
+        const w = Math.max(8, longest * size * 0.6);
+        const h = size;
+        const extra = Math.max(0, lines.length - 1) * size * (obj.lineHeight || 1.25);
+        box = transformBox({ x0: obj.x, y0: obj.y - h, x1: obj.x + w, y1: obj.y + h * 0.3 + extra }, world);
       } else {
         const raw = bboxFromPath(obj.d, obj.stroke && obj.stroke !== "none" ? obj.strokeWidth : 0);
         if (raw) box = transformBox(raw, world);

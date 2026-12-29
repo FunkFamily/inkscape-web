@@ -54,10 +54,10 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 | Star | `TOOLS_SHAPES_STAR` | simplified | Drag to draw a star or polygon. On-canvas star handles are missing. |
 | 3DBox | `TOOLS_SHAPES_3DBOX` | simplified | Drag to draw a simple 3D box group. Not Inkscape's perspective box. |
 | Spiral | `TOOLS_SHAPES_SPIRAL` | simplified | Drag to draw a spiral path. Not sodipodi spiral editing. |
-| Pencil | `TOOLS_FREEHAND_PENCIL` | simplified | Freehand drag with smoothing. Not Inkscape pencil modes. |
-| Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
-| Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |
-| Text | `TOOLS_TEXT` | simplified | Click, type, and place text. Flowed text and on-canvas editing are missing. |
+| Pencil | `TOOLS_FREEHAND_PENCIL` | simplified | Checked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Freehand strokes use the same cubic fit and default smoothing 15, and Straight/Paraxial modes exist. Sketch averaging, power stroke, and shape pens are not one-for-one. |
+| Pen | `TOOLS_FREEHAND_PEN` | simplified | Checked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Click places corners, drag pulls handles, Ctrl snaps 15°, and axis-aligned clicks write H/V segments. Spiro and BSpline are preview curves, not Inkscape live path effects. |
+| Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Checked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Default nib, angle, thinning, mass, and fixation follow that build, and a stroke is a closed black fill. Tablet tilt, hatch tracing, and tremor are not complete. |
+| Text | `TOOLS_TEXT` | simplified | Checked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Click-to-type uses 40px sans-serif, line tspans, line-height 1.25, and Ctrl+B / Ctrl+I. Flowed text, kerning, and the full Text and Font dialog are not one-for-one. |
 | Gradient | `TOOLS_GRADIENT` | simplified | Drag to put a linear gradient on the selection. Not full gradient editing. |
 | Mesh | `TOOLS_MESH` | simplified | Uses the gradient drag as a stand-in. SVG mesh editing is missing. |
 | Zoom | `TOOLS_ZOOM` | simplified | Zoom tool can click or drag a box. Not every Inkscape zoom gesture. |

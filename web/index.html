@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/editor.css">
   <link rel="stylesheet" href="css/windows.css">
+  <link rel="stylesheet" href="css/pen-text-tools.css">
 </head>
 <body>
   <header class="menubar" id="menubar">
@@ -80,8 +81,31 @@
     <span id="tool-controls-label">Select: click an object, then drag. Shift-click adds to the selection.</span>
     <label class="tool-opt" id="shape-sides-wrap" hidden>Corners <input type="number" id="shape-sides" min="3" max="24" value="5"></label>
     <label class="tool-opt" id="star-flat-wrap" hidden><input type="checkbox" id="star-flat"> Polygon</label>
-    <label class="tool-opt" id="pencil-smooth-wrap" hidden>Smoothing <input type="number" id="pencil-smooth" min="0" max="20" step="0.5" value="2"></label>
-    <label class="tool-opt" id="calligraphy-wrap" hidden>Width <input type="number" id="calligraphy-width" min="1" max="80" value="12"> Angle <input type="number" id="calligraphy-angle" min="-90" max="90" value="30"></label>
+    <span class="tool-opt" id="pencil-mode-wrap" hidden>
+      Mode
+      <button type="button" class="mode-btn active" data-mode="0" title="Create regular Bezier path">Bezier</button>
+      <button type="button" class="mode-btn" data-mode="1" title="Create Spiro path">Spiro</button>
+      <button type="button" class="mode-btn" data-mode="2" title="Create BSpline path">BSpline</button>
+      <button type="button" class="mode-btn" data-mode="3" title="Create a sequence of straight line segments">Straight</button>
+      <button type="button" class="mode-btn" data-mode="4" title="Create a sequence of paraxial line segments">Paraxial</button>
+    </span>
+    <label class="tool-opt" id="pencil-smooth-wrap" hidden>Smoothing <input type="number" id="pencil-smooth" min="0" max="100" step="0.5" value="15"></label>
+    <span class="tool-opt" id="calligraphy-wrap" hidden>
+      Width <input type="number" id="calligraphy-width" min="0.001" max="100" step="0.001" value="15.118" title="Inkscape 1.5 default nib, stored as 15.118">
+      Thinning <input type="number" id="calligraphy-thinning" min="-100" max="100" value="10">
+      Mass <input type="number" id="calligraphy-mass" min="0" max="100" value="2">
+      Angle <input type="number" id="calligraphy-angle" min="-90" max="90" value="30">
+      Fixation <input type="number" id="calligraphy-fixation" min="-100" max="100" value="-90">
+      Caps <input type="number" id="calligraphy-caps" min="0" max="5" step="0.01" value="0">
+      Tremor <input type="number" id="calligraphy-tremor" min="0" max="100" value="0">
+      Wiggle <input type="number" id="calligraphy-wiggle" min="0" max="100" value="0">
+    </span>
+    <span class="tool-opt" id="text-style-wrap" hidden>
+      Font <select id="text-family"><option>sans-serif</option><option>serif</option><option>monospace</option></select>
+      Size <input type="number" id="text-size" min="1" max="400" value="40">
+      <button type="button" id="text-bold" title="Bold (Ctrl+B)">B</button>
+      <button type="button" id="text-italic" title="Italic (Ctrl+I)">I</button>
+    </span>
     <label class="tool-opt" id="spiral-wrap" hidden>Turns <input type="number" id="spiral-turns" min="0.5" max="20" step="0.5" value="3"></label>
     <label class="tool-opt" id="measure-wrap" hidden>Length <span id="measure-readout">—</span></label>
   </div>
@@ -167,6 +191,12 @@
   <script src="js/engine.js"></script>
   <script src="js/snap.js"></script>
   <script src="js/geom.js"></script>
+  <script src="js/tools/bezier-fit.js"></script>
+  <script src="js/tools/pen-tool.js"></script>
+  <script src="js/tools/pencil-tool.js"></script>
+  <script src="js/tools/calligraphy-tool.js"></script>
+  <script src="js/tools/text-tool.js"></script>
+  <script src="js/tools/pen-text-host.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/select-tool.js"></script>
   <script src="js/node-tool.js"></script>

@@ -254,19 +254,7 @@
       else drawNodes();
     } else if (window.InkSelect && (tool === "select" || tool === "picker")) window.InkSelect.draw(overlay, svgEl, view);
     else drawSelectionBox();
-    if (pen) drawPenPreview();
-    if (pencil && pencil.points.length) {
-      overlay.appendChild(svgEl("path", {
-        d: InkGeom.polylinePath(pencil.points),
-        fill: "none", stroke: "#2b6cb0", "stroke-width": 1.5 / view.scale,
-      }));
-    }
-    if (calligraphy && calligraphy.points.length) {
-      overlay.appendChild(svgEl("path", {
-        d: InkGeom.calligraphyPath(calligraphy.points, calligraphy.width, calligraphy.angle),
-        fill: "rgba(27,27,27,0.45)", stroke: "none",
-      }));
-    }
+    if (window.InkPenText) InkPenText.preview(svgEl, overlay, view.scale);
     if (drag && drag.kind === "draw") drawDraft(drag.start, drag.current, drag.shift);
     if (drag && (drag.kind === "rubber" || drag.kind === "node-rubber")) {
       const x = Math.min(drag.start.x, drag.current.x);
@@ -479,6 +467,7 @@
     if (tool !== "pen") pen = null;
     if (tool !== "pencil") pencil = null;
     if (tool !== "calligraphy") calligraphy = null;
+    if (window.InkPenText && !InkPenText.isOwned(tool)) InkPenText.cancel();
     if (tool === "node") {
       if (window.InkNode && window.InkNode.syncTarget) await window.InkNode.syncTarget();
       nodesCache = await InkEngine.nodes();
@@ -501,6 +490,7 @@
     show("star-flat-wrap", tool === "star");
     show("pencil-smooth-wrap", tool === "pencil");
     show("calligraphy-wrap", tool === "calligraphy");
+    if (window.InkPenText) InkPenText.showControls(tool);
     show("spiral-wrap", tool === "spiral");
     show("measure-wrap", tool === "measure");
   }
@@ -603,6 +593,13 @@
           preciseHit: (x, y) => hitSelectable(x, y, snapshot.ctrlKey),
           setDrag: (next) => { drag = next; },
         });
+        return;
+      }
+      if (window.InkPenText && InkPenText.isOwned(tool)) {
+        await InkPenText.pointerDown(tool, p, {
+          shift: snapshot.shiftKey, ctrl: snapshot.ctrlKey, alt: snapshot.altKey,
+          pressure: 1,
+        }, penTextCtx());
         return;
       }
       if (tool === "select" || tool === "picker") {
@@ -830,9 +827,9 @@
     const snapped = snap(p);
     namedview._snapMark = snapped.snapped ? snapped : null;
     p = { x: snapped.x, y: snapped.y };
-    if (pen) {
-      pen.cursor = p;
-      if (!drag) paint();
+    if (window.InkPenText && InkPenText.isOwned(tool)) {
+      InkPenText.pointerMove(tool, p, { shift: evt.shiftKey, ctrl: evt.ctrlKey, alt: evt.altKey, pressure: evt.pressure || 1 }, penTextCtx());
+      return;
     }
     if (!drag) {
       if (namedview._snapMark) paint();
@@ -1007,10 +1004,20 @@
   wrap.addEventListener("pointerup", (evt) => {
     const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey, ctrlKey: evt.ctrlKey, altKey: evt.altKey };
     queuePointer(async () => {
-      if (!drag) return;
       let p = clientToDoc(snapshot);
       const snapped = snap(p);
       p = { x: snapped.x, y: snapped.y };
+      if (window.InkPenText && InkPenText.isOwned(tool) && tool !== "pen") {
+        await InkPenText.pointerUp(tool, p, { shift: snapshot.shiftKey, alt: snapshot.altKey }, penTextCtx());
+        drag = null;
+        return;
+      }
+      if (window.InkPenText && tool === "pen") {
+        await InkPenText.pointerUp(tool, p, {}, penTextCtx());
+        drag = null;
+        return;
+      }
+      if (!drag) return;
       if (drag.kind === "draw") {
         let x1 = drag.start.x, y1 = drag.start.y, x2 = p.x, y2 = p.y;
         if (snapshot.shiftKey && (tool === "rect" || tool === "arc" || tool === "pages")) {
@@ -1108,7 +1115,7 @@
   });
 
   wrap.addEventListener("dblclick", async (evt) => {
-    if (tool === "pen") { finishPen(false); return; }
+    if (tool === "pen" && window.InkPenText) { await InkPenText.finishPen(penTextCtx()); return; }
     const p = clientToDoc(evt);
     const guide = InkSnap.hitGuide(p, namedview, view.scale);
     if (guide) { await InkSnap.editGuide(guide); return; }
@@ -1274,7 +1281,25 @@
     });
   }
 
+  function penTextCtx() {
+    return {
+      scale: view.scale,
+      viewSize: { w: wrap.clientWidth, h: wrap.clientHeight },
+      paint,
+      sync: syncFromEngine,
+      hitText(pt) {
+        const id = preciseHit(pt.x, pt.y);
+        const obj = id ? scene.find(id) : null;
+        return obj && obj.type === "text" ? obj : null;
+      },
+    };
+  }
+
   window.addEventListener("keydown", async (evt) => {
+    if (window.InkPenText && InkPenText.isOwned(tool)) {
+      const handled = await InkPenText.keyDown(tool, evt, penTextCtx());
+      if (handled) return;
+    }
     if (evt.target && evt.target.matches && evt.target.matches("input, textarea, select")) return;
     if (evt.code === "Space") { spaceDown = true; evt.preventDefault(); }
     const ctrl = evt.ctrlKey || evt.metaKey;
@@ -1384,10 +1409,11 @@
     if (evt.key === "5") document.getElementById("btn-zoom-fit").click();
     if (evt.key === "Escape") {
       pen = null;
+      if (window.InkPenText) InkPenText.cancel();
       await InkEngine.call("clearSelection");
       await syncFromEngine();
     }
-    if (evt.key === "Enter" && tool === "pen") finishPen(false);
+    if (evt.key === "Enter" && tool === "pen" && window.InkPenText) InkPenText.finishPen(penTextCtx());
     if (evt.key === "h" && !ctrl) {
       const box = bboxOfSelection();
       if (box) {
