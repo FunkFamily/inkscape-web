@@ -19,7 +19,7 @@ Open the editor in a browser and:
 - Open and save SVG files that Inkscape can open
 - Export PNG and SVG
 
-The editor runs entirely in the browser. Your files stay on your computer.
+The drawing area uses WebGPU when the browser can present it, and WebGL2 otherwise. Large drawings are drawn in tiles so panning can reuse work that did not change. The editor runs entirely in the browser. Your files stay on your computer.
 
 ## How to try the editor
 
@@ -69,7 +69,7 @@ bash scripts/build-wasm.sh
 
 Path Union, Difference, and Intersection use Inkscape's livarot boolean code and lib2geom, compiled to WebAssembly. The document engine and web screens are new code written for this project. Desktop Inkscape's GTK windows are not used.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the plan, and [`third_party/NOTICE.md`](third_party/NOTICE.md) for the vendored Inkscape files.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the plan, [`docs/PARITY.md`](docs/PARITY.md) for the Inkscape checklist, [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) for measured timings, and [`third_party/NOTICE.md`](third_party/NOTICE.md) for the vendored Inkscape files.
 
 ## License
 

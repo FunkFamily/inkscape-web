@@ -1,11 +1,10 @@
-/* global InkEngine */
+/* global InkEngine, SceneGraph, CanvasGPU, TileRenderer, SceneMath */
 (function () {
-  const canvas = document.getElementById("canvas");
-  const scene = document.getElementById("scene");
+  let gpuCanvas = document.getElementById("gpu-canvas");
   const overlay = document.getElementById("overlay");
-  const page = document.getElementById("page");
   const statusEl = document.getElementById("status");
   const wrap = document.getElementById("canvas-wrap");
+  const STORE_KEY = "inkscape-web-document";
 
   const view = { x: 40, y: 40, scale: 1 };
   let tool = "select";
@@ -13,37 +12,46 @@
   let spaceDown = false;
   let pen = null;
   let state = null;
+  let gpu = null;
+  let scene = new SceneGraph();
+  let renderer = new TileRenderer(scene);
+  let nodesCache = [];
+  let frameQueued = false;
+  let persistTimer = 0;
+  const hitCanvas = document.createElement("canvas");
+  const hitCtx = hitCanvas.getContext("2d");
 
   function setStatus(text) {
     statusEl.textContent = text;
   }
 
-  function refresh() {
-    state = InkEngine.state();
-    render();
-    renderLayers();
-    renderSelection();
-    document.getElementById("btn-undo").disabled = !state.canUndo;
-    document.getElementById("btn-redo").disabled = !state.canRedo;
-    document.getElementById("zoom-label").textContent = Math.round(view.scale * 100) + "%";
+  function dpr() {
+    return Math.max(1, window.devicePixelRatio || 1);
+  }
+
+  function resizeGpu() {
+    if (!gpu) return;
+    const w = Math.max(1, wrap.clientWidth);
+    const h = Math.max(1, wrap.clientHeight);
+    gpuCanvas.style.width = w + "px";
+    gpuCanvas.style.height = h + "px";
+    gpu.resize(Math.round(w * dpr()), Math.round(h * dpr()));
+    overlay.setAttribute("viewBox", `${-view.x / view.scale} ${-view.y / view.scale} ${w / view.scale} ${h / view.scale}`);
+    overlay.setAttribute("width", w);
+    overlay.setAttribute("height", h);
   }
 
   function applyView() {
-    const vbX = -view.x / view.scale;
-    const vbY = -view.y / view.scale;
-    const vbW = wrap.clientWidth / view.scale;
-    const vbH = wrap.clientHeight / view.scale;
-    canvas.setAttribute("viewBox", `${vbX} ${vbY} ${vbW} ${vbH}`);
+    resizeGpu();
+    document.getElementById("zoom-label").textContent = Math.round(view.scale * 100) + "%";
   }
 
   function clientToDoc(evt) {
-    const pt = canvas.createSVGPoint();
-    pt.x = evt.clientX;
-    pt.y = evt.clientY;
-    const ctm = canvas.getScreenCTM();
-    if (!ctm) return { x: 0, y: 0 };
-    const p = pt.matrixTransform(ctm.inverse());
-    return { x: p.x, y: p.y };
+    const r = wrap.getBoundingClientRect();
+    return {
+      x: (evt.clientX - r.left - view.x) / view.scale,
+      y: (evt.clientY - r.top - view.y) / view.scale,
+    };
   }
 
   function svgEl(name, attrs) {
@@ -54,61 +62,39 @@
     return el;
   }
 
-  function drawObject(obj, parent) {
-    if (!obj.visible) return;
-    if (obj.type === "layer" || obj.type === "group") {
-      const g = svgEl("g", { id: obj.id, transform: obj.transform || null });
-      parent.appendChild(g);
-      (obj.children || []).forEach((child) => drawObject(child, g));
-      return;
-    }
-    if (obj.type === "raw" && obj.raw) {
-      const holder = svgEl("g", { "data-raw": obj.id });
-      holder.innerHTML = obj.raw;
-      parent.appendChild(holder);
-      return;
-    }
-    let el;
-    if (obj.type === "text") {
-      el = svgEl("text", {
-        id: obj.id,
-        x: obj.x,
-        y: obj.y,
-        "font-size": obj.fontSize,
-        "font-family": obj.fontFamily,
-        fill: obj.fill,
-        stroke: obj.stroke === "none" ? "none" : obj.stroke,
-        "stroke-width": obj.strokeWidth,
-        opacity: obj.opacity,
-        transform: obj.transform || null,
-      });
-      el.textContent = obj.text || "";
-    } else {
-      el = svgEl("path", {
-        id: obj.id,
-        d: obj.d,
-        fill: obj.fill,
-        stroke: obj.stroke,
-        "stroke-width": obj.strokeWidth,
-        opacity: obj.opacity,
-        transform: obj.transform || null,
-      });
-    }
-    el.dataset.id = obj.id;
-    parent.appendChild(el);
+  function invert(m) {
+    const det = m[0] * m[3] - m[1] * m[2];
+    if (Math.abs(det) < 1e-12) return [1, 0, 0, 1, 0, 0];
+    return [
+      m[3] / det, -m[1] / det, -m[2] / det, m[0] / det,
+      (m[2] * m[5] - m[3] * m[4]) / det,
+      (m[1] * m[4] - m[0] * m[5]) / det,
+    ];
   }
 
-  function findObject(id, nodes) {
-    for (const obj of nodes || []) {
-      if (obj.id === id) return obj;
-      const child = findObject(id, obj.children);
-      if (child) return child;
+  function preciseHit(x, y) {
+    const items = scene.queryBox(x, y, x, y);
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      const obj = item.obj;
+      const inv = invert(obj._world || [1, 0, 0, 1, 0, 0]);
+      const lp = SceneMath.apply(inv, x, y);
+      if (obj.type === "text") {
+        if (x >= item.box.x0 && x <= item.box.x1 && y >= item.box.y0 && y <= item.box.y1) return obj.id;
+        continue;
+      }
+      const path = new Path2D(obj.d || "");
+      hitCtx.setTransform(1, 0, 0, 1, 0, 0);
+      const filled = obj.fill && obj.fill !== "none" && hitCtx.isPointInPath(path, lp.x, lp.y);
+      hitCtx.lineWidth = obj.strokeWidth || 1;
+      const stroked = obj.stroke && obj.stroke !== "none" && hitCtx.isPointInStroke(path, lp.x, lp.y);
+      if (filled || stroked) return obj.id;
     }
-    return null;
+    return scene.hit(x, y);
   }
 
   function selectedObjects() {
-    return (state.selection || []).map((id) => findObject(id, state.layers)).filter(Boolean);
+    return (state.selection || []).map((id) => scene.find(id)).filter(Boolean);
   }
 
   function bboxOfSelection() {
@@ -116,48 +102,68 @@
     if (!ids.length) return null;
     let box = null;
     ids.forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el || !el.getBBox) return;
-      const b = el.getBBox();
-      const ctm = el.getCTM();
-      const svg = canvas;
-      const pts = [
-        [b.x, b.y],
-        [b.x + b.width, b.y],
-        [b.x, b.y + b.height],
-        [b.x + b.width, b.y + b.height],
-      ].map(([x, y]) => {
-        const p = svg.createSVGPoint();
-        p.x = x;
-        p.y = y;
-        const root = p.matrixTransform(ctm);
-        return root;
-      });
-      pts.forEach((p) => {
-        if (!box) box = { x: p.x, y: p.y, x2: p.x, y2: p.y };
-        box.x = Math.min(box.x, p.x);
-        box.y = Math.min(box.y, p.y);
-        box.x2 = Math.max(box.x2, p.x);
-        box.y2 = Math.max(box.y2, p.y);
-      });
+      const item = scene.drawList.find((d) => d.id === id);
+      if (!item) return;
+      if (!box) box = { ...item.box };
+      else {
+        box.x0 = Math.min(box.x0, item.box.x0);
+        box.y0 = Math.min(box.y0, item.box.y0);
+        box.x1 = Math.max(box.x1, item.box.x1);
+        box.y1 = Math.max(box.y1, item.box.y1);
+      }
     });
     if (!box) return null;
-    return { x: box.x, y: box.y, w: box.x2 - box.x, h: box.y2 - box.y };
+    return { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 };
   }
 
-  function render() {
-    page.setAttribute("width", state.width);
-    page.setAttribute("height", state.height);
-    scene.replaceChildren();
-    (state.layers || []).forEach((layer) => drawObject(layer, scene));
-    overlay.replaceChildren();
-    if (tool === "node") {
-      drawNodes();
-    } else {
-      drawSelectionBox();
-    }
-    if (pen) drawPenPreview();
+  function paint() {
+    if (!gpu || !state) return;
+    renderer.render(gpu, view, wrap.clientWidth, wrap.clientHeight, dpr());
+    drawOverlay();
+  }
+
+  function queuePaint() {
+    if (frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(() => {
+      frameQueued = false;
+      paint();
+    });
+  }
+
+  function persistSoon() {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(async () => {
+      try {
+        const svg = await InkEngine.saveSvg();
+        localStorage.setItem(STORE_KEY, svg);
+      } catch (err) {
+        /* ignore quota errors */
+      }
+    }, 400);
+  }
+
+  async function syncFromEngine() {
+    const changes = InkEngine.changes();
+    if (changes) scene.applyChanges(changes);
+    state = scene.toState();
+    renderLayers();
+    renderSelection();
+    document.getElementById("btn-undo").disabled = !state.canUndo;
+    document.getElementById("btn-redo").disabled = !state.canRedo;
+    if (tool === "node") nodesCache = await InkEngine.nodes();
     applyView();
+    paint();
+    persistSoon();
+  }
+
+  function drawOverlay() {
+    overlay.replaceChildren();
+    applyView();
+    if (tool === "node") drawNodes();
+    else drawSelectionBox();
+    if (pen) drawPenPreview();
+    if (drag && drag.kind === "draw") drawDraft(drag.start, drag.current, drag.shift);
   }
 
   function drawSelectionBox() {
@@ -168,50 +174,31 @@
       fill: "none", stroke: "#2b6cb0", "stroke-width": 1 / view.scale, "stroke-dasharray": `${4 / view.scale} ${3 / view.scale}`,
     }));
     const hs = 7 / view.scale;
-    const handles = [
-      ["nw", box.x, box.y],
-      ["ne", box.x + box.w, box.y],
-      ["sw", box.x, box.y + box.h],
-      ["se", box.x + box.w, box.y + box.h],
-    ];
-    handles.forEach(([name, x, y]) => {
+    [["nw", box.x, box.y], ["ne", box.x + box.w, box.y], ["sw", box.x, box.y + box.h], ["se", box.x + box.w, box.y + box.h]].forEach(([name, x, y]) => {
       overlay.appendChild(svgEl("rect", {
-        class: "handle",
-        "data-handle": name,
+        class: "handle", "data-handle": name,
         x: x - hs / 2, y: y - hs / 2, width: hs, height: hs,
         fill: "#fff", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
       }));
     });
     overlay.appendChild(svgEl("circle", {
-      class: "handle",
-      "data-handle": "rotate",
-      cx: box.x + box.w / 2,
-      cy: box.y - 18 / view.scale,
-      r: 5 / view.scale,
-      fill: "#f6c453",
-      stroke: "#2b6cb0",
-      "stroke-width": 1 / view.scale,
+      class: "handle", "data-handle": "rotate",
+      cx: box.x + box.w / 2, cy: box.y - 18 / view.scale, r: 5 / view.scale,
+      fill: "#f6c453", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
     }));
   }
 
   function drawNodes() {
-    const nodes = InkEngine.nodes();
-    nodes.forEach((n) => {
+    (nodesCache || []).forEach((n) => {
       if (n.type === "C" || n.type === "Q") {
-        overlay.appendChild(svgEl("line", {
-          x1: n.x, y1: n.y, x2: n.x1, y2: n.y1,
-          stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
-        }));
+        overlay.appendChild(svgEl("line", { x1: n.x, y1: n.y, x2: n.x1, y2: n.y1, stroke: "#2b6cb0", "stroke-width": 1 / view.scale }));
         overlay.appendChild(svgEl("circle", {
           class: "handle", "data-node": n.i, "data-handle": "1",
           cx: n.x1, cy: n.y1, r: 4 / view.scale, fill: "#fff", stroke: "#2b6cb0",
         }));
       }
       if (n.type === "C") {
-        overlay.appendChild(svgEl("line", {
-          x1: n.x, y1: n.y, x2: n.x2, y2: n.y2,
-          stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
-        }));
+        overlay.appendChild(svgEl("line", { x1: n.x, y1: n.y, x2: n.x2, y2: n.y2, stroke: "#2b6cb0", "stroke-width": 1 / view.scale }));
         overlay.appendChild(svgEl("circle", {
           class: "handle", "data-node": n.i, "data-handle": "2",
           cx: n.x2, cy: n.y2, r: 4 / view.scale, fill: "#fff", stroke: "#2b6cb0",
@@ -226,14 +213,6 @@
     });
   }
 
-  function drawPenPreview() {
-    if (!pen || !pen.points.length) return;
-    overlay.appendChild(svgEl("path", {
-      d: penPath(pen.points, pen.cursor),
-      fill: "none", stroke: "#2b6cb0", "stroke-width": 1.5 / view.scale,
-    }));
-  }
-
   function penPath(points, cursor) {
     if (!points.length) return "";
     let d = `M ${points[0].x} ${points[0].y}`;
@@ -246,12 +225,18 @@
         const x2 = cur.ix !== undefined ? cur.ix : cur.x;
         const y2 = cur.iy !== undefined ? cur.iy : cur.y;
         d += ` C ${x1} ${y1} ${x2} ${y2} ${cur.x} ${cur.y}`;
-      } else {
-        d += ` L ${cur.x} ${cur.y}`;
-      }
+      } else d += ` L ${cur.x} ${cur.y}`;
     }
     if (cursor) d += ` L ${cursor.x} ${cursor.y}`;
     return d;
+  }
+
+  function drawPenPreview() {
+    if (!pen || !pen.points.length) return;
+    overlay.appendChild(svgEl("path", {
+      d: penPath(pen.points, pen.cursor),
+      fill: "none", stroke: "#2b6cb0", "stroke-width": 1.5 / view.scale,
+    }));
   }
 
   function renderLayers() {
@@ -260,31 +245,35 @@
     (state.layers || []).slice().reverse().forEach((layer) => {
       const li = document.createElement("li");
       if (layer.id === state.currentLayer) li.classList.add("current");
-      li.dataset.id = layer.id;
       const name = document.createElement("span");
       name.textContent = layer.label || layer.id;
       const eye = document.createElement("button");
       eye.type = "button";
       eye.textContent = layer.visible ? "Hide" : "Show";
-      eye.addEventListener("click", (evt) => {
+      eye.addEventListener("click", async (evt) => {
         evt.stopPropagation();
-        InkEngine.call("toggleLayer", layer.id);
-        refresh();
+        await InkEngine.call("toggleLayer", layer.id);
+        await syncFromEngine();
       });
       li.append(name, eye);
-      li.addEventListener("click", () => {
-        InkEngine.call("setCurrentLayer", layer.id);
-        refresh();
+      li.addEventListener("click", async () => {
+        await InkEngine.call("setCurrentLayer", layer.id);
+        await syncFromEngine();
       });
-      li.addEventListener("dblclick", () => {
+      li.addEventListener("dblclick", async () => {
         const next = prompt("Layer name", layer.label || layer.id);
         if (next) {
-          InkEngine.call("renameLayer", layer.id, next);
-          refresh();
+          await InkEngine.call("renameLayer", layer.id, next);
+          await syncFromEngine();
         }
       });
       list.appendChild(li);
     });
+  }
+
+  function toColor(value) {
+    if (/^#[0-9a-fA-F]{6}$/.test(value)) return value;
+    return "#4f8cc9";
   }
 
   function renderSelection() {
@@ -304,29 +293,13 @@
     document.getElementById("opacity").value = first.opacity;
   }
 
-  function toColor(value) {
-    if (/^#[0-9a-fA-F]{6}$/.test(value)) return value;
-    return "#4f8cc9";
-  }
-
-  function setTool(next) {
+  async function setTool(next) {
     tool = next;
-    document.querySelectorAll(".tool").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tool === tool);
-    });
-    canvas.className = "tool-" + tool;
+    document.querySelectorAll(".tool").forEach((btn) => btn.classList.toggle("active", btn.dataset.tool === tool));
+    gpuCanvas.className = "tool-" + tool;
     if (tool !== "pen") pen = null;
-    refresh();
-  }
-
-  function hitObject(target) {
-    let el = target;
-    while (el && el !== canvas) {
-      if (el.dataset && el.dataset.id) return el.dataset.id;
-      if (el.id && findObject(el.id, state.layers) && el.id !== "page") return el.id;
-      el = el.parentNode;
-    }
-    return null;
+    if (tool === "node") nodesCache = await InkEngine.nodes();
+    paint();
   }
 
   function download(filename, blob) {
@@ -338,7 +311,7 @@
   }
 
   async function exportPng() {
-    const svg = InkEngine.saveSvg();
+    const svg = await InkEngine.saveSvg();
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const url = URL.createObjectURL(blob);
     const img = new Image();
@@ -355,73 +328,76 @@
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0);
     URL.revokeObjectURL(url);
-    c.toBlob((png) => download("drawing.png", png), "image/png");
+    const png = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
+    download("drawing.png", png);
+    return png;
   }
 
-  function finishPen(close) {
+  async function finishPen(close) {
     if (!pen || pen.points.length < 2) {
       pen = null;
-      refresh();
+      paint();
       return;
     }
     let d = penPath(pen.points);
     if (close) d += " Z";
-    InkEngine.call("addPath", d);
-    if (close) InkEngine.call("setFill", "#4f8cc9");
+    await InkEngine.call("addPath", d);
+    if (close) await InkEngine.call("setFill", "#4f8cc9");
     pen = null;
-    refresh();
+    await syncFromEngine();
   }
 
-  canvas.addEventListener("pointerdown", (evt) => {
-    canvas.setPointerCapture(evt.pointerId);
+  function overlayHandle(evt) {
+    const el = document.elementFromPoint(evt.clientX, evt.clientY);
+    return el && el.dataset ? el.dataset : {};
+  }
+
+  wrap.addEventListener("pointerdown", async (evt) => {
+    gpuCanvas.setPointerCapture(evt.pointerId);
     const p = clientToDoc(evt);
     const pan = tool === "pan" || spaceDown || evt.button === 1;
     if (pan) {
       drag = { kind: "pan", x: evt.clientX, y: evt.clientY, vx: view.x, vy: view.y };
+      renderer.interacting = true;
       return;
     }
+    const data = overlayHandle(evt);
     if (tool === "select") {
-      const handle = evt.target.dataset && evt.target.dataset.handle;
-      if (handle === "rotate") {
+      if (data.handle === "rotate") {
         const box = bboxOfSelection();
-        InkEngine.call("beginUndo");
+        await InkEngine.call("beginUndo");
         drag = { kind: "rotate", cx: box.x + box.w / 2, cy: box.y + box.h / 2, last: p };
         return;
       }
-      if (handle) {
+      if (data.handle) {
         const box = bboxOfSelection();
-        InkEngine.call("beginUndo");
-        drag = { kind: "scale", handle, box, start: p };
+        await InkEngine.call("beginUndo");
+        drag = { kind: "scale", handle: data.handle, box, start: p };
         return;
       }
-      const id = hitObject(evt.target);
+      const id = preciseHit(p.x, p.y);
       if (id) {
-        InkEngine.call("select", id, evt.shiftKey ? 1 : 0);
-        InkEngine.call("beginUndo");
+        await InkEngine.call("select", id, evt.shiftKey ? 1 : 0);
+        await InkEngine.call("beginUndo");
         drag = { kind: "move", last: p };
-        refresh();
+        await syncFromEngine();
       } else {
-        InkEngine.call("clearSelection");
-        refresh();
+        await InkEngine.call("clearSelection");
+        await syncFromEngine();
       }
       return;
     }
     if (tool === "node") {
-      const node = evt.target.dataset && evt.target.dataset.node;
-      if (node !== undefined) {
-        InkEngine.call("beginUndo");
-        drag = {
-          kind: evt.target.dataset.handle ? "handle" : "node",
-          node: Number(node),
-          handle: Number(evt.target.dataset.handle || 0),
-        };
+      if (data.node !== undefined) {
+        await InkEngine.call("beginUndo");
+        drag = { kind: data.handle ? "handle" : "node", node: Number(data.node), handle: Number(data.handle || 0) };
         return;
       }
-      const id = hitObject(evt.target);
+      const id = preciseHit(p.x, p.y);
       if (id) {
-        InkEngine.call("select", id, 0);
-        InkEngine.call("convertToPath");
-        refresh();
+        await InkEngine.call("select", id, 0);
+        await InkEngine.call("convertToPath");
+        await syncFromEngine();
       }
       return;
     }
@@ -429,12 +405,12 @@
       if (!pen) pen = { points: [], cursor: p };
       const first = pen.points[0];
       if (first && Math.hypot(p.x - first.x, p.y - first.y) < 8 / view.scale && pen.points.length > 1) {
-        finishPen(true);
+        await finishPen(true);
         return;
       }
       pen.points.push({ x: p.x, y: p.y });
       drag = { kind: "pen-handle", index: pen.points.length - 1, start: p };
-      refresh();
+      paint();
       return;
     }
     if (tool === "text") {
@@ -449,40 +425,37 @@
       drag = { kind: "text", x: p.x, y: p.y };
       return;
     }
-    drag = { kind: "draw", start: p, current: p };
+    drag = { kind: "draw", start: p, current: p, shift: evt.shiftKey };
   });
 
-  canvas.addEventListener("pointermove", (evt) => {
+  wrap.addEventListener("pointermove", async (evt) => {
     const p = clientToDoc(evt);
     if (pen) {
       pen.cursor = p;
-      if (!drag) render();
+      if (!drag) paint();
     }
     if (!drag) return;
     if (drag.kind === "pan") {
       view.x = drag.vx + (evt.clientX - drag.x);
       view.y = drag.vy + (evt.clientY - drag.y);
-      applyView();
+      queuePaint();
       return;
     }
     if (drag.kind === "move") {
-      InkEngine.call("translate", p.x - drag.last.x, p.y - drag.last.y);
+      await InkEngine.call("translate", p.x - drag.last.x, p.y - drag.last.y);
       drag.last = p;
-      refresh();
+      await syncFromEngine();
       return;
     }
     if (drag.kind === "scale") {
       if (!drag.base) {
-        drag.base = InkEngine.saveSvg();
+        drag.base = await InkEngine.saveSvg();
         drag.selection = (InkEngine.state().selection || []).join(",");
       }
-      InkEngine.call("loadSvg", drag.base);
-      InkEngine.call("select", drag.selection, 0);
+      await InkEngine.call("loadSvg", drag.base);
+      await InkEngine.call("select", drag.selection, 0);
       const box = drag.box;
-      let sx = 1;
-      let sy = 1;
-      let ox = box.x;
-      let oy = box.y;
+      let sx = 1, sy = 1, ox = box.x, oy = box.y;
       if (drag.handle.includes("e")) sx = (p.x - box.x) / Math.max(box.w, 0.001);
       if (drag.handle.includes("s")) sy = (p.y - box.y) / Math.max(box.h, 0.001);
       if (drag.handle.includes("w")) {
@@ -498,41 +471,40 @@
         sx = Math.sign(sx || 1) * s;
         sy = Math.sign(sy || 1) * s;
       }
-      InkEngine.call("scale", sx, sy, ox, oy);
-      refresh();
+      await InkEngine.call("scale", sx, sy, ox, oy);
+      await syncFromEngine();
       return;
     }
     if (drag.kind === "rotate") {
       const a0 = Math.atan2(drag.last.y - drag.cy, drag.last.x - drag.cx);
       const a1 = Math.atan2(p.y - drag.cy, p.x - drag.cx);
-      InkEngine.call("rotate", ((a1 - a0) * 180) / Math.PI, drag.cx, drag.cy);
+      await InkEngine.call("rotate", ((a1 - a0) * 180) / Math.PI, drag.cx, drag.cy);
       drag.last = p;
-      refresh();
+      await syncFromEngine();
       return;
     }
     if (drag.kind === "node") {
-      InkEngine.call("moveNode", drag.node, p.x, p.y);
-      refresh();
+      await InkEngine.call("moveNode", drag.node, p.x, p.y);
+      await syncFromEngine();
       return;
     }
     if (drag.kind === "handle") {
-      InkEngine.call("moveHandle", drag.node, drag.handle, p.x, p.y);
-      refresh();
+      await InkEngine.call("moveHandle", drag.node, drag.handle, p.x, p.y);
+      await syncFromEngine();
       return;
     }
     if (drag.kind === "pen-handle") {
       const pt = pen.points[drag.index];
-      pt.hx = p.x;
-      pt.hy = p.y;
+      pt.hx = p.x; pt.hy = p.y;
       pt.ix = pt.x - (p.x - pt.x);
       pt.iy = pt.y - (p.y - pt.y);
-      render();
+      paint();
       return;
     }
     if (drag.kind === "draw") {
       drag.current = p;
-      render();
-      drawDraft(drag.start, drag.current, evt.shiftKey);
+      drag.shift = evt.shiftKey;
+      paint();
     }
   });
 
@@ -547,79 +519,65 @@
       x = b.x < a.x ? a.x - s : a.x;
       y = b.y < a.y ? a.y - s : a.y;
     }
-    if (tool === "rect") {
-      overlay.appendChild(svgEl("rect", { x, y, width: w, height: h, fill: "rgba(79,140,201,0.25)", stroke: "#2b6cb0" }));
-    } else if (tool === "ellipse") {
-      overlay.appendChild(svgEl("ellipse", {
-        cx: x + w / 2, cy: y + h / 2, rx: w / 2, ry: h / 2,
-        fill: "rgba(79,140,201,0.25)", stroke: "#2b6cb0",
-      }));
-    } else if (tool === "star" || tool === "polygon") {
-      overlay.appendChild(svgEl("circle", {
-        cx: a.x, cy: a.y, r: Math.hypot(b.x - a.x, b.y - a.y),
-        fill: "none", stroke: "#2b6cb0", "stroke-dasharray": "4 3",
-      }));
-    }
+    if (tool === "rect") overlay.appendChild(svgEl("rect", { x, y, width: w, height: h, fill: "rgba(79,140,201,0.25)", stroke: "#2b6cb0" }));
+    else if (tool === "ellipse") overlay.appendChild(svgEl("ellipse", { cx: x + w / 2, cy: y + h / 2, rx: w / 2, ry: h / 2, fill: "rgba(79,140,201,0.25)", stroke: "#2b6cb0" }));
+    else if (tool === "star" || tool === "polygon") overlay.appendChild(svgEl("circle", { cx: a.x, cy: a.y, r: Math.hypot(b.x - a.x, b.y - a.y), fill: "none", stroke: "#2b6cb0", "stroke-dasharray": "4 3" }));
   }
 
-  canvas.addEventListener("pointerup", (evt) => {
+  wrap.addEventListener("pointerup", async (evt) => {
     if (!drag) return;
     const p = clientToDoc(evt);
     if (drag.kind === "draw") {
-      let x1 = drag.start.x;
-      let y1 = drag.start.y;
-      let x2 = p.x;
-      let y2 = p.y;
+      let x1 = drag.start.x, y1 = drag.start.y, x2 = p.x, y2 = p.y;
       if (evt.shiftKey) {
         const s = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
         x2 = x1 + Math.sign(x2 - x1 || 1) * s;
         y2 = y1 + Math.sign(y2 - y1 || 1) * s;
       }
       const sides = Number(document.getElementById("shape-sides").value) || 5;
-      if (tool === "rect") InkEngine.call("addRect", x1, y1, x2 - x1, y2 - y1);
-      if (tool === "ellipse") {
-        InkEngine.call("addEllipse", (x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
-      }
+      if (tool === "rect") await InkEngine.call("addRect", x1, y1, x2 - x1, y2 - y1);
+      if (tool === "ellipse") await InkEngine.call("addEllipse", (x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
       if (tool === "star") {
         const r = Math.hypot(x2 - x1, y2 - y1);
-        InkEngine.call("addStar", x1, y1, r, r * 0.45, sides);
+        await InkEngine.call("addStar", x1, y1, r, r * 0.45, sides);
       }
       if (tool === "polygon") {
         const r = Math.hypot(x2 - x1, y2 - y1);
-        InkEngine.call("addPolygon", x1, y1, r, sides);
+        await InkEngine.call("addPolygon", x1, y1, r, sides);
       }
     }
     if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "node" || drag.kind === "handle") {
-      InkEngine.call("endUndo");
+      await InkEngine.call("endUndo");
     }
+    const wasPan = drag.kind === "pan";
     drag = null;
-    refresh();
+    renderer.interacting = false;
+    if (wasPan) paint();
+    else await syncFromEngine();
   });
 
-  canvas.addEventListener("dblclick", () => {
-    if (tool === "pen") finishPen(false);
-  });
-
-  canvas.addEventListener("wheel", (evt) => {
+  wrap.addEventListener("dblclick", () => { if (tool === "pen") finishPen(false); });
+  wrap.addEventListener("wheel", (evt) => {
     evt.preventDefault();
     const factor = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
     const p = clientToDoc(evt);
     view.scale = Math.min(32, Math.max(0.1, view.scale * factor));
-    // Keep the cursor roughly stable.
-    view.x = evt.clientX - wrap.getBoundingClientRect().left - p.x * view.scale;
-    view.y = evt.clientY - wrap.getBoundingClientRect().top - p.y * view.scale;
-    applyView();
-    document.getElementById("zoom-label").textContent = Math.round(view.scale * 100) + "%";
-    render();
+    const r = wrap.getBoundingClientRect();
+    view.x = evt.clientX - r.left - p.x * view.scale;
+    view.y = evt.clientY - r.top - p.y * view.scale;
+    renderer.interacting = true;
+    paint();
+    clearTimeout(gpuCanvas._zoomTimer);
+    gpuCanvas._zoomTimer = setTimeout(() => { renderer.interacting = false; paint(); }, 120);
   }, { passive: false });
 
-  document.getElementById("text-input").addEventListener("keydown", (evt) => {
+  document.getElementById("text-input").addEventListener("keydown", async (evt) => {
     if (evt.key === "Enter") {
       const text = evt.target.value || "Text";
-      if (drag && drag.kind === "text") InkEngine.call("addText", drag.x, drag.y, text);
+      if (drag && drag.kind === "text") await InkEngine.call("addText", drag.x, drag.y, text);
       document.getElementById("text-editor").hidden = true;
       drag = null;
-      refresh();
+      await syncFromEngine();
     }
     if (evt.key === "Escape") {
       document.getElementById("text-editor").hidden = true;
@@ -627,69 +585,65 @@
     }
   });
 
-  document.querySelectorAll(".tool").forEach((btn) => {
-    btn.addEventListener("click", () => setTool(btn.dataset.tool));
-  });
-
-  document.getElementById("btn-new").onclick = () => {
-    InkEngine.call("newDocument", 800, 600);
-    refresh();
-  };
+  document.querySelectorAll(".tool").forEach((btn) => btn.addEventListener("click", () => setTool(btn.dataset.tool)));
+  document.getElementById("btn-new").onclick = async () => { await InkEngine.call("newDocument", 800, 600); await syncFromEngine(); };
   document.getElementById("btn-open").onclick = () => document.getElementById("file-open").click();
   document.getElementById("file-open").onchange = async (evt) => {
     const file = evt.target.files[0];
     if (!file) return;
     const text = await file.text();
-    if (!InkEngine.call("loadSvg", text)) {
+    const ok = await InkEngine.call("loadSvg", text);
+    if (!ok) {
       setStatus("Could not open that SVG: " + InkEngine.lastError());
       return;
     }
-    refresh();
+    await syncFromEngine();
     setStatus("Opened " + file.name);
   };
-  document.getElementById("btn-save").onclick = () => {
-    download("drawing.svg", new Blob([InkEngine.saveSvg()], { type: "image/svg+xml" }));
+  document.getElementById("btn-save").onclick = async () => {
+    download("drawing.svg", new Blob([await InkEngine.saveSvg()], { type: "image/svg+xml" }));
   };
   document.getElementById("btn-export-png").onclick = () => exportPng().catch(() => setStatus("PNG export failed."));
-  document.getElementById("btn-undo").onclick = () => { InkEngine.call("undo"); refresh(); };
-  document.getElementById("btn-redo").onclick = () => { InkEngine.call("redo"); refresh(); };
+  document.getElementById("btn-undo").onclick = async () => { await InkEngine.call("undo"); await syncFromEngine(); };
+  document.getElementById("btn-redo").onclick = async () => { await InkEngine.call("redo"); await syncFromEngine(); };
   document.getElementById("btn-union").onclick = () => runBool("union");
   document.getElementById("btn-difference").onclick = () => runBool("difference");
   document.getElementById("btn-intersection").onclick = () => runBool("intersection");
-  document.getElementById("btn-raise").onclick = () => { InkEngine.call("raise"); refresh(); };
-  document.getElementById("btn-lower").onclick = () => { InkEngine.call("lower"); refresh(); };
-  document.getElementById("btn-front").onclick = () => { InkEngine.call("raiseFront"); refresh(); };
-  document.getElementById("btn-back").onclick = () => { InkEngine.call("lowerBack"); refresh(); };
-  document.getElementById("btn-zoom-in").onclick = () => { view.scale *= 1.2; refresh(); };
-  document.getElementById("btn-zoom-out").onclick = () => { view.scale /= 1.2; refresh(); };
+  document.getElementById("btn-raise").onclick = async () => { await InkEngine.call("raise"); await syncFromEngine(); };
+  document.getElementById("btn-lower").onclick = async () => { await InkEngine.call("lower"); await syncFromEngine(); };
+  document.getElementById("btn-front").onclick = async () => { await InkEngine.call("raiseFront"); await syncFromEngine(); };
+  document.getElementById("btn-back").onclick = async () => { await InkEngine.call("lowerBack"); await syncFromEngine(); };
+  document.getElementById("btn-zoom-in").onclick = () => { view.scale *= 1.2; paint(); };
+  document.getElementById("btn-zoom-out").onclick = () => { view.scale /= 1.2; paint(); };
   document.getElementById("btn-zoom-fit").onclick = () => {
     view.scale = Math.min(wrap.clientWidth / (state.width + 80), wrap.clientHeight / (state.height + 80));
-    view.x = 40;
-    view.y = 40;
-    refresh();
+    view.x = 40; view.y = 40;
+    paint();
   };
-  document.getElementById("btn-layer-add").onclick = () => { InkEngine.call("addLayer", ""); refresh(); };
-  document.getElementById("btn-layer-del").onclick = () => { InkEngine.call("deleteLayer", state.currentLayer); refresh(); };
-  document.getElementById("btn-delete").onclick = () => { InkEngine.call("deleteSelection"); refresh(); };
-  document.getElementById("btn-to-path").onclick = () => { InkEngine.call("convertToPath"); refresh(); };
+  document.getElementById("btn-layer-add").onclick = async () => { await InkEngine.call("addLayer", ""); await syncFromEngine(); };
+  document.getElementById("btn-layer-del").onclick = async () => { await InkEngine.call("deleteLayer", state.currentLayer); await syncFromEngine(); };
+  document.getElementById("btn-delete").onclick = async () => { await InkEngine.call("deleteSelection"); await syncFromEngine(); };
+  document.getElementById("btn-to-path").onclick = async () => { await InkEngine.call("convertToPath"); await syncFromEngine(); };
 
-  function runBool(op) {
-    if (!InkEngine.call("booleanOp", op)) {
+  async function runBool(op) {
+    setStatus(op + " running…");
+    const ok = await InkEngine.call("booleanOp", op);
+    if (!ok) {
       setStatus(InkEngine.lastError() || "Boolean operation failed.");
       return;
     }
-    refresh();
+    await syncFromEngine();
     setStatus(op + " finished.");
   }
 
-  document.getElementById("fill-color").oninput = (e) => { InkEngine.call("setFill", e.target.value); refresh(); };
-  document.getElementById("stroke-color").oninput = (e) => { InkEngine.call("setStroke", e.target.value); refresh(); };
-  document.getElementById("fill-none").onchange = (e) => { InkEngine.call("setFill", e.target.checked ? "none" : document.getElementById("fill-color").value); refresh(); };
-  document.getElementById("stroke-none").onchange = (e) => { InkEngine.call("setStroke", e.target.checked ? "none" : document.getElementById("stroke-color").value); refresh(); };
-  document.getElementById("stroke-width").onchange = (e) => { InkEngine.call("setStrokeWidth", Number(e.target.value)); refresh(); };
-  document.getElementById("opacity").onchange = (e) => { InkEngine.call("setOpacity", Number(e.target.value)); refresh(); };
+  document.getElementById("fill-color").oninput = async (e) => { await InkEngine.call("setFill", e.target.value); await syncFromEngine(); };
+  document.getElementById("stroke-color").oninput = async (e) => { await InkEngine.call("setStroke", e.target.value); await syncFromEngine(); };
+  document.getElementById("fill-none").onchange = async (e) => { await InkEngine.call("setFill", e.target.checked ? "none" : document.getElementById("fill-color").value); await syncFromEngine(); };
+  document.getElementById("stroke-none").onchange = async (e) => { await InkEngine.call("setStroke", e.target.checked ? "none" : document.getElementById("stroke-color").value); await syncFromEngine(); };
+  document.getElementById("stroke-width").onchange = async (e) => { await InkEngine.call("setStrokeWidth", Number(e.target.value)); await syncFromEngine(); };
+  document.getElementById("opacity").onchange = async (e) => { await InkEngine.call("setOpacity", Number(e.target.value)); await syncFromEngine(); };
 
-  window.addEventListener("keydown", (evt) => {
+  window.addEventListener("keydown", async (evt) => {
     if (evt.target.matches("input, textarea")) return;
     if (evt.code === "Space") { spaceDown = true; evt.preventDefault(); }
     if (evt.key === "v" || evt.key === "V") setTool("select");
@@ -699,29 +653,48 @@
     if (evt.key === "t" || evt.key === "T") setTool("text");
     if (evt.key === "b" || evt.key === "B") setTool("pen");
     if (evt.key === "h" || evt.key === "H") setTool("pan");
-    if (evt.key === "Delete" || evt.key === "Backspace") { InkEngine.call("deleteSelection"); refresh(); }
+    if (evt.key === "Delete" || evt.key === "Backspace") { await InkEngine.call("deleteSelection"); await syncFromEngine(); }
     if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "z") {
       evt.preventDefault();
-      InkEngine.call(evt.shiftKey ? "redo" : "undo");
-      refresh();
+      await InkEngine.call(evt.shiftKey ? "redo" : "undo");
+      await syncFromEngine();
     }
     if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "y") {
       evt.preventDefault();
-      InkEngine.call("redo");
-      refresh();
+      await InkEngine.call("redo");
+      await syncFromEngine();
     }
     if (evt.key === "Enter" && tool === "pen") finishPen(false);
-    if (evt.key === "Escape") { pen = null; refresh(); }
+    if (evt.key === "Escape") { pen = null; paint(); }
   });
-  window.addEventListener("keyup", (evt) => {
-    if (evt.code === "Space") spaceDown = false;
-  });
-  window.addEventListener("resize", () => { if (state) applyView(); });
+  window.addEventListener("keyup", (evt) => { if (evt.code === "Space") spaceDown = false; });
+  window.addEventListener("resize", () => { if (state) paint(); });
 
-  InkEngine.ready().then(() => {
-    setStatus("Ready. Draw a shape, or open an SVG file.");
-    refresh();
-  }).catch((err) => {
-    setStatus(err.message);
-  });
+  async function boot() {
+    const t0 = performance.now();
+    gpu = await CanvasGPU.create(gpuCanvas);
+    gpuCanvas = gpu.canvas || document.getElementById("gpu-canvas");
+    await InkEngine.ready();
+    const saved = localStorage.getItem(STORE_KEY);
+    if (saved) await InkEngine.call("loadSvg", saved);
+    await syncFromEngine();
+    const backend = gpu.kind === "webgpu" ? "WebGPU" : "WebGL2";
+    setStatus("Ready on " + backend + ". Draw a shape, or open an SVG file.");
+    window.InkBench = {
+      backend: gpu.kind,
+      startupMs: performance.now() - t0,
+      renderer,
+      scene,
+      view,
+      paint,
+      syncFromEngine,
+      exportPng,
+    };
+    if (new URLSearchParams(location.search).has("bench")) {
+      const { runBench } = await import("./bench.js");
+      await runBench(window.InkBench);
+    }
+  }
+
+  boot().catch((err) => setStatus(err.message));
 })();

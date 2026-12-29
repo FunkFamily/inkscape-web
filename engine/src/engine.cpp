@@ -13,6 +13,7 @@
 #include <2geom/line.h>
 #include <2geom/path-sink.h>
 #include <2geom/pathvector.h>
+#include <2geom/rect.h>
 #include <2geom/sbasis-to-bezier.h>
 #include <2geom/svg-path-parser.h>
 #include <2geom/svg-path-writer.h>
@@ -31,6 +32,8 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -484,21 +487,62 @@ void collect_ids(Object const &o, std::vector<std::string> &ids)
 
 } // namespace
 
+struct FrozenObject {
+    std::string id;
+    std::string parent_id;
+    int index = 0;
+    Object object;
+};
+
+struct UndoEntry {
+    bool replace_document = false;
+    Document document;
+    std::vector<FrozenObject> before;
+    std::vector<FrozenObject> after;
+    std::vector<std::string> selection_before;
+    std::vector<std::string> selection_after;
+    std::string layer_before;
+    std::string layer_after;
+    int next_id_before = 1;
+    int next_id_after = 1;
+};
+
+struct SpatialItem {
+    std::string id;
+    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    int z = 0;
+};
+
 struct Engine {
     Document doc;
-    std::vector<std::string> undo_stack;
-    std::vector<std::string> redo_stack;
+    std::vector<UndoEntry> undo_stack;
+    std::vector<UndoEntry> redo_stack;
     std::string svg_cache;
     std::string json_cache;
+    std::string changes_cache;
     std::string nodes_cache;
     std::string id_cache;
+    std::string hit_cache;
     std::string error;
     bool undo_group = false;
-    std::string group_before;
+    UndoEntry group_before;
+    int revision = 1;
+    bool full_dirty = true;
+    std::unordered_set<std::string> dirty_ids;
+    std::vector<SpatialItem> spatial;
+    bool spatial_dirty = true;
+    std::unordered_map<std::string, int> z_order;
 
-    std::string snapshot() const;
-    void restore(const std::string &svg);
     void push_undo();
+    void commit_undo();
+    void begin_change();
+    void end_change();
+    UndoEntry capture_entry() const;
+    void apply_entry(UndoEntry const &entry, bool forward);
+    void restore_capture(UndoEntry const &capture);
+    FrozenObject freeze_id(const std::string &id) const;
+    FrozenObject freeze_id(const std::string &id, std::unordered_map<std::string, std::pair<std::string, int>> const &place) const;
+    void restore_frozen(FrozenObject const &frozen);
     std::string new_id(const std::string &prefix);
     Object *find(const std::string &id);
     Object *current_layer();
@@ -507,7 +551,11 @@ struct Engine {
     XmlNode save_object(Object const &o) const;
     void rebuild_svg();
     void rebuild_json();
+    void rebuild_spatial();
+    void mark_dirty(const std::string &id);
+    void mark_all_dirty();
     Geom::Affine world_transform(const std::string &id) const;
+    bool object_bbox(Object const &o, Geom::Affine const &world, double &x0, double &y0, double &x1, double &y1) const;
 };
 
 std::string Engine::new_id(const std::string &prefix)
@@ -549,30 +597,227 @@ Object *Engine::current_layer()
     return layer;
 }
 
-std::string Engine::snapshot() const
+static void collect_order(std::vector<Object> const &objs, const std::string &parent,
+                          std::unordered_map<std::string, std::pair<std::string, int>> &place)
 {
-    Engine copy = *this;
-    copy.undo_stack.clear();
-    copy.redo_stack.clear();
-    copy.rebuild_svg();
-    return copy.svg_cache;
+    for (int i = 0; i < static_cast<int>(objs.size()); ++i) {
+        place[objs[i].id] = {parent, i};
+        collect_order(objs[i].children, objs[i].id, place);
+    }
+}
+
+FrozenObject Engine::freeze_id(const std::string &id) const
+{
+    std::unordered_map<std::string, std::pair<std::string, int>> place;
+    collect_order(doc.layers, "", place);
+    return freeze_id(id, place);
+}
+
+FrozenObject Engine::freeze_id(const std::string &id,
+                               std::unordered_map<std::string, std::pair<std::string, int>> const &place) const
+{
+    FrozenObject frozen;
+    frozen.id = id;
+    auto it = place.find(id);
+    if (it != place.end()) {
+        frozen.parent_id = it->second.first;
+        frozen.index = it->second.second;
+    }
+    if (auto *o = find_in_const(doc.layers, id)) {
+        frozen.object = *o;
+        frozen.object.children.clear();
+    }
+    return frozen;
+}
+
+UndoEntry Engine::capture_entry() const
+{
+    UndoEntry entry;
+    entry.selection_before = doc.selection;
+    entry.layer_before = doc.current_layer;
+    entry.next_id_before = doc.next_id;
+    std::unordered_map<std::string, std::pair<std::string, int>> place;
+    collect_order(doc.layers, "", place);
+    std::vector<std::string> ids;
+    for (auto const &layer : doc.layers) collect_ids(layer, ids);
+    for (auto const &id : ids) entry.before.push_back(freeze_id(id, place));
+    return entry;
+}
+
+void Engine::restore_frozen(FrozenObject const &frozen)
+{
+    if (frozen.id.empty()) return;
+    Object copy = frozen.object;
+    copy.children.clear();
+    if (Object *current = find(frozen.id)) copy.children = current->children;
+    remove_in(doc.layers, frozen.id);
+    if (frozen.parent_id.empty()) {
+        int idx = std::clamp(frozen.index, 0, static_cast<int>(doc.layers.size()));
+        doc.layers.insert(doc.layers.begin() + idx, std::move(copy));
+        return;
+    }
+    Object *parent = find(frozen.parent_id);
+    if (!parent) {
+        current_layer()->children.push_back(std::move(copy));
+        return;
+    }
+    int idx = std::clamp(frozen.index, 0, static_cast<int>(parent->children.size()));
+    parent->children.insert(parent->children.begin() + idx, std::move(copy));
+}
+
+void Engine::apply_entry(UndoEntry const &entry, bool forward)
+{
+    if (entry.replace_document) {
+        doc = entry.document;
+        mark_all_dirty();
+        return;
+    }
+    auto const &from = forward ? entry.before : entry.after;
+    auto const &to = forward ? entry.after : entry.before;
+    std::unordered_set<std::string> keep;
+    for (auto const &item : to) keep.insert(item.id);
+    for (auto const &item : from) {
+        if (!keep.count(item.id)) {
+            remove_in(doc.layers, item.id);
+            dirty_ids.insert(item.id);
+        }
+    }
+    std::vector<FrozenObject> ordered = to;
+    std::sort(ordered.begin(), ordered.end(), [](FrozenObject const &a, FrozenObject const &b) {
+        bool a_root = a.parent_id.empty();
+        bool b_root = b.parent_id.empty();
+        if (a_root != b_root) return a_root;
+        if (a.parent_id != b.parent_id) return a.parent_id < b.parent_id;
+        return a.index < b.index;
+    });
+    for (auto const &item : ordered) restore_frozen(item);
+    if (forward) {
+        doc.selection = entry.selection_after;
+        doc.current_layer = entry.layer_after;
+        doc.next_id = entry.next_id_after;
+    } else {
+        doc.selection = entry.selection_before;
+        doc.current_layer = entry.layer_before;
+        doc.next_id = entry.next_id_before;
+    }
+    ensure_layer();
+    mark_all_dirty();
+}
+
+void Engine::restore_capture(UndoEntry const &capture)
+{
+    std::unordered_set<std::string> keep;
+    for (auto const &item : capture.before) keep.insert(item.id);
+    std::vector<std::string> ids;
+    for (auto const &layer : doc.layers) collect_ids(layer, ids);
+    for (auto const &id : ids) {
+        if (!keep.count(id)) remove_in(doc.layers, id);
+    }
+    std::vector<FrozenObject> ordered = capture.before;
+    std::sort(ordered.begin(), ordered.end(), [](FrozenObject const &a, FrozenObject const &b) {
+        bool a_root = a.parent_id.empty();
+        bool b_root = b.parent_id.empty();
+        if (a_root != b_root) return a_root;
+        if (a.parent_id != b.parent_id) return a.parent_id < b.parent_id;
+        return a.index < b.index;
+    });
+    for (auto const &item : ordered) restore_frozen(item);
+    doc.selection = capture.selection_before;
+    doc.current_layer = capture.layer_before;
+    doc.next_id = capture.next_id_before;
+    ensure_layer();
+    mark_all_dirty();
+}
+
+void Engine::begin_change()
+{
+    if (undo_group) return;
+    group_before = capture_entry();
+}
+
+void Engine::end_change()
+{
+    if (undo_group) return;
+    commit_undo();
+}
+
+void Engine::commit_undo()
+{
+    UndoEntry entry = group_before;
+    entry.selection_after = doc.selection;
+    entry.layer_after = doc.current_layer;
+    entry.next_id_after = doc.next_id;
+    std::vector<std::string> ids;
+    for (auto const &layer : doc.layers) collect_ids(layer, ids);
+    std::unordered_map<std::string, FrozenObject const *> before_map;
+    for (auto const &item : entry.before) before_map[item.id] = &item;
+    std::unordered_set<std::string> after_ids(ids.begin(), ids.end());
+    std::unordered_map<std::string, std::pair<std::string, int>> place;
+    collect_order(doc.layers, "", place);
+
+    UndoEntry stored;
+    stored.selection_before = entry.selection_before;
+    stored.selection_after = entry.selection_after;
+    stored.layer_before = entry.layer_before;
+    stored.layer_after = entry.layer_after;
+    stored.next_id_before = entry.next_id_before;
+    stored.next_id_after = entry.next_id_after;
+
+    auto objects_differ = [](Object const &a, Object const &b) {
+        if (a.type != b.type || a.label != b.label || a.visible != b.visible || a.locked != b.locked) return true;
+        if (a.style.fill != b.style.fill || a.style.stroke != b.style.stroke) return true;
+        if (a.style.stroke_width != b.style.stroke_width || a.style.opacity != b.style.opacity) return true;
+        if (a.style.fill_rule != b.style.fill_rule) return true;
+        for (int i = 0; i < 6; ++i) {
+            if (a.transform[i] != b.transform[i]) return true;
+        }
+        if (a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h) return true;
+        if (a.rx != b.rx || a.ry != b.ry || a.cx != b.cx || a.cy != b.cy) return true;
+        if (a.r1 != b.r1 || a.r2 != b.r2 || a.sides != b.sides || a.arg != b.arg) return true;
+        if (a.d != b.d || a.text != b.text || a.font_family != b.font_family || a.font_size != b.font_size) return true;
+        if (a.raw_xml != b.raw_xml || a.extra != b.extra) return true;
+        if (a.children.size() != b.children.size()) return true;
+        for (size_t i = 0; i < a.children.size(); ++i) {
+            if (a.children[i].id != b.children[i].id) return true;
+        }
+        return false;
+    };
+
+    for (auto const &item : entry.before) {
+        if (!after_ids.count(item.id)) {
+            stored.before.push_back(item);
+            mark_dirty(item.id);
+        }
+    }
+    for (auto const &id : ids) {
+        FrozenObject now = freeze_id(id, place);
+        auto it = before_map.find(id);
+        if (it == before_map.end()) {
+            stored.after.push_back(now);
+            mark_dirty(id);
+            continue;
+        }
+        FrozenObject const &prev = *it->second;
+        if (prev.parent_id != now.parent_id || prev.index != now.index || objects_differ(prev.object, now.object)) {
+            stored.before.push_back(prev);
+            stored.after.push_back(now);
+            mark_dirty(id);
+        }
+    }
+    if (stored.before.empty() && stored.after.empty() && stored.selection_before == stored.selection_after &&
+        stored.layer_before == stored.layer_after) {
+        return;
+    }
+    undo_stack.push_back(std::move(stored));
+    if (undo_stack.size() > 80) undo_stack.erase(undo_stack.begin());
+    redo_stack.clear();
+    revision++;
+    spatial_dirty = true;
 }
 
 void Engine::push_undo()
 {
-    if (undo_group) return;
-    undo_stack.push_back(snapshot());
-    if (undo_stack.size() > 80) undo_stack.erase(undo_stack.begin());
-    redo_stack.clear();
-}
-
-void Engine::restore(const std::string &svg)
-{
-    auto selection = doc.selection;
-    auto current = doc.current_layer;
-    ink_engine_load_svg(this, svg.c_str());
-    doc.selection = selection;
-    if (find(current)) doc.current_layer = current;
+    begin_change();
 }
 
 Object Engine::load_object(XmlNode const &node)
@@ -817,6 +1062,7 @@ void Engine::rebuild_json()
     ensure_layer();
     std::ostringstream os;
     os << "{\"width\":" << fmt_num(doc.width) << ",\"height\":" << fmt_num(doc.height)
+       << ",\"revision\":" << revision
        << ",\"currentLayer\":\"" << json_escape(doc.current_layer) << "\",\"canUndo\":"
        << (!undo_stack.empty() ? "true" : "false") << ",\"canRedo\":" << (!redo_stack.empty() ? "true" : "false")
        << ",\"selection\":[";
@@ -831,6 +1077,76 @@ void Engine::rebuild_json()
     }
     os << "]}";
     json_cache = os.str();
+}
+
+void Engine::mark_dirty(const std::string &id)
+{
+    if (!id.empty()) dirty_ids.insert(id);
+    spatial_dirty = true;
+}
+
+void Engine::mark_all_dirty()
+{
+    full_dirty = true;
+    dirty_ids.clear();
+    spatial_dirty = true;
+    revision++;
+}
+
+bool Engine::object_bbox(Object const &o, Geom::Affine const &world, double &x0, double &y0, double &x1, double &y1) const
+{
+    Geom::OptRect bounds;
+    if (o.type == "text") {
+        double w = std::max(8.0, static_cast<double>(o.text.size()) * o.font_size * 0.6);
+        bounds = Geom::Rect(Geom::Point(o.x, o.y - o.font_size), Geom::Point(o.x + w, o.y + o.font_size * 0.3));
+    } else if (o.type == "raw") {
+        bounds = Geom::Rect(Geom::Point(0, 0), Geom::Point(doc.width, doc.height));
+    } else {
+        std::string d = object_path_d(o);
+        Geom::PathVector pv = parse_path(d);
+        if (pv.empty()) return false;
+        bounds = pv.boundsFast();
+        if (!bounds) bounds = pv.boundsExact();
+    }
+    if (!bounds) return false;
+    Geom::Rect r = *bounds * world;
+    x0 = r.left();
+    y0 = r.top();
+    x1 = r.right();
+    y1 = r.bottom();
+    double pad = std::max(1.0, o.style.stroke_width);
+    x0 -= pad;
+    y0 -= pad;
+    x1 += pad;
+    y1 += pad;
+    return true;
+}
+
+void Engine::rebuild_spatial()
+{
+    spatial.clear();
+    z_order.clear();
+    int z = 0;
+    std::function<void(std::vector<Object> const &, Geom::Affine, bool)> walk =
+        [&](std::vector<Object> const &objs, Geom::Affine parent, bool visible) {
+            for (auto const &o : objs) {
+                Geom::Affine world = o.transform * parent;
+                bool vis = visible && o.visible;
+                z_order[o.id] = z++;
+                if (o.type == "layer" || o.type == "group") {
+                    walk(o.children, world, vis);
+                    continue;
+                }
+                if (!vis) continue;
+                SpatialItem item;
+                item.id = o.id;
+                item.z = z_order[o.id];
+                if (!object_bbox(o, world, item.x0, item.y0, item.x1, item.y1)) continue;
+                spatial.push_back(item);
+            }
+        };
+    walk(doc.layers, Geom::Affine::identity(), true);
+    spatial_dirty = false;
 }
 
 Geom::Affine Engine::world_transform(const std::string &id) const
@@ -876,6 +1192,7 @@ int ink_engine_new_document(void *engine, double width, double height)
     e->redo_stack.clear();
     e->ensure_layer();
     e->error.clear();
+    e->mark_all_dirty();
     return 1;
 }
 
@@ -929,6 +1246,7 @@ int ink_engine_load_svg(void *engine, const char *svg)
     }
     e->ensure_layer();
     e->error.clear();
+    e->mark_all_dirty();
     return 1;
 }
 
@@ -978,6 +1296,7 @@ const char *ink_engine_add_rect(void *engine, double x, double y, double w, doub
     apply_default_style(o);
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
+    e->end_change();
     return remember_id(e, o.id);
 }
 
@@ -995,6 +1314,7 @@ const char *ink_engine_add_ellipse(void *engine, double cx, double cy, double rx
     apply_default_style(o);
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
+    e->end_change();
     return remember_id(e, o.id);
 }
 
@@ -1013,6 +1333,7 @@ const char *ink_engine_add_star(void *engine, double cx, double cy, double r1, d
     apply_default_style(o);
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
+    e->end_change();
     return remember_id(e, o.id);
 }
 
@@ -1031,6 +1352,7 @@ const char *ink_engine_add_polygon(void *engine, double cx, double cy, double r,
     apply_default_style(o);
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
+    e->end_change();
     return remember_id(e, o.id);
 }
 
@@ -1046,6 +1368,7 @@ const char *ink_engine_add_path(void *engine, const char *d)
     o.style.fill = "none";
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
+    e->end_change();
     return remember_id(e, o.id);
 }
 
@@ -1064,6 +1387,7 @@ const char *ink_engine_add_text(void *engine, double x, double y, const char *te
     o.style.fill = "#1b1b1b";
     e->current_layer()->children.push_back(o);
     e->doc.selection = {o.id};
+    e->end_change();
     return remember_id(e, o.id);
 }
 
@@ -1097,6 +1421,7 @@ int ink_engine_delete_selection(void *engine)
     for (auto const &id : e->doc.selection) remove_in(e->doc.layers, id);
     e->doc.selection.clear();
     e->ensure_layer();
+    e->end_change();
     return 1;
 }
 
@@ -1106,8 +1431,10 @@ int ink_engine_translate_selection(void *engine, double dx, double dy)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) {
             o->transform = o->transform * Geom::Translate(dx, dy);
+            e->mark_dirty(id);
         }
     }
+    e->revision++;
     return 1;
 }
 
@@ -1119,8 +1446,10 @@ int ink_engine_scale_selection(void *engine, double sx, double sy, double ox, do
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) {
             o->transform = o->transform * Geom::Translate(-ox, -oy) * Geom::Scale(sx, sy) * Geom::Translate(ox, oy);
+            e->mark_dirty(id);
         }
     }
+    e->revision++;
     return 1;
 }
 
@@ -1131,8 +1460,10 @@ int ink_engine_rotate_selection(void *engine, double degrees, double ox, double 
         if (auto *o = e->find(id)) {
             o->transform = o->transform * Geom::Translate(-ox, -oy) * Geom::Rotate(degrees * PI / 180.0) *
                            Geom::Translate(ox, oy);
+            e->mark_dirty(id);
         }
     }
+    e->revision++;
     return 1;
 }
 
@@ -1143,6 +1474,7 @@ int ink_engine_set_fill(void *engine, const char *fill)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) o->style.fill = fill ? fill : "none";
     }
+    e->end_change();
     return 1;
 }
 
@@ -1153,6 +1485,7 @@ int ink_engine_set_stroke(void *engine, const char *stroke)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) o->style.stroke = stroke ? stroke : "none";
     }
+    e->end_change();
     return 1;
 }
 
@@ -1163,6 +1496,7 @@ int ink_engine_set_stroke_width(void *engine, double width)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) o->style.stroke_width = std::max(0.0, width);
     }
+    e->end_change();
     return 1;
 }
 
@@ -1173,6 +1507,7 @@ int ink_engine_set_opacity(void *engine, double opacity)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) o->style.opacity = std::clamp(opacity, 0.0, 1.0);
     }
+    e->end_change();
     return 1;
 }
 
@@ -1183,6 +1518,7 @@ int ink_engine_set_text(void *engine, const char *text)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id); o && o->type == "text") o->text = text ? text : "";
     }
+    e->end_change();
     return 1;
 }
 
@@ -1200,6 +1536,7 @@ int ink_engine_convert_to_path(void *engine)
     for (auto const &id : e->doc.selection) {
         if (auto *o = e->find(id)) convert_object_to_path(*o);
     }
+    e->end_change();
     return 1;
 }
 
@@ -1260,9 +1597,11 @@ int ink_engine_boolean(void *engine, const char *op)
             acc = sp_pathvector_boolop(acc, next, bop, fr, frb);
         } catch (std::exception const &ex) {
             e->error = std::string("boolean operation failed: ") + ex.what();
+            e->restore_capture(e->group_before);
             return 0;
         } catch (...) {
             e->error = "boolean operation failed";
+            e->restore_capture(e->group_before);
             return 0;
         }
     }
@@ -1283,6 +1622,7 @@ int ink_engine_boolean(void *engine, const char *op)
     e->error.clear();
     (void)keep_layer_parent;
     (void)top_id;
+    e->end_change();
     return 1;
 }
 
@@ -1360,6 +1700,8 @@ int ink_engine_move_node(void *engine, int node_index, double x, double y)
     }
     o->d = nodes_to_path(nodes);
     o->type = "path";
+    e->mark_dirty(o->id);
+    e->revision++;
     return 1;
 }
 
@@ -1383,6 +1725,8 @@ int ink_engine_move_handle(void *engine, int node_index, int handle, double x, d
         nodes[node_index].y2 = ly;
     }
     o->d = nodes_to_path(nodes);
+    e->mark_dirty(o->id);
+    e->revision++;
     return 1;
 }
 
@@ -1403,6 +1747,7 @@ static int reorder(Engine *e, int mode)
     else if (mode == 2) dest = static_cast<int>(list->size());
     else if (mode == -2) dest = 0;
     list->insert(list->begin() + dest, obj);
+    e->end_change();
     return 1;
 }
 
@@ -1421,6 +1766,7 @@ const char *ink_engine_add_layer(void *engine, const char *label)
     layer.label = (label && *label) ? label : ("Layer " + std::to_string(e->doc.layers.size() + 1));
     e->doc.layers.push_back(layer);
     e->doc.current_layer = layer.id;
+    e->end_change();
     return remember_id(e, layer.id);
 }
 
@@ -1439,6 +1785,7 @@ int ink_engine_rename_layer(void *engine, const char *id, const char *label)
     if (!o || o->type != "layer") return 0;
     e->push_undo();
     o->label = label ? label : o->label;
+    e->end_change();
     return 1;
 }
 
@@ -1449,6 +1796,7 @@ int ink_engine_delete_layer(void *engine, const char *id)
     e->push_undo();
     remove_in(e->doc.layers, id ? id : "");
     e->ensure_layer();
+    e->end_change();
     return 1;
 }
 
@@ -1459,6 +1807,7 @@ int ink_engine_toggle_layer_visibility(void *engine, const char *id)
     if (!o) return 0;
     e->push_undo();
     o->visible = !o->visible;
+    e->end_change();
     return 1;
 }
 
@@ -1466,10 +1815,10 @@ int ink_engine_undo(void *engine)
 {
     auto *e = static_cast<Engine *>(engine);
     if (e->undo_stack.empty()) return 0;
-    e->redo_stack.push_back(e->snapshot());
-    std::string prev = e->undo_stack.back();
+    UndoEntry entry = e->undo_stack.back();
     e->undo_stack.pop_back();
-    e->restore(prev);
+    e->apply_entry(entry, false);
+    e->redo_stack.push_back(std::move(entry));
     return 1;
 }
 
@@ -1477,10 +1826,10 @@ int ink_engine_redo(void *engine)
 {
     auto *e = static_cast<Engine *>(engine);
     if (e->redo_stack.empty()) return 0;
-    e->undo_stack.push_back(e->snapshot());
-    std::string next = e->redo_stack.back();
+    UndoEntry entry = e->redo_stack.back();
     e->redo_stack.pop_back();
-    e->restore(next);
+    e->apply_entry(entry, true);
+    e->undo_stack.push_back(std::move(entry));
     return 1;
 }
 
@@ -1489,7 +1838,7 @@ int ink_engine_begin_undo_group(void *engine)
     auto *e = static_cast<Engine *>(engine);
     if (!e->undo_group) {
         e->undo_group = true;
-        e->group_before = e->snapshot();
+        e->group_before = e->capture_entry();
     }
     return 1;
 }
@@ -1499,10 +1848,102 @@ int ink_engine_end_undo_group(void *engine)
     auto *e = static_cast<Engine *>(engine);
     if (e->undo_group) {
         e->undo_group = false;
-        e->undo_stack.push_back(e->group_before);
-        e->redo_stack.clear();
+        e->commit_undo();
     }
     return 1;
+}
+
+int ink_engine_revision(void *engine)
+{
+    return static_cast<Engine *>(engine)->revision;
+}
+
+const char *ink_engine_hit_test(void *engine, double x, double y)
+{
+    auto *e = static_cast<Engine *>(engine);
+    if (e->spatial_dirty) e->rebuild_spatial();
+    e->hit_cache.clear();
+    int best_z = -1;
+    for (auto const &item : e->spatial) {
+        if (x < item.x0 || y < item.y0 || x > item.x1 || y > item.y1) continue;
+        if (item.z >= best_z) {
+            best_z = item.z;
+            e->hit_cache = item.id;
+        }
+    }
+    return e->hit_cache.c_str();
+}
+
+static int undo_entry_bytes(UndoEntry const &entry)
+{
+    int n = static_cast<int>(entry.before.size() + entry.after.size()) * 128;
+    for (auto const &item : entry.before) n += static_cast<int>(item.object.d.size() + item.object.raw_xml.size());
+    for (auto const &item : entry.after) n += static_cast<int>(item.object.d.size() + item.object.raw_xml.size());
+    if (entry.replace_document) n += 1024;
+    return n;
+}
+
+int ink_engine_undo_depth(void *engine)
+{
+    return static_cast<int>(static_cast<Engine *>(engine)->undo_stack.size());
+}
+
+int ink_engine_undo_bytes(void *engine)
+{
+    auto *e = static_cast<Engine *>(engine);
+    int n = 0;
+    for (auto const &entry : e->undo_stack) n += undo_entry_bytes(entry);
+    return n;
+}
+
+const char *ink_engine_changes_json(void *engine)
+{
+    auto *e = static_cast<Engine *>(engine);
+    e->ensure_layer();
+    std::ostringstream os;
+    os << "{\"revision\":" << e->revision << ",\"full\":" << (e->full_dirty ? "true" : "false")
+       << ",\"width\":" << fmt_num(e->doc.width) << ",\"height\":" << fmt_num(e->doc.height)
+       << ",\"currentLayer\":\"" << json_escape(e->doc.current_layer) << "\",\"canUndo\":"
+       << (!e->undo_stack.empty() ? "true" : "false") << ",\"canRedo\":" << (!e->redo_stack.empty() ? "true" : "false")
+       << ",\"selection\":[";
+    for (size_t i = 0; i < e->doc.selection.size(); ++i) {
+        if (i) os << ",";
+        os << "\"" << json_escape(e->doc.selection[i]) << "\"";
+    }
+    os << "],\"dirty\":[";
+    if (e->full_dirty) {
+        for (size_t i = 0; i < e->doc.layers.size(); ++i) {
+            if (i) os << ",";
+            json_object(os, e->doc.layers[i]);
+        }
+        os << "],\"layers\":[";
+        for (size_t i = 0; i < e->doc.layers.size(); ++i) {
+            if (i) os << ",";
+            json_object(os, e->doc.layers[i]);
+        }
+    } else {
+        bool first = true;
+        for (auto const &id : e->dirty_ids) {
+            Object *o = e->find(id);
+            if (!o) continue;
+            if (!first) os << ",";
+            first = false;
+            json_object(os, *o);
+        }
+        os << "],\"removed\":[";
+        first = true;
+        for (auto const &id : e->dirty_ids) {
+            if (e->find(id)) continue;
+            if (!first) os << ",";
+            first = false;
+            os << "\"" << json_escape(id) << "\"";
+        }
+    }
+    os << "]}";
+    e->full_dirty = false;
+    e->dirty_ids.clear();
+    e->changes_cache = os.str();
+    return e->changes_cache.c_str();
 }
 
 } // extern "C"
