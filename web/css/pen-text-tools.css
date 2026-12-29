@@ -1,0 +1,23 @@
+/* Tool controls for Pen, Pencil, Calligraphy, and Text. */
+.mode-btn {
+  min-width: 1.8rem;
+  padding: 2px 6px;
+  background: #2f2f2f;
+  color: #eee;
+  border: 1px solid #555;
+  cursor: pointer;
+}
+.mode-btn.active, #text-bold.active, #text-italic.active {
+  background: #4a90d9;
+  border-color: #7eb0e6;
+}
+#text-bold { font-weight: 700; }
+#text-italic { font-style: italic; }
+#pen-text-caret {
+  pointer-events: none;
+}
+.tool-opt select { max-width: 9rem; }
+#tool-controls { flex-wrap: wrap; }
+#tool-controls-label { max-width: 36rem; }
+#calligraphy-wrap { flex-wrap: wrap; max-width: 100%; }
+#pencil-mode-wrap, #text-style-wrap { flex-wrap: wrap; }
