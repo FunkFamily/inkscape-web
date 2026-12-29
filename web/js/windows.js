@@ -135,8 +135,8 @@
   const TOOL_HINTS = {
     select: "Click to select and transform objects. Drag to select many objects.",
     node: "Modify selected path points (nodes) directly.",
-    booleans: "Construct shapes with the Boolean tool. Shift-click to add, then choose an operation.",
-    marker: "Click a shape to start editing its markers.",
+    booleans: "Construct shapes with the interactive Boolean tool.",
+    marker: "Click a shape to start editing its markers. Drag controls to change orientation, scale, and position.",
     rect: "Drag to create a rectangle. Drag controls to round corners and resize.",
     arc: "Drag to create an ellipse. Hold Shift for a circle.",
     star: "Drag to create a star. Use the toolbar to switch to a polygon.",
@@ -146,18 +146,18 @@
     pen: "Click or click and drag to start a path. Double-click or Enter to finish.",
     calligraphy: "Drag to draw a calligraphic stroke.",
     text: "Click to create text, then type.",
-    gradient: "Drag to create a gradient on selected objects.",
-    mesh: "Drag to create a mesh on selected objects.",
-    zoom: "Click or drag around an area to zoom in. Shift+click to zoom out.",
-    measure: "Drag to measure the dimensions of objects.",
-    dropper: "Click to set fill. Shift-click to set stroke.",
-    tweak: "Select a path and drag over it to push it.",
-    spray: "Drag to spray copies of the selected objects.",
+    gradient: "Drag or double click to create a gradient on selected objects, drag handles to adjust gradients.",
+    mesh: "Drag or double click to create a mesh on selected objects, drag handles to adjust meshes.",
+    zoom: "Click or drag around an area to zoom in, Shift+Click to zoom out.",
+    measure: "Drag to measure the dimensions of objects. Press Alt+C to copy the length to the clipboard.",
+    dropper: "Click to set fill, Shift+Click to set stroke; drag to average color in area; with Alt to pick inverse color.",
+    tweak: "To tweak a path by pushing, select it and drag over it.",
+    spray: "Drag, click or click and scroll to spray the selected objects.",
     connector: "Click and drag between shapes to create a connector.",
-    paintbucket: "Click to fill a clicked object, or click empty canvas to add a fill patch.",
+    paintbucket: "Click to paint a bounded area, Shift+Click to union the new fill with the current selection, Ctrl+Click to change the clicked object's fill and stroke.",
     eraser: "Drag to erase.",
-    lpetool: "Click a path, then apply an effect from Path Effects.",
-    pages: "Drag to create a page.",
+    lpetool: "Choose a subtool from the toolbar.",
+    pages: "Create and manage pages.",
     picker: "Pick objects.",
   };
   window.InkToolHints = TOOL_HINTS;
@@ -705,6 +705,7 @@
     document.getElementById("tool-controls-label").textContent = TOOL_HINTS[tool] || "";
     const sides = document.getElementById("shape-sides-wrap");
     if (sides) sides.hidden = tool !== "star";
+    if (window.InkTools) window.InkTools.updateControls(tool);
   }
 
   document.getElementById("toolbox").addEventListener("click", () => {

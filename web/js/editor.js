@@ -28,6 +28,7 @@
   let textPlace = null;
   let measure = null;
   let booleansMode = "union";
+  let lastTool = "select";
   const hitCanvas = document.createElement("canvas");
   const hitCtx = hitCanvas.getContext("2d");
   const clipboard = { svg: "", style: null };
@@ -186,11 +187,15 @@
   }
 
   async function syncFromEngine() {
-    const changes = InkEngine.changes();
-    if (changes) scene.applyChanges(changes);
+    const full = await InkEngine.refreshState();
+    if (full) scene.loadState(full);
+    else {
+      const changes = InkEngine.changes();
+      if (changes) scene.applyChanges(changes);
+    }
     state = scene.toState();
-    if (changes && changes.namedview) scene.namedview = changes.namedview;
-    if (changes && changes.defs) scene.defs = changes.defs;
+    if (full && full.namedview) scene.namedview = full.namedview;
+    if (full && full.defs) scene.defs = full.defs;
     await loadNamedview();
     renderLayers();
     renderSelection();
@@ -216,7 +221,7 @@
       }));
     });
     if (tool === "node") drawNodes();
-    else drawSelectionBox();
+    else if (!(window.InkTools && InkTools.owns(tool))) drawSelectionBox();
     if (pen) drawPenPreview();
     if (pencil && pencil.points.length) {
       overlay.appendChild(svgEl("path", {
@@ -239,6 +244,7 @@
         fill: "rgba(43,108,176,0.12)", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
       }));
     }
+    if (window.InkTools) InkTools.drawOverlay();
     if (measure) {
       overlay.appendChild(svgEl("line", {
         x1: measure.a.x, y1: measure.a.y, x2: measure.b.x, y2: measure.b.y,
@@ -430,7 +436,9 @@
   }
 
   async function setTool(next) {
+    if (tool && tool !== next) lastTool = tool;
     tool = next;
+    if (window.InkTools) InkTools.setActive(next);
     document.querySelectorAll(".tool").forEach((btn) => btn.classList.toggle("active", btn.dataset.tool === tool));
     gpuCanvas.className = "tool-" + tool;
     if (tool !== "pen") pen = null;
@@ -526,9 +534,9 @@
 
   wrap.addEventListener("pointerdown", (evt) => {
     if (evt.target !== gpuCanvas && evt.target !== wrap) return;
-    gpuCanvas.setPointerCapture(evt.pointerId);
+    try { gpuCanvas.setPointerCapture(evt.pointerId); } catch (err) { /* synthetic events may lack a pointer */ }
     const snapshot = {
-      clientX: evt.clientX, clientY: evt.clientY, button: evt.button,
+      clientX: evt.clientX, clientY: evt.clientY, button: evt.button, buttons: evt.buttons,
       shiftKey: evt.shiftKey, altKey: evt.altKey, ctrlKey: evt.ctrlKey, pointerId: evt.pointerId,
     };
     queuePointer(async () => {
@@ -543,7 +551,11 @@
         return;
       }
       const data = overlayHandle(snapshot);
-      if (tool === "select" || tool === "picker") {
+      if (window.InkTools && InkTools.owns(tool)) {
+        await InkTools.pointerDown(p, snapshot);
+        return;
+      }
+      if (tool === "select") {
         if (data.handle === "rotate") {
           const box = bboxOfSelection();
           drag = { kind: "rotate", cx: box.x + box.w / 2, cy: box.y + box.h / 2, last: p };
@@ -765,6 +777,10 @@
       pen.cursor = p;
       if (!drag) paint();
     }
+    if (window.InkTools && InkTools.owns(tool) && !spaceDown) {
+      await InkTools.pointerMove(p, evt);
+      return;
+    }
     if (!drag) {
       if (namedview._snapMark) paint();
       return;
@@ -918,8 +934,21 @@
   }
 
   wrap.addEventListener("pointerup", (evt) => {
-    const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey };
+    const snapshot = {
+      clientX: evt.clientX, clientY: evt.clientY, button: evt.button, buttons: evt.buttons,
+      shiftKey: evt.shiftKey, altKey: evt.altKey, ctrlKey: evt.ctrlKey,
+    };
     queuePointer(async () => {
+      if (window.InkTools && InkTools.owns(tool) && !spaceDown) {
+        let pOwned = clientToDoc(snapshot);
+        const snappedOwned = snap(pOwned);
+        pOwned = { x: snappedOwned.x, y: snappedOwned.y };
+        await InkTools.pointerUp(pOwned, snapshot);
+        renderer.interacting = false;
+        namedview._snapMark = null;
+        paint();
+        return;
+      }
       if (!drag) return;
       let p = clientToDoc(snapshot);
       const snapped = snap(p);
@@ -1009,7 +1038,16 @@
     });
   });
 
-  wrap.addEventListener("dblclick", () => { if (tool === "pen") finishPen(false); });
+  wrap.addEventListener("dblclick", (evt) => {
+    if (window.InkTools && InkTools.owns(tool)) {
+      InkTools.dblClick(clientToDoc(evt), evt);
+      return;
+    }
+    if (tool === "pen") finishPen(false);
+  });
+  wrap.addEventListener("contextmenu", (evt) => {
+    if (window.InkTools && InkTools.owns(tool) && InkTools.contextMenu(evt)) return;
+  });
   wrap.addEventListener("wheel", (evt) => {
     evt.preventDefault();
     const factor = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
@@ -1138,6 +1176,10 @@
 
   window.addEventListener("keydown", async (evt) => {
     if (evt.target.matches("input, textarea, select")) return;
+    if (window.InkTools && InkTools.owns(tool) && await InkTools.keyDown(evt)) {
+      evt.preventDefault();
+      return;
+    }
     if (evt.code === "Space") { spaceDown = true; evt.preventDefault(); }
     const ctrl = evt.ctrlKey || evt.metaKey;
     if (!ctrl && !evt.altKey) {
@@ -1289,8 +1331,30 @@
       saveNamedview, syncFromEngine, setTool, paint, bboxOfSelection,
       selectedObjects, setStatus, exportPng, runBool, pages: () => pages,
       setPages: (next) => { pages = next; },
-      clipboard,
+      clipboard, wrap, overlay, svgEl, preciseHit, clientToDoc, lastTool: () => lastTool,
     };
+    if (window.InkTools) {
+      InkTools.bind(window.InkEditor);
+      InkTools.setActive(tool);
+      const zoomIn = document.getElementById("zoom-tool-in");
+      if (zoomIn) {
+        zoomIn.onclick = () => { view.scale = Math.min(32, view.scale * Math.SQRT2); paint(); };
+        document.getElementById("zoom-tool-out").onclick = () => { view.scale = Math.max(0.1, view.scale / Math.SQRT2); paint(); };
+        document.getElementById("zoom-tool-1").onclick = () => { view.scale = 1; paint(); };
+        document.getElementById("zoom-tool-page").onclick = () => document.getElementById("btn-zoom-fit").click();
+        document.getElementById("zoom-tool-sel").onclick = () => {
+          const box = bboxOfSelection();
+          if (box && InkTools.tools.zoom) InkTools.tools.zoom.setDisplayArea(box, 10);
+        };
+        document.getElementById("zoom-tool-draw").onclick = () => document.getElementById("btn-zoom-fit").click();
+      }
+      const commit = document.getElementById("booleans-commit");
+      if (commit) commit.onclick = () => InkTools.tools.booleans && InkTools.tools.booleans.commit && InkTools.tools.booleans.commit();
+      const avoid = document.getElementById("connector-avoid");
+      if (avoid) avoid.onclick = () => InkTools.tools.connector.avoidSelected();
+      const ignore = document.getElementById("connector-ignore");
+      if (ignore) ignore.onclick = () => InkTools.tools.connector.ignoreSelected();
+    }
     window.dispatchEvent(new Event("ink-ready"));
     if (new URLSearchParams(location.search).has("bench")) {
       const { runBench } = await import("./bench.js");

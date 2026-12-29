@@ -72,6 +72,111 @@
     <label class="tool-opt" id="calligraphy-wrap" hidden>Width <input type="number" id="calligraphy-width" min="1" max="80" value="12"> Angle <input type="number" id="calligraphy-angle" min="-90" max="90" value="30"></label>
     <label class="tool-opt" id="spiral-wrap" hidden>Turns <input type="number" id="spiral-turns" min="0.5" max="20" step="0.5" value="3"></label>
     <label class="tool-opt" id="measure-wrap" hidden>Length <span id="measure-readout">—</span></label>
+    <span id="owned-tool-controls">
+      <span class="tool-opt" data-for-tool="zoom" hidden>
+        <button type="button" id="zoom-tool-in" title="Zoom In">+</button>
+        <button type="button" id="zoom-tool-out" title="Zoom Out">−</button>
+        <button type="button" id="zoom-tool-1" title="Zoom 1:1">1:1</button>
+        <button type="button" id="zoom-tool-sel" title="Zoom Selection">Selection</button>
+        <button type="button" id="zoom-tool-draw" title="Zoom Drawing">Drawing</button>
+        <button type="button" id="zoom-tool-page" title="Zoom Page">Page</button>
+      </span>
+      <span class="tool-opt" data-for-tool="measure" hidden>
+        Unit <select id="measure-unit"><option>px</option><option>mm</option><option>cm</option><option>in</option><option>pt</option></select>
+        Precision <input type="number" id="measure-precision" min="0" max="10" value="2">
+        Scale <input type="number" id="measure-scale" min="0.01" step="0.01" value="1">
+        <label><input type="checkbox" id="measure-show-angle" checked> Angle</label>
+        <span id="measure-hover"></span>
+      </span>
+      <span class="tool-opt" data-for-tool="dropper" hidden>
+        Opacity
+        <label><input type="checkbox" id="dropper-pick-alpha"> Pick</label>
+        <label><input type="checkbox" id="dropper-set-alpha" checked> Assign</label>
+      </span>
+      <span class="tool-opt" data-for-tool="gradient" hidden>
+        New:
+        <label><input type="radio" name="gradient-new-type" value="linear" checked> Linear</label>
+        <label><input type="radio" name="gradient-new-type" value="radial"> Radial</label>
+        <label><input type="radio" name="gradient-target" value="fill" checked> Fill</label>
+        <label><input type="radio" name="gradient-target" value="stroke"> Stroke</label>
+      </span>
+      <span class="tool-opt" data-for-tool="mesh" hidden>
+        Rows <input type="number" id="mesh-rows" min="1" max="20" value="1">
+        Columns <input type="number" id="mesh-cols" min="1" max="20" value="1">
+        <label><input type="radio" name="mesh-target" value="fill" checked> Fill</label>
+        <label><input type="radio" name="mesh-target" value="stroke"> Stroke</label>
+      </span>
+      <span class="tool-opt" data-for-tool="spray" hidden>
+        Mode
+        <label><input type="radio" name="spray-mode" value="copy" checked> Copy</label>
+        <label><input type="radio" name="spray-mode" value="clone"> Clone</label>
+        <label><input type="radio" name="spray-mode" value="single"> Single path</label>
+        Width <input type="number" id="spray-width" min="1" max="100" value="20">
+        Amount <input type="number" id="spray-amount" min="1" max="100" value="10">
+        Rotation <input type="number" id="spray-rotation" min="0" max="100" value="0">
+        Scale <input type="number" id="spray-scale" min="0" max="100" value="0">
+      </span>
+      <span class="tool-opt" data-for-tool="tweak" hidden>
+        Mode
+        <select id="tweak-mode-select">
+          <option value="move">Move</option>
+          <option value="inout">In/Out</option>
+          <option value="jitter">Jitter</option>
+          <option value="scale">Scale</option>
+          <option value="rotate">Rotate</option>
+          <option value="moreless">Duplicate/Delete</option>
+          <option value="push" selected>Push</option>
+          <option value="shrink">Shrink/Grow</option>
+          <option value="attract">Attract/Repel</option>
+          <option value="roughen">Roughen</option>
+          <option value="color">Color paint</option>
+          <option value="colorjitter">Color jitter</option>
+          <option value="blur">Blur</option>
+        </select>
+        <input type="hidden" name="tweak-mode" value="push">
+        Width <input type="number" id="tweak-width" min="1" max="100" value="20">
+        Force <input type="number" id="tweak-force" min="1" max="100" value="20">
+      </span>
+      <span class="tool-opt" data-for-tool="eraser" hidden>
+        Mode
+        <label><input type="radio" name="eraser-mode" value="delete"> Delete</label>
+        <label><input type="radio" name="eraser-mode" value="cut" checked> Cut</label>
+        <label><input type="radio" name="eraser-mode" value="clip"> Clip</label>
+        Width <input type="number" id="eraser-width" min="1" max="100" value="10">
+      </span>
+      <span class="tool-opt" data-for-tool="paintbucket" hidden>
+        Threshold <input type="number" id="bucket-threshold" min="0" max="100" value="1">
+      </span>
+      <span class="tool-opt" data-for-tool="connector" hidden>
+        <label><input type="checkbox" id="connector-ortho" checked> Orthogonal</label>
+        Curvature <input type="number" id="connector-curvature" min="0" max="100" value="0">
+        <button type="button" id="connector-avoid">Avoid</button>
+        <button type="button" id="connector-ignore">Ignore</button>
+      </span>
+      <span class="tool-opt" data-for-tool="booleans" hidden>
+        <label><input type="checkbox" id="booleans-subtract"> Delete mode</label>
+        <button type="button" id="booleans-commit">Finish</button>
+      </span>
+      <span class="tool-opt" data-for-tool="marker" hidden>
+        <label><input type="radio" name="marker-which" value="marker-start"> Start</label>
+        <label><input type="radio" name="marker-which" value="marker-mid"> Mid</label>
+        <label><input type="radio" name="marker-which" value="marker-end" checked> End</label>
+        <select id="marker-choice"><option>Arrow1</option><option>Arrow2</option><option>Dot</option></select>
+      </span>
+      <span class="tool-opt" data-for-tool="lpetool" hidden>
+        <label><input type="radio" name="lpe-mode" value="none" checked> None</label>
+        <label><input type="radio" name="lpe-mode" value="line"> Line</label>
+        <label><input type="radio" name="lpe-mode" value="circle3"> Circle 3 pts</label>
+        <label><input type="radio" name="lpe-mode" value="radius"> Circle radius</label>
+        <label><input type="radio" name="lpe-mode" value="parallel"> Parallel</label>
+        <label><input type="radio" name="lpe-mode" value="perp"> Perpendicular</label>
+        <label><input type="radio" name="lpe-mode" value="angle"> Angle bisector</label>
+        <label><input type="radio" name="lpe-mode" value="mirror"> Mirror</label>
+      </span>
+      <span class="tool-opt" data-for-tool="pages" hidden>
+        <button type="button" id="pages-new" title="New page">New page</button>
+      </span>
+    </span>
   </div>
 
   <div class="workspace" id="workspace">
@@ -155,6 +260,22 @@
   <script src="js/engine.js"></script>
   <script src="js/snap.js"></script>
   <script src="js/geom.js"></script>
+  <script src="js/tools/host.js"></script>
+  <script src="js/tools/zoom.js"></script>
+  <script src="js/tools/measure.js"></script>
+  <script src="js/tools/dropper.js"></script>
+  <script src="js/tools/picker.js"></script>
+  <script src="js/tools/gradient.js"></script>
+  <script src="js/tools/mesh.js"></script>
+  <script src="js/tools/spray.js"></script>
+  <script src="js/tools/eraser.js"></script>
+  <script src="js/tools/paintbucket.js"></script>
+  <script src="js/tools/tweak.js"></script>
+  <script src="js/tools/connector.js"></script>
+  <script src="js/tools/booleans.js"></script>
+  <script src="js/tools/marker.js"></script>
+  <script src="js/tools/lpe.js"></script>
+  <script src="js/tools/pages.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/dialogs.js"></script>
   <script src="js/windows.js"></script>

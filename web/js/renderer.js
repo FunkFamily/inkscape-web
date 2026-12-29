@@ -81,7 +81,10 @@
       if (!m) return value;
       const defs = this.scene.defs || "";
       const id = m[1];
-      const block = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
+      const lin = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
+      const rad = defs.match(new RegExp("<radialGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</radialGradient>"));
+      const mesh = defs.match(new RegExp("<meshgradient[^>]*id=\"" + id + "\"[\\s\\S]*?</meshgradient>"));
+      const block = lin || rad || mesh;
       if (!block) return "#4f8cc9";
       const stops = [];
       const stopRe = /<stop\b[^>]*>/g;
@@ -90,10 +93,36 @@
         const tag = sm[0];
         const off = /offset="([^"]+)"/.exec(tag);
         const col = /stop-color="([^"]+)"/.exec(tag) || /stop-color:\s*([^;"]+)/.exec(tag);
-        stops.push({ o: Number(off ? off[1] : 0), c: col ? col[1] : "#000" });
+        stops.push({ o: off ? Number(off[1]) : null, c: col ? col[1] : "#000" });
       }
+      if (stops.some((s) => s.o == null)) {
+        stops.forEach((s, i) => { if (s.o == null) s.o = stops.length === 1 ? 0 : i / (stops.length - 1); });
+      }
+      const attr = (name, fallback) => {
+        const m2 = new RegExp(name + "=\"([^\"]+)\"").exec(block[0]);
+        return m2 ? Number(m2[1]) : fallback;
+      };
       const box = item.box;
-      const g = ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+      let g;
+      if (rad) {
+        const cx = attr("cx", (box.x0 + box.x1) / 2);
+        const cy = attr("cy", (box.y0 + box.y1) / 2);
+        const r = attr("r", Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2);
+        const fx = attr("fx", cx);
+        const fy = attr("fy", cy);
+        g = ctx.createRadialGradient(fx, fy, 0, cx, cy, Math.max(r, 0.001));
+      } else if (mesh) {
+        g = ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+        if (!stops.length) {
+          stops.push({ o: 0, c: "#4f8cc9" }, { o: 1, c: "#ffffff" });
+        }
+      } else {
+        const x1 = attr("x1", box.x0);
+        const y1 = attr("y1", box.y0);
+        const x2 = attr("x2", box.x1);
+        const y2 = attr("y2", box.y1);
+        g = ctx.createLinearGradient(x1, y1, x2, y2);
+      }
       (stops.length ? stops : [{ o: 0, c: "#4f8cc9" }, { o: 1, c: "#1b1b1b" }]).forEach((s) => {
         try { g.addColorStop(Math.min(1, Math.max(0, s.o > 1 ? s.o / 100 : s.o)), s.c); } catch (err) { /* ignore bad stop */ }
       });

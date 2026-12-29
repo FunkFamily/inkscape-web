@@ -46,8 +46,8 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 |---|---|---|---|
 | Select | `TOOLS_SELECT` | simplified | Select, rubber-band, move, scale, and rotate work. Not Inkscape parity. |
 | Node | `TOOLS_NODES` | simplified | Path node and handle dragging works. Node type buttons and multi-path node editing are missing. |
-| Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
-| Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
+| Booleans | `TOOLS_BOOLEANS` | simplified | Union of two rectangles matches desktop Inkscape's bounding box in the parity test. Shape-builder fragment editing is still incomplete. |
+| Marker | `TOOLS_MARKER` | simplified | Click applies a marker and shows orientation and scale handles. Not the full Inkscape marker editor. |
 | Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
 | Arc | `TOOLS_SHAPES_ARC` | simplified | Drag to draw an ellipse. Arc and segment handles are not the Inkscape ones. |
 | Star | `TOOLS_SHAPES_STAR` | simplified | Drag to draw a star or polygon. On-canvas star handles are missing. |
@@ -57,19 +57,19 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 | Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
 | Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |
 | Text | `TOOLS_TEXT` | simplified | Click, type, and place text. Flowed text and on-canvas editing are missing. |
-| Gradient | `TOOLS_GRADIENT` | simplified | Drag to put a linear gradient on the selection. Not full gradient editing. |
-| Mesh | `TOOLS_MESH` | simplified | Uses the gradient drag as a stand-in. SVG mesh editing is missing. |
-| Zoom | `TOOLS_ZOOM` | simplified | Zoom tool can click or drag a box. Not every Inkscape zoom gesture. |
-| Measure | `TOOLS_MEASURE` | simplified | Drag to measure a length in pixels. |
-| Dropper | `TOOLS_DROPPER` | simplified | Click picks fill. Shift-click picks stroke. Area averaging is missing. |
-| Tweak | `TOOLS_TWEAK` | simplified | Drag pushes the selection. Not Inkscape tweak modes. |
-| Spray | `TOOLS_SPRAY` | simplified | Drag sprays copies of the selection. |
-| Connector | `TOOLS_CONNECTOR` | simplified | Drag draws a simple elbow connector. Not Inkscape connector routing. |
-| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click fills the clicked object. Flood fill of empty regions is missing. |
-| Eraser | `TOOLS_ERASER` | simplified | Drag deletes objects under the pointer. Path cutting erase is missing. |
-| LPETool | `TOOLS_LPETOOL` | simplified | Click selects a path for Path Effects. On-canvas LPE handles are missing. |
-| Pages | `TOOLS_PAGES` | simplified | Drag adds another page rectangle. Not full Inkscape page management. |
-| Picker | `TOOLS_PICKER` | simplified | Click picks objects, similar to a simplified selector. |
+| Gradient | `TOOLS_GRADIENT` | simplified | Drag creates a user-space linear or radial gradient. Desktop Inkscape can open the SVG. Stop editing is not the full Inkscape gradient tool. |
+| Mesh | `TOOLS_MESH` | simplified | Creates an SVG mesh gradient that desktop Inkscape can open. Mesh corner editing is simplified. |
+| Zoom | `TOOLS_ZOOM` | simplified | Click zoom uses Inkscape's sqrt(2) step, Shift zooms out, and a drag box uses a 10 px margin. Not every Inkscape zoom gesture. |
+| Measure | `TOOLS_MEASURE` | simplified | Drag reports length, angle, and deltas. Path-segment measuring is not the full Inkscape measure tool. |
+| Dropper | `TOOLS_DROPPER` | simplified | Click picks fill, Shift-click picks stroke, and drag averages an area. Not every Inkscape dropper mode. |
+| Tweak | `TOOLS_TWEAK` | simplified | Toolbar modes include push, shrink, attract, and colour. Not Inkscape's full tweak engine. |
+| Spray | `TOOLS_SPRAY` | simplified | Copy, clone, and single-path modes spray the selection. Not every Inkscape spray option. |
+| Connector | `TOOLS_CONNECTOR` | simplified | Writes Inkscape connector attributes and an orthogonal elbow. Not libavoid routing. |
+| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click flood-fills a bounded area. Not Inkscape's potrace fill. |
+| Eraser | `TOOLS_ERASER` | simplified | Delete, cut, and clip modes work. Cut uses a simplified stroke boolean. |
+| LPETool | `TOOLS_LPETOOL` | simplified | Geometry subtools can draw a line, circle, and bisector. Not live Inkscape path effects. |
+| Pages | `TOOLS_PAGES` | simplified | Drag creates an SVG view page that desktop Inkscape can open. Not full page management. |
+| Picker | `TOOLS_PICKER` | simplified | Hover shows the object id and click picks the object. Not every picker callback. |
 
 Tool count: 26.
 
