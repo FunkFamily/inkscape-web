@@ -2823,7 +2823,7 @@ ${shapes.join("\n")}
     let extension = format.extension;
     const inkscapeSvg = prepareInkscapeSvg(svgRaw, Object.assign({}, options, { svgz: format.id === "svgz" || format.id === "svgz-plain" }), false);
     const plainSvg = prepareInkscapeSvg(svgRaw, options, true);
-    const svgPrepared = svgWithArea(options.plain || format.id === "svg-plain" || format.id === "svgz-plain" || format.id === "svg-optimized" ? plainSvg : inkscapeSvg, scene, options);
+    const svgPrepared = svgWithArea(options.plain || format.id === "svg-plain" || format.id === "svg-optimized" ? plainSvg : inkscapeSvg, scene, options);
 
     if (format.raster) {
       if (typeof input.rasterize !== "function") throw new Error("Raster export needs a browser canvas or a Node rasterizer.");
