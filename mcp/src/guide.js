@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const GUIDE_PATH = path.resolve(__dirname, "../../docs/AGENT_HTML_GUIDE.md");
+const PROMPT_NAME = "html_drawing_guide";
+const RESOURCE_URI = "guide://html-drawing";
+
+const SHORT_INSTRUCTIONS = [
+  "Inkscape Web MCP draws editable vector objects with the same engine as the browser editor.",
+  "Read the full HTML drawing guide from the prompt html_drawing_guide or the resource guide://html-drawing.",
+  "Workflow: plan the page, create_document, apply_html in sections, list_objects, edit, export_png to self-check, then save_document.",
+  "apply_html lays out cleaned HTML in hidden Chrome with JavaScript off. Boxes with a fill or border become rectangles. Uniform corner radius, linear and radial gradients, outward shadows, data: images, text, and inline SVG are kept.",
+  "Page units are pixels. Origin is top-left. Default size is 800 by 600. mode replace starts a new drawing. To add a section, use mode append, target current, and the open document size.",
+  "HTML id, class, and data attributes are not copied onto rectangles and text. Inline SVG ids are kept. Nested HTML does not become groups. After apply_html, list_objects and then group if needed.",
+  "Blocked: scripts, event handlers, javascript: URLs, frames, foreignObject, and any fetch that is not a data: or # URL.",
+  "Not converted yet: inset shadows, conic gradients, repeating gradients, CSS filters, 3D transforms, mixed corner radii, and CSS image rotation.",
+  "Exports today: SVG from get_svg or save_document, and PNG from export_png. The full Inkscape format list is a later task.",
+  "Limits: HTML 262144 bytes, 8000 ms render, 1500 objects, 1 MiB request body.",
+].join(" ");
+
+function readFullGuide() {
+  return fs.readFileSync(GUIDE_PATH, "utf8");
+}
+
+function listPrompts() {
+  return [{
+    name: PROMPT_NAME,
+    description: "Full guide for drawing with apply_html and the other MCP tools.",
+  }];
+}
+
+function getPrompt(name) {
+  if (name !== PROMPT_NAME) {
+    const err = new Error("Unknown prompt: " + name);
+    err.code = "unknown_prompt";
+    throw err;
+  }
+  return {
+    description: "Full guide for drawing with apply_html and the other MCP tools.",
+    messages: [{
+      role: "user",
+      content: { type: "text", text: readFullGuide() },
+    }],
+  };
+}
+
+function listResources() {
+  return [{
+    uri: RESOURCE_URI,
+    name: "html-drawing",
+    description: "Full agent HTML drawing guide.",
+    mimeType: "text/markdown",
+  }];
+}
+
+function readResource(uri) {
+  if (uri !== RESOURCE_URI) {
+    const err = new Error("Unknown resource: " + uri);
+    err.code = "unknown_resource";
+    throw err;
+  }
+  return {
+    contents: [{
+      uri: RESOURCE_URI,
+      mimeType: "text/markdown",
+      text: readFullGuide(),
+    }],
+  };
+}
+
+module.exports = {
+  GUIDE_PATH,
+  PROMPT_NAME,
+  RESOURCE_URI,
+  SHORT_INSTRUCTIONS,
+  readFullGuide,
+  listPrompts,
+  getPrompt,
+  listResources,
+  readResource,
+};

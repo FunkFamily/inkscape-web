@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; padding: 0; }
+    body { width: 640px; height: 400px; background: #ffffff; font-family: sans-serif; color: #1b1b1b; }
+    h1 { margin: 24px 28px 8px 28px; font-size: 22px; }
+    .note { margin: 0 28px 16px 28px; font-size: 13px; color: #555555; }
+    .chart { display: flex; align-items: flex-end; gap: 18px; height: 220px; padding: 0 28px; }
+    .bar-wrap { width: 72px; text-align: center; }
+    .bar { width: 72px; border-radius: 8px 8px 0 0; }
+    .q1 { height: 80px; background: #4f8cc9; }
+    .q2 { height: 120px; background: #2f6f4e; }
+    .q3 { height: 160px; background: linear-gradient(180deg, #e85d4c, #a33b30); }
+    .q4 { height: 200px; background: #1b1b1b; }
+    .label { margin-top: 8px; font-size: 13px; }
+    .value { font-size: 12px; color: #555555; }
+    .legend { display: flex; gap: 16px; margin: 20px 28px 0 28px; font-size: 13px; }
+    .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Jobs closed by quarter</h1>
+  <p class="note">Closed jobs, counted at the end of each quarter.</p>
+  <div class="chart" id="jobs-chart" data-role="chart">
+    <div class="bar-wrap"><div class="bar q1" id="bar-q1"></div><div class="label">Q1</div><div class="value">8</div></div>
+    <div class="bar-wrap"><div class="bar q2" id="bar-q2"></div><div class="label">Q2</div><div class="value">12</div></div>
+    <div class="bar-wrap"><div class="bar q3" id="bar-q3"></div><div class="label">Q3</div><div class="value">16</div></div>
+    <div class="bar-wrap"><div class="bar q4" id="bar-q4"></div><div class="label">Q4</div><div class="value">20</div></div>
+  </div>
+  <div class="legend">
+    <div><span class="swatch" style="background:#4f8cc9"></span>Q1</div>
+    <div><span class="swatch" style="background:#2f6f4e"></span>Q2</div>
+    <div><span class="swatch" style="background:#e85d4c"></span>Q3</div>
+    <div><span class="swatch" style="background:#1b1b1b"></span>Q4</div>
+  </div>
+</body>
+</html>

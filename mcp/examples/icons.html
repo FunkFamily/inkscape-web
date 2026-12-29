@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; padding: 0; }
+    body { width: 400px; height: 140px; background: #f4f1ea; font-family: sans-serif; }
+    .row { display: flex; gap: 16px; padding: 20px; }
+    .icon { width: 80px; text-align: center; }
+    .icon span { display: block; margin-top: 8px; font-size: 12px; color: #1b1b1b; }
+  </style>
+</head>
+<body>
+  <div class="row" id="icon-set" data-role="icons">
+    <div class="icon" id="icon-home">
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+        <rect id="home-bg" x="2" y="2" width="44" height="44" rx="10" fill="#1b1b1b"></rect>
+        <path id="home-roof" d="M10 24 L24 12 L38 24 L34 24 L34 36 L14 36 L14 24 Z" fill="#f4f1ea"></path>
+      </svg>
+      <span>Home</span>
+    </div>
+    <div class="icon" id="icon-search">
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+        <rect id="search-bg" x="2" y="2" width="44" height="44" rx="10" fill="#4f8cc9"></rect>
+        <circle id="search-ring" cx="22" cy="22" r="8" fill="none" stroke="#f4f1ea" stroke-width="3"></circle>
+        <path id="search-handle" d="M28 28 L36 36" fill="none" stroke="#f4f1ea" stroke-width="3"></path>
+      </svg>
+      <span>Search</span>
+    </div>
+    <div class="icon" id="icon-plus">
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+        <rect id="plus-bg" x="2" y="2" width="44" height="44" rx="10" fill="#e85d4c"></rect>
+        <path id="plus-mark" d="M24 14 L24 34 M14 24 L34 24" fill="none" stroke="#f4f1ea" stroke-width="3"></path>
+      </svg>
+      <span>Add</span>
+    </div>
+    <div class="icon" id="icon-check">
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+        <rect id="check-bg" x="2" y="2" width="44" height="44" rx="10" fill="#2f6f4e"></rect>
+        <path id="check-mark" d="M14 25 L21 32 L34 16" fill="none" stroke="#f4f1ea" stroke-width="3"></path>
+      </svg>
+      <span>Done</span>
+    </div>
+  </div>
+</body>
+</html>

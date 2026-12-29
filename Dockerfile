@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY web/engine /app/web/engine
 COPY mcp /app/mcp
+COPY docs /app/docs
 COPY LICENSE /app/LICENSE
 
 WORKDIR /app/mcp
