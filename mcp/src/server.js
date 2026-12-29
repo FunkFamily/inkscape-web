@@ -7,6 +7,7 @@ const { readToken, tokenMatches, originAllowed } = require("./auth");
 const { createEngine } = require("./engine");
 const { TOOLS, callTool } = require("./tools");
 const { closeBrowser } = require("./browser");
+const { handleDocumentsApi } = require("./documents-api");
 
 const PROTOCOL = "2025-03-26";
 const MAX_BODY = 1024 * 1024;
@@ -55,17 +56,42 @@ async function main() {
 
   const server = http.createServer(async (req, res) => {
     try {
-      if (!originAllowed(req.headers.origin)) {
+      const url = new URL(req.url, "http://" + host);
+      if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) {
+        sendJson(res, 200, { status: "ok" });
+        return;
+      }
+
+      if (!originAllowed(req.headers.origin, req.headers.host)) {
         sendJson(res, 403, { error: "Origin is not allowed." });
         return;
       }
+
+      const cors = {};
+      if (req.headers.origin && originAllowed(req.headers.origin, req.headers.host)) {
+        cors["Access-Control-Allow-Origin"] = req.headers.origin;
+        cors["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
+        cors["Access-Control-Allow-Methods"] = "GET, PUT, POST, DELETE, OPTIONS";
+        cors.Vary = "Origin";
+      }
+
+      if (url.pathname.startsWith("/api/documents") && req.method === "OPTIONS") {
+        await handleDocumentsApi(req, res, url, cors);
+        return;
+      }
+
       if (!tokenMatches(token, req.headers.authorization)) {
-        res.writeHead(401, { "WWW-Authenticate": "Bearer", "Content-Type": "application/json" });
+        res.writeHead(401, Object.assign({ "WWW-Authenticate": "Bearer", "Content-Type": "application/json" }, cors));
         res.end(JSON.stringify({ error: "Missing or invalid bearer token." }));
         return;
       }
 
-      const url = new URL(req.url, "http://" + host);
+      if (url.pathname === "/api/documents" || url.pathname.startsWith("/api/documents/")) {
+        const handled = await handleDocumentsApi(req, res, url, cors);
+        if (!handled) sendJson(res, 404, { error: "Unknown document path." }, cors);
+        return;
+      }
+
       if (url.pathname !== "/mcp") {
         sendJson(res, 404, { error: "Use POST /mcp." });
         return;

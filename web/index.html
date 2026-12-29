@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inkscape Web</title>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#2b2f36">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/editor.css">
 </head>
 <body>
@@ -14,6 +17,7 @@
       <button type="button" id="btn-new">New</button>
       <button type="button" id="btn-open">Open SVG</button>
       <button type="button" id="btn-save">Save SVG</button>
+      <button type="button" id="btn-library">Library</button>
       <button type="button" id="btn-export-png">Export PNG</button>
       <input type="file" id="file-open" accept=".svg,image/svg+xml" hidden>
     </div>
@@ -94,11 +98,24 @@
         <button type="button" id="btn-to-path">Convert to path</button>
         <button type="button" id="btn-delete">Delete</button>
       </section>
+      <section id="library-panel">
+        <h2>Shared drawings</h2>
+        <p class="hint">When the Docker stack is running, drawings saved here are shared with the MCP server. Export still happens in this browser.</p>
+        <label>Token <input type="password" id="library-token" autocomplete="off"></label>
+        <label>Name <input type="text" id="library-name" value="drawing.svg"></label>
+        <div class="layer-actions">
+          <button type="button" id="btn-library-refresh">Refresh</button>
+          <button type="button" id="btn-library-save">Save here</button>
+        </div>
+        <ul id="library-list"></ul>
+      </section>
     </aside>
   </div>
 
   <script src="engine/inkscape-engine.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/library.js"></script>
   <script src="js/editor.js"></script>
+  <script src="js/register-sw.js"></script>
 </body>
 </html>

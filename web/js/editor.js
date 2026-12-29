@@ -657,6 +657,48 @@
   document.getElementById("btn-save").onclick = () => {
     download("drawing.svg", new Blob([InkEngine.saveSvg()], { type: "image/svg+xml" }));
   };
+
+  async function openShared(name) {
+    const svg = await InkLibrary.loadDocument(name);
+    if (!InkEngine.call("loadSvg", svg)) {
+      setStatus("Could not open that SVG: " + InkEngine.lastError());
+      return;
+    }
+    document.getElementById("library-name").value = name;
+    refresh();
+    setStatus("Opened " + name + " from the shared library.");
+  }
+
+  async function refreshLibrary() {
+    try {
+      const names = await InkLibrary.listDocuments();
+      InkLibrary.renderList(names, (name) => {
+        openShared(name).catch((err) => setStatus(err.message));
+      });
+      setStatus(names.length ? "Shared drawings: " + names.length : "No shared drawings yet.");
+    } catch (err) {
+      setStatus(err.message);
+    }
+  }
+
+  document.getElementById("btn-library").onclick = () => {
+    document.getElementById("library-panel").scrollIntoView({ block: "nearest" });
+    refreshLibrary();
+  };
+  document.getElementById("btn-library-refresh").onclick = () => refreshLibrary();
+  document.getElementById("btn-library-save").onclick = async () => {
+    const name = document.getElementById("library-name").value.trim() || "drawing.svg";
+    try {
+      await InkLibrary.saveDocument(name, InkEngine.saveSvg());
+      setStatus("Saved " + name + " to the shared library.");
+      refreshLibrary();
+    } catch (err) {
+      setStatus(err.message);
+    }
+  };
+  document.getElementById("library-token").addEventListener("change", (evt) => {
+    InkLibrary.rememberToken(evt.target.value.trim());
+  });
   document.getElementById("btn-export-png").onclick = () => exportPng().catch(() => setStatus("PNG export failed."));
   document.getElementById("btn-undo").onclick = () => { InkEngine.call("undo"); refresh(); };
   document.getElementById("btn-redo").onclick = () => { InkEngine.call("redo"); refresh(); };
@@ -725,9 +767,20 @@
   });
   window.addEventListener("resize", () => { if (state) applyView(); });
 
-  InkEngine.ready().then(() => {
+  InkEngine.ready().then(async () => {
     setStatus("Ready. Draw a shape, or open an SVG file.");
     refresh();
+    const saved = InkLibrary.currentToken();
+    if (saved) document.getElementById("library-token").value = saved;
+    const params = new URLSearchParams(location.search);
+    const doc = params.get("doc");
+    if (doc) {
+      try {
+        await openShared(doc);
+      } catch (err) {
+        setStatus(err.message);
+      }
+    }
   }).catch((err) => {
     setStatus(err.message);
   });

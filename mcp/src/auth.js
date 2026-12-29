@@ -31,7 +31,11 @@ function tokenMatches(expected, header) {
   return crypto.timingSafeEqual(given, want);
 }
 
-function originAllowed(origin) {
+function hostnameOf(value) {
+  return String(value || "").split(":")[0].replace(/^\[|\]$/g, "").toLowerCase();
+}
+
+function originAllowed(origin, requestHost) {
   if (!origin) return true;
   let url;
   try {
@@ -39,7 +43,16 @@ function originAllowed(origin) {
   } catch {
     return false;
   }
-  return url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "::1";
+  const host = url.hostname.toLowerCase();
+  if (host === "127.0.0.1" || host === "localhost" || host === "::1") return true;
+  if (requestHost && host === hostnameOf(requestHost)) return true;
+  const extra = String(process.env.MCP_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (extra.includes("*") || extra.includes(origin) || extra.includes(host)) return true;
+  if (process.env.MCP_ALLOW_TRYCLOUDFLARE === "1" && host.endsWith(".trycloudflare.com")) return true;
+  return false;
 }
 
 module.exports = { readToken, tokenMatches, originAllowed };

@@ -36,4 +36,9 @@ function readNamed(name) {
   return fs.readFileSync(full, "utf8");
 }
 
-module.exports = { documentDir, saveNamed, readNamed, NAME_RE };
+function listNamed() {
+  const dir = documentDir();
+  return fs.readdirSync(dir).filter((name) => NAME_RE.test(name)).sort();
+}
+
+module.exports = { documentDir, saveNamed, readNamed, listNamed, NAME_RE };

@@ -78,7 +78,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 .panels input[type="number"] { width: 5.5rem; }
 .hint { color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
 .layer-actions { display: flex; gap: 0.35rem; margin-bottom: 0.4rem; }
-#layer-list { list-style: none; margin: 0; padding: 0; }
+#layer-list, #library-list { list-style: none; margin: 0; padding: 0; }
+#library-list li {
+  padding: 0.35rem 0.4rem;
+  margin-bottom: 0.25rem;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#library-panel input[type="password"],
+#library-panel input[type="text"] {
+  width: 8.5rem;
+}
 #layer-list li {
   display: flex;
   justify-content: space-between;

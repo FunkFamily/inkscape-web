@@ -40,6 +40,8 @@ async function getBrowser() {
         "--disable-sync",
         "--disable-extensions",
         "--no-first-run",
+        "--proxy-server=http://127.0.0.1:9",
+        "--host-resolver-rules=MAP * ~NOTFOUND",
       ],
     });
   }

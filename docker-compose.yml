@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Plug-and-play stack: editor, MCP server, shared drawings.
+# Copy .env.example to .env, then: docker compose up -d
+
+name: inkscape-web
+
+services:
+  data-init:
+    image: busybox:1.36
+    user: "0:0"
+    restart: "no"
+    volumes:
+      - inkscape-data:/data
+    command: ["sh", "-c", "mkdir -p /data/documents && chown -R 1000:1000 /data && chmod 700 /data /data/documents"]
+
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${MCP_IMAGE:-ghcr.io/funkfamily/inkscape-web-mcp:local}
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "3333"
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      MCP_TOKEN_FILE: /data/mcp-token
+      MCP_DOCUMENT_DIR: /data/documents
+      MCP_DATA_DIR: /data
+      MCP_ALLOW_TRYCLOUDFLARE: ${MCP_ALLOW_TRYCLOUDFLARE:-0}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+      CHROME_PATH: /usr/bin/chromium
+    volumes:
+      - inkscape-data:/data
+    ports:
+      - "${MCP_PORT:-3333}:3333"
+    dns:
+      # The HTML renderer must not look up or reach the public internet.
+      - 127.0.0.1
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3333/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 25s
+
+  editor:
+    build:
+      context: .
+      dockerfile: docker/editor.Dockerfile
+    image: ${EDITOR_IMAGE:-ghcr.io/funkfamily/inkscape-web-editor:local}
+    restart: unless-stopped
+    depends_on:
+      mcp:
+        condition: service_healthy
+    ports:
+      - "${EDITOR_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+  tunnel-editor:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2024.12.2
+    restart: unless-stopped
+    depends_on:
+      editor:
+        condition: service_healthy
+    environment:
+      TUNNEL_TARGET: http://editor:8080
+      CLOUDFLARE_TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    command: ["tunnel", "--no-autoupdate", "--url", "http://editor:8080"]
+
+  tunnel-mcp:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2024.12.2
+    restart: unless-stopped
+    depends_on:
+      mcp:
+        condition: service_healthy
+    command: ["tunnel", "--no-autoupdate", "--url", "http://mcp:3333"]
+
+volumes:
+  inkscape-data:

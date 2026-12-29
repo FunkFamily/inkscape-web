@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Docker smoke
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install MCP browser helper
+        working-directory: mcp
+        run: npm install
+      - name: Install Chrome path for the editor check
+        run: |
+          if [ -x /usr/bin/google-chrome ]; then
+            echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"
+          elif [ -x /usr/bin/chromium-browser ]; then
+            echo "CHROME_PATH=/usr/bin/chromium-browser" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update
+            sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+            echo "CHROME_PATH=$(command -v chromium-browser || command -v chromium || command -v google-chrome)" >> "$GITHUB_ENV"
+          fi
+      - name: Run offline editor smoke test
+        run: node scripts/smoke-offline.mjs
+      - name: Run Compose smoke test
+        run: bash scripts/smoke-docker.sh
