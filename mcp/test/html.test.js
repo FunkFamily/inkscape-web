@@ -83,6 +83,44 @@ describe("apply_html", () => {
     assert.match(svg, /cx="20"/);
   });
 
+  it("turns a CSS gradient into a gradient fill", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:120px;height:60px;background:linear-gradient(90deg, #e85d4c, #4f8cc9)"></div>`,
+      mode: "replace", target: "new", width: 160, height: 100,
+    }, 23);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    assert.match(svg, /<linearGradient /);
+    assert.match(svg, /fill:url\(#htmlgrad/);
+    assert.match(svg, /<rect /);
+    assert.doesNotMatch(svg, /<image /);
+  });
+
+  it("turns a box shadow into an editable shadow object", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="margin:20px;width:80px;height:40px;background:#ffffff;box-shadow:6px 8px 0 #1b1b1b"></div>`,
+      mode: "replace", target: "new", width: 160, height: 120,
+    }, 24);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    const rects = svg.match(/<rect /g) || [];
+    assert.ok(rects.length >= 2, svg);
+    assert.match(svg, /fill:#1b1b1b|fill:rgb\(27, 27, 27\)/);
+  });
+
+  it("turns a data URI image into an image object", async () => {
+    const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<img src="${pixel}" width="24" height="24" alt="">`,
+      mode: "replace", target: "new", width: 80, height: 80,
+    }, 25);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    assert.match(svg, /<image /);
+    assert.match(svg, /data:image\/png;base64,/);
+    assert.doesNotMatch(svg, /<script/i);
+  });
+
   it("blocks script and external fetches", async () => {
     const res = await callTool(server.port, session, "apply_html", {
       html: MALICIOUS, mode: "replace", target: "new", width: 120, height: 80,

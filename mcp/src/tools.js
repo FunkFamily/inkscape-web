@@ -174,6 +174,131 @@ function flatten(nodes, out) {
   return out;
 }
 
+function splitComma(value) {
+  const parts = [];
+  let current = "";
+  let depth = 0;
+  for (const ch of String(value || "")) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth = Math.max(0, depth - 1);
+    if (ch === "," && depth === 0) {
+      if (current.trim()) parts.push(current.trim());
+      current = "";
+    } else current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function originPx(token, size) {
+  const value = String(token || "50%").trim();
+  if (value.endsWith("%")) return (parseFloat(value) / 100) * size;
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? n : size / 2;
+}
+
+function svgTransform(transform) {
+  if (!transform || !transform.css || !transform.box) return "";
+  const box = transform.box;
+  const parts = String(transform.origin || "50% 50%").trim().split(/\s+/);
+  const ox = box.x + originPx(parts[0], box.w);
+  const oy = box.y + originPx(parts[1] || "50%", box.h);
+  return `translate(${ox} ${oy}) ${transform.css} translate(${-ox} ${-oy})`;
+}
+
+function gradientDef(css, id) {
+  const inner = css.replace(/^[a-z-]+\(/i, "").replace(/\)$/, "");
+  const parts = splitComma(inner);
+  let stops = parts;
+  let angle = 180;
+  if (/^-?\d*\.?\d+deg$/i.test(parts[0]) || /^to\s+/i.test(parts[0])) {
+    const head = parts.shift();
+    if (/deg$/i.test(head)) angle = parseFloat(head);
+    else if (/to\s+right/i.test(head)) angle = 90;
+    else if (/to\s+left/i.test(head)) angle = 270;
+    else if (/to\s+top/i.test(head)) angle = 0;
+    else angle = 180;
+    stops = parts;
+  } else if (/^radial-gradient/i.test(css)) {
+    if (/^(circle|ellipse|closest|farthest|at\s)/i.test(parts[0])) parts.shift();
+    stops = parts;
+  }
+  const parsed = stops.map((stop, index) => {
+    const match = stop.match(/^(.*?)(?:\s+(-?\d*\.?\d+)%)?$/);
+    const color = (match ? match[1] : stop).trim();
+    const offset = match && match[2] != null ? Number(match[2]) : (stops.length === 1 ? 0 : (index / (stops.length - 1)) * 100);
+    return { color, offset };
+  });
+  const stopXml = parsed.map((stop) => `<stop offset="${stop.offset}%" stop-color="${stop.color}"/>`).join("");
+  if (/^radial-gradient/i.test(css)) {
+    return `<radialGradient id="${id}" cx="50%" cy="50%" r="50%">${stopXml}</radialGradient>`;
+  }
+  const rad = (angle * Math.PI) / 180;
+  const x = Math.sin(rad);
+  const y = -Math.cos(rad);
+  const x1 = 50 - x * 50;
+  const y1 = 50 - y * 50;
+  const x2 = 50 + x * 50;
+  const y2 = 50 + y * 50;
+  return `<linearGradient id="${id}" x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%">${stopXml}</linearGradient>`;
+}
+
+function applyTransform(engine, id, transform) {
+  const value = svgTransform(transform);
+  if (!value) return;
+  engine.select([id]);
+  engine.setTransform(value);
+}
+
+function paintRect(engine, item, created, seq) {
+  for (const shadow of item.shadows || []) {
+    const id = engine.addRect(
+      item.x + shadow.dx - shadow.spread,
+      item.y + shadow.dy - shadow.spread,
+      item.w + shadow.spread * 2,
+      item.h + shadow.spread * 2,
+    );
+    engine.select([id]);
+    engine.setFill(shadow.color || "rgba(0,0,0,0.35)");
+    engine.setStroke("none");
+    engine.setStrokeWidth(0);
+    engine.setOpacity(item.opacity == null ? 1 : item.opacity);
+    if (item.rx || item.ry) engine.setCornerRadius((item.rx || 0) + shadow.spread, (item.ry || item.rx || 0) + shadow.spread);
+    applyTransform(engine, id, item.transform);
+    created.push(id);
+    if (shadow.blur > 0) {
+      const filterId = "htmlblur" + seq.n++;
+      engine.importFragment(`<defs><filter id="${filterId}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${Math.max(0.1, shadow.blur / 2)}"/></filter></defs>`);
+    }
+  }
+
+  let fill = item.fill || "none";
+  const gradient = (item.backgrounds || []).find((layer) => layer.type === "gradient");
+  if (gradient) {
+    const gradId = "htmlgrad" + seq.n++;
+    engine.importFragment(`<defs>${gradientDef(gradient.css, gradId)}</defs>`);
+    fill = `url(#${gradId})`;
+  }
+  const id = engine.addRect(item.x, item.y, item.w, item.h);
+  engine.select([id]);
+  engine.setFill(fill);
+  engine.setStroke(item.stroke || "none");
+  engine.setStrokeWidth(item.strokeWidth || 0);
+  engine.setOpacity(item.opacity == null ? 1 : item.opacity);
+  if (item.rx || item.ry) engine.setCornerRadius(item.rx || 0, item.ry || item.rx || 0);
+  applyTransform(engine, id, item.transform);
+  created.push(id);
+
+  for (const layer of item.backgrounds || []) {
+    if (layer.type !== "image" || !/^data:image\//i.test(layer.href)) continue;
+    const ids = engine.importFragment(
+      `<image href="${layer.href}" x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" opacity="${item.opacity == null ? 1 : item.opacity}"/>`,
+    );
+    created.push(...ids);
+  }
+  return id;
+}
+
 function applyStyle(engine, args) {
   engine.select(args.ids);
   if (args.fill !== undefined) engine.setFill(args.fill);
@@ -314,18 +439,12 @@ async function callTool(engine, name, args) {
       engine.requireOpen();
       const rendered = await renderHtml(args.html, { width, height });
       const created = [];
+      const seq = { n: 1 };
       engine.beginUndo();
       try {
         for (const item of rendered.items) {
           if (item.kind === "rect") {
-            const id = engine.addRect(item.x, item.y, item.w, item.h);
-            engine.select([id]);
-            engine.setFill(item.fill || "none");
-            engine.setStroke(item.stroke || "none");
-            engine.setStrokeWidth(item.strokeWidth || 0);
-            engine.setOpacity(item.opacity == null ? 1 : item.opacity);
-            if (item.rx || item.ry) engine.setCornerRadius(item.rx || 0, item.ry || item.rx || 0);
-            created.push(id);
+            paintRect(engine, item, created, seq);
           } else if (item.kind === "text") {
             const id = engine.addText(item.x, item.y, item.text);
             engine.select([id]);
@@ -333,7 +452,17 @@ async function callTool(engine, name, args) {
             engine.setStroke("none");
             engine.setOpacity(item.opacity == null ? 1 : item.opacity);
             engine.setFont(item.fontSize || 16, item.fontFamily || "sans-serif");
+            applyTransform(engine, id, item.transform);
             created.push(id);
+          } else if (item.kind === "image") {
+            if (!/^data:image\//i.test(item.href || "")) {
+              rendered.warnings.push("An image was skipped because it was not a data: URI.");
+              continue;
+            }
+            const ids = engine.importFragment(
+              `<image href="${item.href}" x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" opacity="${item.opacity == null ? 1 : item.opacity}"/>`,
+            );
+            created.push(...ids);
           } else if (item.kind === "svg") {
             try {
               const ids = engine.importFragment(item.markup);

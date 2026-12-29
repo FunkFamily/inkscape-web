@@ -187,7 +187,7 @@ class DrawingEngine {
   importFragment(svg) {
     const ids = this.call("ink_engine_import_fragment", "string", ["number", "string"], [this.handle, svg]);
     if (!ids) throw new Error(this.lastError() || "could not import SVG");
-    return ids.split(",").filter(Boolean);
+    return ids.split(",").filter((id) => id && id !== "defs");
   }
 
   beginUndo() {

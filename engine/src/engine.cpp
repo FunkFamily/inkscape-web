@@ -1234,8 +1234,11 @@ const char *ink_engine_import_fragment(void *engine, const char *svg)
     auto append_node = [&](XmlNode const &node) {
         if (node.is_comment || node.is_text) return;
         std::string tag = local_name(node.name);
-        if (tag == "defs" || tag == "metadata" || tag == "title" || tag == "desc" || tag == "style" ||
-            tag == "script") {
+        if (tag == "defs") {
+            e->doc.preserved.push_back(node);
+            return;
+        }
+        if (tag == "metadata" || tag == "title" || tag == "desc" || tag == "style" || tag == "script") {
             return;
         }
         Object o = e->load_object(node);
@@ -1248,6 +1251,10 @@ const char *ink_engine_import_fragment(void *engine, const char *svg)
         append_node(root);
     }
     if (created.empty()) {
+        if (svg && std::string(svg).find("<defs") != std::string::npos) {
+            e->error.clear();
+            return remember_id(e, "defs");
+        }
         e->error = "SVG fragment had no drawable objects";
         return remember_id(e, "");
     }

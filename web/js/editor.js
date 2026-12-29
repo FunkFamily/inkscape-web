@@ -149,6 +149,13 @@
     page.setAttribute("width", state.width);
     page.setAttribute("height", state.height);
     scene.replaceChildren();
+    const saved = InkEngine.saveSvg();
+    const defsMatch = saved.match(/<defs[\s\S]*?<\/defs>/i);
+    if (defsMatch) {
+      const holder = svgEl("g", { "data-defs": "1" });
+      holder.innerHTML = defsMatch[0];
+      scene.appendChild(holder);
+    }
     (state.layers || []).forEach((layer) => drawObject(layer, scene));
     overlay.replaceChildren();
     if (tool === "node") {
