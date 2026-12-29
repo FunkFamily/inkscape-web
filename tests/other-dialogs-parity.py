@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Checks for the remaining Inkscape dialogs.
 
-These checks compare labels and some document results with desktop Inkscape.
-Passing them is not enough to mark a PARITY.md row as parity. A dialog is
-parity only when it does the same thing as desktop Inkscape.
+Every desktop comparison uses Inkscape 1.5-dev (5ebced1, 2026-11-26), the
+same build as the shared harness on PR #14. Checks against 1.2.2, 1.4.2, or
+1.4.4 do not count. Passing these checks is not enough to mark a PARITY.md
+row as parity. A dialog is parity only when it does the same thing as
+desktop Inkscape. Label checks alone do not count.
 """
 from __future__ import annotations
 
@@ -66,13 +68,48 @@ def check_source() -> None:
     print("source keys ok:", len(OWNED))
 
 
+def inkscape_out(args: list[str]) -> str:
+    raw = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL)
+    lines = [line.strip() for line in raw.splitlines() if line.strip() and not line.startswith("GST_")]
+    return lines[-1] if lines else ""
+
+
+BASELINE = "Inkscape 1.5-dev (5ebced1, 2026-11-26)"
+REJECTED = ("1.2.2", "1.4.2", "1.4.4")
+
+
 def desktop_inkscape() -> str:
-    exe = shutil.which("inkscape")
-    if not exe:
-        fail("desktop Inkscape is required for these parity tests")
-    version = subprocess.check_output([exe, "--version"], text=True).strip()
-    print("desktop:", version)
-    return exe
+    candidates = []
+    env_bin = os.environ.get("INKSCAPE_BIN")
+    if env_bin:
+        candidates.append(Path(env_bin))
+    candidates.extend(
+        [
+            Path("/tmp/inkscape-app/squashfs-root/AppRun"),
+            Path("/tmp/inkscape-app/Inkscape-5ebced1.AppImage"),
+            Path(shutil.which("inkscape") or ""),
+        ]
+    )
+    rejected = []
+    for path in candidates:
+        if not path or not path.exists():
+            continue
+        version = inkscape_out([str(path), "--version"])
+        if any(bad in version for bad in REJECTED) or "1.5" not in version or "5ebced1" not in version:
+            rejected.append(version or str(path))
+            if env_bin and Path(env_bin) == path:
+                fail("INKSCAPE_BIN is not the 1.5 baseline: " + (version or str(path)))
+            continue
+        print("desktop:", version)
+        print("baseline:", BASELINE)
+        return str(path)
+    fail(
+        "dialog checks must use "
+        + BASELINE
+        + ". Rejected: "
+        + (", ".join(rejected) if rejected else "no Inkscape 1.5 binary found")
+    )
+    return ""
 
 
 def desktop_checks(inkscape: str) -> dict:
@@ -97,8 +134,8 @@ def desktop_checks(inkscape: str) -> dict:
         page_text = exported_page.read_text(encoding="utf-8", errors="replace")
         width = (re.search(r'\bwidth="([^"]+)"', page_text) or [None, ""])[1]
         height = (re.search(r'\bheight="([^"]+)"', page_text) or [None, ""])[1]
-        query_w = subprocess.check_output([inkscape, "--query-width", str(svg)], text=True).strip()
-        query_h = subprocess.check_output([inkscape, "--query-height", str(svg)], text=True).strip()
+        query_w = inkscape_out([inkscape, "--query-width", str(svg)])
+        query_h = inkscape_out([inkscape, "--query-height", str(svg)])
         out["query"] = {"width": width, "height": height, "drawingWidth": query_w, "drawingHeight": query_h}
         replaced = Path(tmp) / "replaced.svg"
         # Desktop Inkscape can rewrite text through a plain SVG export after we edit the file
@@ -115,12 +152,60 @@ def desktop_checks(inkscape: str) -> dict:
         out["replace"] = {"hasThe": "Hello the world" in plain, "hasTeh": "teh" in plain}
         fill_svg = Path(tmp) / "fill.svg"
         subprocess.check_call(
-            [inkscape, str(svg), "--export-plain-svg", f"--export-filename={fill_svg}"],
+            [
+                inkscape,
+                str(svg),
+                "--actions=select-by-id:r1;object-set-property:fill,#000000",
+                "--export-plain-svg",
+                f"--export-filename={fill_svg}",
+            ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         fill_text = fill_svg.read_text(encoding="utf-8", errors="replace")
-        out["fill"] = {"red": "#ff0000" in fill_text or "rgb(255,0,0)" in fill_text.replace(" ", "") or "fill:#ff0000" in fill_text.replace(" ", "")}
+        out["fill"] = {
+            "black": "#000000" in fill_text or "fill:#000000" in fill_text.replace(" ", ""),
+            "plain": fill_text,
+        }
+        a4 = Path(tmp) / "a4.svg"
+        a4.write_text(
+            """<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 793.7007874015748 1122.5196850393702">
+  <rect id="r1" x="10" y="10" width="40" height="20"/>
+</svg>
+""",
+            encoding="utf-8",
+        )
+        a4_plain = Path(tmp) / "a4-plain.svg"
+        subprocess.check_call(
+            [inkscape, str(a4), "--export-plain-svg", f"--export-filename={a4_plain}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        a4_text = a4_plain.read_text(encoding="utf-8", errors="replace")
+        out["a4"] = {
+            "width": (re.search(r'\bwidth="([^"]+)"', a4_text) or [None, ""])[1],
+            "height": (re.search(r'\bheight="([^"]+)"', a4_text) or [None, ""])[1],
+        }
+        titled = Path(tmp) / "title.svg"
+        titled.write_text(
+            """<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="200" height="100">
+  <rect id="r1" x="10" y="10" width="40" height="20" inkscape:label="ParityRect">
+    <title>A title</title>
+  </rect>
+</svg>
+""",
+            encoding="utf-8",
+        )
+        titled_plain = Path(tmp) / "title-plain.svg"
+        subprocess.check_call(
+            [inkscape, str(titled), "--export-plain-svg", f"--export-filename={titled_plain}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        titled_text = titled_plain.read_text(encoding="utf-8", errors="replace")
+        out["object"] = {"label": "ParityRect" in titled_text, "title": "A title" in titled_text}
     return out
 
 
@@ -323,6 +408,21 @@ def main() -> int:
 
     results = web.get("results") or {}
     behavior = web.get("behavior") or {}
+    a4 = behavior.get("a4") or {}
+    if a4.get("svg"):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "web-a4.svg"
+            path.write_text(a4["svg"], encoding="utf-8")
+            exported = Path(tmp) / "web-a4-plain.svg"
+            subprocess.check_call(
+                [inkscape, str(path), "--export-plain-svg", f"--export-filename={exported}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            plain = exported.read_text(encoding="utf-8", errors="replace")
+            a4["exportWidth"] = (re.search(r'\bwidth="([^"]+)"', plain) or [None, ""])[1]
+            a4["exportHeight"] = (re.search(r'\bheight="([^"]+)"', plain) or [None, ""])[1]
+        behavior["a4"] = a4
     passed = []
     failed = []
     for key in OWNED:
@@ -334,17 +434,29 @@ def main() -> int:
             ok = ok and str(size.get("width")).startswith("400") and str(size.get("height")).startswith("300")
             desk_w = str(desktop["query"]["width"])
             ok = ok and (desk_w.startswith("400") or desk_w.startswith("400.0"))
+            a4 = behavior.get("a4") or {}
+            ok = ok and str(a4.get("width") or "") == "210mm"
+            ok = ok and str(a4.get("height") or "") == "297mm"
+            ok = ok and str(a4.get("exportWidth") or "") == "210mm"
+            ok = ok and str((desktop.get("a4") or {}).get("width") or "") == "210mm"
         if key == "Find":
-            ok = ok and bool((behavior.get("findReplace") or {}).get("hasThe"))
+            found = behavior.get("findReplace") or {}
+            ok = ok and bool(found.get("hasThe")) and bool(found.get("selected"))
             ok = ok and bool(desktop["replace"]["hasThe"])
         if key == "Text":
             tf = behavior.get("textFont") or {}
             ok = ok and tf.get("family") == "serif" and float(tf.get("size") or 0) == 32
         if key == "Swatches":
-            ok = ok and bool(behavior.get("swatchFill"))
+            fill = str(behavior.get("swatchFill") or "").lower()
+            ok = ok and fill in {"#000000", "#000", "black"}
+            ok = ok and bool((desktop.get("fill") or {}).get("black"))
         if key == "ObjectProperties":
             props = behavior.get("objectProps") or {}
-            ok = ok and bool(props.get("label"))
+            ok = ok and bool(props.get("label")) and bool(props.get("title"))
+            ok = ok and bool((desktop.get("object") or {}).get("title"))
+        if key == "XMLEditor":
+            xml = behavior.get("xml") or {}
+            ok = ok and bool(xml.get("hasSvg")) and bool(xml.get("attrSet"))
         if key == "CloneTiler":
             clones = behavior.get("tiledClones") or {}
             ok = ok and int(clones.get("uses") or 0) >= 3 and bool(clones.get("tiled"))
@@ -354,6 +466,20 @@ def main() -> int:
         if key == "Spellcheck":
             banner = ((behavior.get("spell") or {}).get("banner") or "").lower()
             ok = ok and ("teh" in banner or "dictionary" in banner)
+            ok = ok and bool((behavior.get("spellAccept") or {}).get("replaced"))
+        if key == "SVGFonts":
+            ok = ok and bool((behavior.get("svgFonts") or {}).get("hasFont"))
+        if key == "Selectors":
+            sel = behavior.get("selectors") or {}
+            ok = ok and bool(sel.get("hasRule"))
+        if key == "Symbols":
+            ok = ok and bool((behavior.get("symbols") or {}).get("stamped"))
+        if key == "DocumentResources":
+            ok = ok and bool((behavior.get("resources") or {}).get("listed"))
+        if key == "IconPreview":
+            ok = ok and int((behavior.get("iconPreview") or {}).get("sizes") or 0) >= 7
+        if key == "Preferences":
+            ok = ok and str((behavior.get("prefs") or {}).get("nudge") or "") == "4"
         (passed if ok else failed).append(key)
         status = "checks passed" if ok else "checks failed"
         extra = ""
@@ -362,6 +488,8 @@ def main() -> int:
         print(f"{key}: {status}{extra}")
 
     summary = {
+        "baseline": BASELINE,
+        "desktop_version": inkscape_out([inkscape, "--version"]),
         "owned": len(OWNED),
         "checks_passed": len(passed),
         "checks_failed": len(failed),
@@ -370,7 +498,7 @@ def main() -> int:
         "desktop": desktop,
         "behavior": behavior,
     }
-    print(json.dumps({k: summary[k] for k in ("owned", "checks_passed", "checks_failed", "passed", "failed")}, indent=2))
+    print(json.dumps({k: summary[k] for k in ("baseline", "desktop_version", "owned", "checks_passed", "checks_failed", "passed", "failed")}, indent=2))
     (ROOT / "tests" / "other-dialogs-last.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return 0 if not failed else 1
 

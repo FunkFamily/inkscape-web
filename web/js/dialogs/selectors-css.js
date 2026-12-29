@@ -107,6 +107,21 @@
       if (!rule) return;
       rule.body = (rule.body ? rule.body.replace(/;?\s*$/, "; ") : "") + prop + ": " + val;
       await writeCss(rulesToCss(rules));
+      if (selected.startsWith(".")) {
+        const cls = selected.slice(1).split(/[.\s:#\[]/)[0];
+        const ids = D.selectedIds();
+        if (cls && ids.length) {
+          await D.mutateSvg((doc) => {
+            ids.forEach((id) => {
+              const node = doc.getElementById(id);
+              if (!node) return;
+              const current = (node.getAttribute("class") || "").split(/\s+/).filter(Boolean);
+              if (!current.includes(cls)) current.push(cls);
+              node.setAttribute("class", current.join(" "));
+            });
+          });
+        }
+      }
       refresh();
     };
 

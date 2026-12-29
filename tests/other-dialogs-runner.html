@@ -107,12 +107,23 @@
     const behavior = {};
 
     await openDialog(win, "document");
+    doc.getElementById("doc-units").value = "px";
     doc.getElementById("doc-width").value = "400";
     doc.getElementById("doc-height").value = "300";
     doc.getElementById("doc-apply").click();
-    await sleep(200);
+    await sleep(250);
     let svg = await win.InkEngine.saveSvg();
     behavior.documentSize = { width: /width="([^"]+)"/.exec(svg)[1], height: /height="([^"]+)"/.exec(svg)[1] };
+    doc.getElementById("doc-format").value = "A4";
+    doc.getElementById("doc-format").dispatchEvent(new Event("change"));
+    doc.getElementById("doc-apply").click();
+    await sleep(250);
+    svg = await win.InkEngine.saveSvg();
+    behavior.a4 = {
+      width: /(?:^|\s)width="([^"]+)"/.exec(svg)[1],
+      height: /(?:^|\s)height="([^"]+)"/.exec(svg)[1],
+      svg,
+    };
 
     await win.InkEngine.call("select", (await win.InkEngine.refreshState()).selection[0] || "", 0);
     await win.InkEngine.run("selectAll");
@@ -123,8 +134,11 @@
       await win.InkEditor.syncFromEngine();
     }
     await openDialog(win, "swatches");
-    await sleep(200);
-    const swatch = doc.querySelector("#swatch-grid .swatch");
+    for (let i = 0; i < 30; i++) {
+      if (doc.querySelector('#swatch-grid .swatch[data-color="#000000"], #swatch-grid .swatch')) break;
+      await sleep(100);
+    }
+    const swatch = doc.querySelector('#swatch-grid .swatch[data-color="#000000"]') || doc.querySelector("#swatch-grid .swatch");
     if (swatch) swatch.click();
     await sleep(150);
     svg = await win.InkEngine.saveSvg();
@@ -162,7 +176,11 @@
     doc.getElementById("find-replace-go").click();
     await sleep(200);
     svg = await win.InkEngine.saveSvg();
-    behavior.findReplace = { hasThe: svg.includes("Hello the world") || svg.includes(">Hello the world<") || svg.includes("Hello the world"), svgHasTeh: svg.includes("teh") };
+    behavior.findReplace = {
+      hasThe: svg.includes("Hello the world"),
+      svgHasTeh: svg.includes("teh"),
+      selected: (win.InkEditor.state().selection || []).length > 0,
+    };
 
     if (rect) {
       await win.InkEngine.call("select", rect.id, 0);
@@ -191,11 +209,88 @@
 
     await openDialog(win, "xml");
     await sleep(100);
-    behavior.xml = { hasSvg: dialogText(doc, "xml").includes("svg") || !!doc.querySelector("#xml-tree li") };
+    const xmlItem = Array.from(doc.querySelectorAll("#xml-tree li")).find((li) => (li.textContent || "").includes("rect"));
+    if (xmlItem) xmlItem.click();
+    await sleep(80);
+    doc.getElementById("xml-attr-name").value = "data-parity";
+    doc.getElementById("xml-attr-value").value = "yes";
+    doc.getElementById("xml-attr-set").click();
+    await sleep(200);
+    svg = await win.InkEngine.saveSvg();
+    behavior.xml = {
+      hasSvg: dialogText(doc, "xml").includes("svg") || !!doc.querySelector("#xml-tree li"),
+      attrSet: svg.includes('data-parity="yes"'),
+    };
 
     await openDialog(win, "extensions");
     doc.getElementById("eg-run").click();
     behavior.extensions = { note: doc.getElementById("eg-info").textContent };
+
+    await openDialog(win, "svgfonts");
+    doc.getElementById("sf-setup").click();
+    await sleep(200);
+    svg = await win.InkEngine.saveSvg();
+    behavior.svgFonts = { hasFont: svg.includes("<font") && svg.includes("SVGFont") };
+
+    if (rect) {
+      await win.InkEngine.call("select", rect.id, 0);
+      await win.InkEditor.syncFromEngine();
+    }
+    await openDialog(win, "selectors");
+    doc.getElementById("css-add").click = doc.getElementById("css-add").click;
+    const addCss = doc.getElementById("css-add");
+    const oldPrompt = win.prompt;
+    win.prompt = () => ".parity";
+    addCss.click();
+    win.prompt = oldPrompt;
+    await sleep(150);
+    doc.getElementById("css-prop").value = "fill";
+    doc.getElementById("css-val").value = "#112233";
+    doc.getElementById("css-apply").click();
+    await sleep(200);
+    svg = await win.InkEngine.saveSvg();
+    behavior.selectors = { hasRule: svg.includes(".parity") && svg.includes("#112233"), hasClass: svg.includes('class="parity"') || svg.includes("parity") };
+
+    await openDialog(win, "spellcheck");
+    doc.getElementById("spell-start").click();
+    for (let i = 0; i < 20; i++) {
+      const banner = doc.getElementById("spell-banner").textContent || "";
+      if (banner && !/Checking|Press Start/.test(banner)) break;
+      await sleep(150);
+    }
+    const firstSug = doc.querySelector("#spell-suggestions li");
+    if (firstSug) firstSug.click();
+    doc.getElementById("spell-accept").click();
+    await sleep(200);
+    svg = await win.InkEngine.saveSvg();
+    behavior.spellAccept = { replaced: !svg.includes("teh") };
+
+    await openDialog(win, "symbols");
+    await sleep(300);
+    const tile = doc.querySelector("#sym-grid .sym-tile");
+    if (tile) tile.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await sleep(250);
+    svg = await win.InkEngine.saveSvg();
+    behavior.symbols = { stamped: svg.includes("<use") };
+
+    await openDialog(win, "resources");
+    await sleep(150);
+    behavior.resources = { listed: !!doc.querySelector("#res-kinds li") };
+
+    await openDialog(win, "iconpreview");
+    await sleep(200);
+    behavior.iconPreview = { sizes: doc.querySelectorAll("#icon-sizes canvas").length };
+
+    await openDialog(win, "prefs");
+    const steps = Array.from(doc.querySelectorAll("#pref-tree li")).find((li) => li.dataset.page === "steps");
+    if (steps) steps.click();
+    await sleep(80);
+    const nudge = doc.getElementById("pref-nudge");
+    if (nudge) nudge.value = "4";
+    const prefApply = doc.getElementById("pref-apply");
+    if (prefApply) prefApply.click();
+    await sleep(80);
+    behavior.prefs = { nudge: win.localStorage.getItem("inkscape-web-nudge") };
 
     const out = { results, behavior, svg: await win.InkEngine.saveSvg() };
     document.getElementById("parity-out").textContent = JSON.stringify(out);

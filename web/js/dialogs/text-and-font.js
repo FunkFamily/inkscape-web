@@ -1,4 +1,4 @@
-/* Text and Font dialog. Follows Inkscape share/ui/dialog-text-edit.glade.
+/* Text and Font dialog. Apply writes the same text style Inkscape's TextEdit does.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 (function () {
@@ -47,14 +47,12 @@
   D.ready(() => {
     const root = document.querySelector('[data-dialog="textfont"]');
     D.tabs(root, "tf");
-    const families = [];
 
     function availableFonts() {
       const set = new Set(["sans-serif", "serif", "monospace", "cursive", "fantasy"]);
       if (document.fonts && document.fonts.forEach) {
         document.fonts.forEach((f) => set.add(f.family.replace(/["']/g, "")));
       }
-      ["Inter", "Noto Sans", "Noto Serif", "DejaVu Sans", "Liberation Sans"].forEach((f) => set.add(f));
       return Array.from(set).sort((a, b) => a.localeCompare(b));
     }
 
@@ -63,8 +61,7 @@
       const sel = document.getElementById("tf-family");
       const current = sel.value;
       sel.replaceChildren();
-      families.splice(0, families.length, ...availableFonts());
-      families.filter((f) => !q || f.toLowerCase().includes(q)).forEach((f) => {
+      availableFonts().filter((f) => !q || f.toLowerCase().includes(q)).forEach((f) => {
         const opt = document.createElement("option");
         opt.value = f;
         opt.textContent = f;
@@ -73,16 +70,29 @@
       });
       if (current) sel.value = current;
       document.getElementById("tf-count").textContent = sel.options.length + " fonts";
+      const preview = document.getElementById("tf-text").value || SAMPLE;
+      document.getElementById("tf-preview").textContent = preview;
       document.getElementById("tf-preview").style.fontFamily = sel.value || "sans-serif";
+      document.getElementById("tf-preview2").textContent = preview;
     }
 
     function fillFromSelection() {
-      const obj = D.selectedObjects().find((o) => o.type === "text") || D.selectedObjects()[0];
+      const texts = D.selectedObjects().filter((o) => o.type === "text");
+      const obj = texts[0];
       if (!obj) return;
       if (obj.fontFamily) document.getElementById("tf-family").value = obj.fontFamily;
       if (obj.fontSize) document.getElementById("tf-size").value = obj.fontSize;
-      if (obj.type === "text") document.getElementById("tf-text").value = obj.text || "";
-      document.getElementById("tf-preview").style.fontFamily = document.getElementById("tf-family").value;
+      document.getElementById("tf-text").value = obj.text || "";
+      renderFonts();
+    }
+
+    function featureSettings() {
+      const feats = [];
+      feats.push(document.getElementById("tf-liga").checked ? "'liga' 1" : "'liga' 0");
+      feats.push(document.getElementById("tf-kern").checked ? "'kern' 1" : "'kern' 0");
+      if (document.getElementById("tf-smcp").checked) feats.push("'smcp' 1");
+      if (document.getElementById("tf-onum").checked) feats.push("'onum' 1");
+      return feats.join(", ");
     }
 
     async function apply() {
@@ -90,24 +100,31 @@
       const size = Number(document.getElementById("tf-size").value) || 24;
       const text = document.getElementById("tf-text").value;
       const style = document.getElementById("tf-style").value;
-      await InkEngine.run("setFont", family, text, size);
-      if (style.includes("italic")) await InkEngine.run("setAttr", "font-style", "italic");
-      else await InkEngine.run("setAttr", "font-style", "normal");
-      if (style.includes("bold")) await InkEngine.run("setAttr", "font-weight", "bold");
-      else await InkEngine.run("setAttr", "font-weight", "normal");
-      const feats = [];
-      if (!document.getElementById("tf-liga").checked) feats.push("'liga' 0");
-      if (!document.getElementById("tf-kern").checked) feats.push("'kern' 0");
-      if (document.getElementById("tf-smcp").checked) feats.push("'smcp' 1");
-      if (document.getElementById("tf-onum").checked) feats.push("'onum' 1");
-      if (feats.length) await InkEngine.run("setAttr", "font-feature-settings", feats.join(", "));
+      const texts = D.selectedObjects().filter((o) => o.type === "text");
+      if (!texts.length) {
+        localStorage.setItem("inkscape-web-text-default", JSON.stringify({ family, size, style }));
+        return;
+      }
+      const ids = texts.map((o) => o.id);
+      await D.mutateSvg((doc) => {
+        ids.forEach((id, i) => {
+          const node = doc.getElementById(id);
+          if (!node) return;
+          node.setAttribute("font-family", family);
+          node.setAttribute("font-size", String(size));
+          node.setAttribute("font-style", style.includes("italic") ? "italic" : "normal");
+          node.setAttribute("font-weight", style.includes("bold") ? "bold" : "normal");
+          node.setAttribute("font-feature-settings", featureSettings());
+          if (texts.length === 1) node.textContent = text;
+        });
+      });
+      await InkEngine.call("select", ids.join(","), 0);
       await D.editor().syncFromEngine();
     }
 
     document.getElementById("tf-search").oninput = renderFonts;
-    document.getElementById("tf-family").onchange = () => {
-      document.getElementById("tf-preview").style.fontFamily = document.getElementById("tf-family").value;
-    };
+    document.getElementById("tf-family").onchange = renderFonts;
+    document.getElementById("tf-text").oninput = renderFonts;
     document.getElementById("tf-apply").onclick = apply;
     document.getElementById("tf-default").onclick = async () => {
       localStorage.setItem("inkscape-web-text-default", JSON.stringify({
@@ -118,8 +135,8 @@
       await apply();
     };
     document.getElementById("tf-collections").onclick = () => {
-      const btn = document.querySelector('.dialog-strip [data-dialog="fontcollections"]');
-      if (btn) btn.click();
+      const menu = Array.from(document.querySelectorAll(".menu-nav button")).find((b) => b.textContent.trim() === "Text");
+      if (menu) menu.click();
     };
 
     renderFonts();

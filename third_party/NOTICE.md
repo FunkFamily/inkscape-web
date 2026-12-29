@@ -34,7 +34,7 @@ It is GPL-3.0-or-later like the rest of this repository.
 
 Taken from the installed Inkscape data files that match the desktop editor:
 
-- `web/share/palettes/inkscape.gpl` — Inkscape default palette
+- `web/share/palettes/*.gpl` — stock palettes shipped with Inkscape, including the default palette
 - `web/share/symbols/*.svg` — stock symbol sets shipped with Inkscape
 
 These files keep Inkscape's copyright and stay under the GPL. The Aiga symbol

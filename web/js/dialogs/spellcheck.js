@@ -123,7 +123,8 @@
     };
     document.getElementById("spell-accept").onclick = async () => {
       if (!current) return;
-      const chosen = document.querySelector("#spell-suggestions li.current");
+      let chosen = document.querySelector("#spell-suggestions li.current");
+      if (!chosen) chosen = document.querySelector("#spell-suggestions li");
       if (!chosen) return;
       const obj = D.editor().scene.byId.get(current.id);
       if (obj && obj.text) {

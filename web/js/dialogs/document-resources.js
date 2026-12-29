@@ -118,11 +118,15 @@
     };
     document.getElementById("res-vacuum").onclick = async () => {
       await D.mutateSvg((doc) => {
-        const used = doc.documentElement.outerHTML;
-        doc.querySelectorAll("defs [id]").forEach((node) => {
-          const id = node.getAttribute("id");
-          const refs = used.split(id).length - 1;
-          if (refs <= 1) node.remove();
+        const ids = Array.from(doc.querySelectorAll("defs [id]")).map((node) => node.getAttribute("id")).filter(Boolean);
+        ids.forEach((id) => {
+          const node = doc.getElementById(id);
+          if (!node || !node.closest("defs")) return;
+          const clone = doc.documentElement.cloneNode(true);
+          const self = clone.querySelector("#" + CSS.escape(id));
+          if (self) self.remove();
+          const hay = clone.outerHTML;
+          if (!hay.includes("#" + id) && !hay.includes("url(#" + id + ")")) node.remove();
         });
       });
       refresh();

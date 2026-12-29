@@ -126,17 +126,39 @@
     async function applyMeta() {
       const obj = current();
       if (!obj) return;
-      D.setTitle(obj.id, document.getElementById("op-title").value);
-      D.setDesc(obj.id, document.getElementById("op-desc").value);
-      D.setLabel(obj.id, document.getElementById("op-label").value);
-      await InkEngine.run("setAttr", "label", document.getElementById("op-label").value);
-      await InkEngine.run("setAttr", "visible", document.getElementById("op-hide").checked ? "false" : "true");
-      INTERACT.forEach(async () => {});
-      for (const [, attr] of INTERACT) {
-        const input = document.querySelector(`[data-op-event="${attr}"]`);
-        await InkEngine.run("setAttr", attr, input.value);
-      }
-      await ed.syncFromEngine();
+      const title = document.getElementById("op-title").value;
+      const desc = document.getElementById("op-desc").value;
+      const label = document.getElementById("op-label").value;
+      D.setTitle(obj.id, title);
+      D.setDesc(obj.id, desc);
+      D.setLabel(obj.id, label);
+      await D.mutateSvg((doc) => {
+        const node = doc.getElementById(obj.id);
+        if (!node) return;
+        if (label) node.setAttribute("inkscape:label", label);
+        else node.removeAttribute("inkscape:label");
+        if (document.getElementById("op-hide").checked) node.setAttribute("display", "none");
+        else node.removeAttribute("display");
+        INTERACT.forEach(([, attr]) => {
+          const input = document.querySelector(`[data-op-event="${attr}"]`);
+          if (input.value) node.setAttribute(attr, input.value);
+          else node.removeAttribute(attr);
+        });
+        function setKid(name, value) {
+          let kid = Array.from(node.children).find((c) => c.localName === name);
+          if (!value) {
+            if (kid) kid.remove();
+            return;
+          }
+          if (!kid) {
+            kid = doc.createElementNS("http://www.w3.org/2000/svg", name);
+            node.insertBefore(kid, node.firstChild);
+          }
+          kid.textContent = value;
+        }
+        setKid("title", title);
+        setKid("desc", desc);
+      });
     }
 
     ["op-title", "op-desc", "op-label", "op-hide"].forEach((id) => {
@@ -149,8 +171,12 @@
     document.getElementById("op-lock").onclick = async () => {
       const obj = current();
       if (!obj) return;
-      await InkEngine.run("setAttr", "locked", obj.locked ? "false" : "true");
-      await ed.syncFromEngine();
+      await D.mutateSvg((doc) => {
+        const node = doc.getElementById(obj.id);
+        if (!node) return;
+        if (obj.locked) node.removeAttribute("sodipodi:insensitive");
+        else node.setAttribute("sodipodi:insensitive", "true");
+      });
     };
 
     async function applyBox(round) {

@@ -1,8 +1,35 @@
-/* Swatches dialog. Follows Inkscape share/ui/dialog-swatches.glade and swatches.cpp.
+/* Swatches dialog. Click sets fill, Shift-click or right-click sets stroke,
+ * matching Inkscape src/ui/dialog/color-item.cpp and swatches.cpp.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 (function () {
   const D = window.InkDialogs;
+  const PALETTE_FILES = [
+    ["Inkscape default", "inkscape.gpl"],
+    ["Android icon palette", "Android-icon-palette.gpl"],
+    ["Blues", "Blues.gpl"],
+    ["Bootstrap 5", "Bootstrap5.gpl"],
+    ["Echo", "echo-palette.gpl"],
+    ["GNOME HIG", "GNOME_HIG.gpl"],
+    ["Gold", "Gold.gpl"],
+    ["Gray", "Gray.gpl"],
+    ["Greens", "Greens.gpl"],
+    ["Hilite", "Hilite.gpl"],
+    ["Khaki", "Khaki.gpl"],
+    ["LaTeX Beamer", "LaTeX-Beamer.gpl"],
+    ["MATLAB Jet", "MATLAB-Jet-72.gpl"],
+    ["Munsell", "MunsellChart.gpl"],
+    ["Reds", "Reds.gpl"],
+    ["Royal", "Royal.gpl"],
+    ["SVG", "svg.gpl"],
+    ["Tango", "Tango-Palette.gpl"],
+    ["Topographic", "Topographic.gpl"],
+    ["Ubuntu", "Ubuntu.gpl"],
+    ["Web hex", "webhex.gpl"],
+    ["Web safe", "websafe22.gpl"],
+    ["Windows XP", "windowsXP.gpl"],
+  ];
+
   D.register("swatches", `
     <div class="swatch-head">
       <label class="swatch-fill-label" id="swatch-fill-label" hidden>Swatch fill</label>
@@ -18,13 +45,20 @@
       <label class="check"><input type="checkbox" id="swatch-names"> Show colors with names</label>
       <label class="check"><input type="checkbox" id="swatch-grid-mode" checked> Show colors in a grid</label>
     </div>
-    <p class="hint">Click a swatch to set fill. Shift-click sets stroke.</p>
+    <p class="hint">Click to set fill, Shift+click to set stroke</p>
   `);
 
   D.ready(() => {
-    const palettes = { "Inkscape default": [] };
+    const palettes = { "Document swatches": [] };
     let current = "Inkscape default";
     let selected = null;
+
+    async function applyColor(hex, stroke) {
+      if (!D.selectedIds().length) return;
+      if (stroke) await InkEngine.call("setStroke", hex);
+      else await InkEngine.call("setFill", hex);
+      await D.editor().syncFromEngine();
+    }
 
     function render() {
       const q = (document.getElementById("swatch-search").value || "").toLowerCase();
@@ -39,13 +73,18 @@
         b.type = "button";
         b.className = "swatch" + (selected === sw ? " selected" : "");
         b.style.background = sw.hex;
-        b.title = sw.name || sw.hex;
+        b.title = "Color: " + (sw.name || sw.hex) + "; Click to set fill, Shift+click to set stroke";
+        b.dataset.color = sw.hex;
         if (names) b.textContent = sw.name || sw.hex;
         b.addEventListener("click", async (evt) => {
           selected = sw;
-          if (evt.shiftKey) await InkEngine.call("setStroke", sw.hex);
-          else await InkEngine.call("setFill", sw.hex);
-          await D.editor().syncFromEngine();
+          await applyColor(sw.hex, evt.shiftKey);
+          render();
+        });
+        b.addEventListener("contextmenu", async (evt) => {
+          evt.preventDefault();
+          selected = sw;
+          await applyColor(sw.hex, true);
           render();
         });
         grid.appendChild(b);
@@ -68,23 +107,20 @@
       const svg = await D.readSvg();
       const doc = D.parseSvg(svg);
       const colors = [];
-      doc.querySelectorAll("solidColor, inkscape\\\\:swatch, [inkscape\\:swatch]").forEach((node) => {
-        const hex = node.getAttribute("solid-color") || node.getAttribute("inkscape:swatch") || "#000000";
+      doc.querySelectorAll("solidColor").forEach((node) => {
+        const hex = node.getAttribute("solid-color") || "#000000";
         colors.push({ hex, name: node.getAttribute("inkscape:label") || node.getAttribute("id") || hex });
       });
       palettes["Document swatches"] = colors;
     }
 
-    D.loadText("share/palettes/inkscape.gpl").then((text) => {
-      palettes["Inkscape default"] = D.parseGpl(text);
-      fillSelect();
-      render();
-    }).catch(() => {
-      palettes["Inkscape default"] = [
-        { hex: "#000000", name: "Black" },
-        { hex: "#ffffff", name: "White" },
-        { hex: "#ff0000", name: "Red" },
-      ];
+    Promise.all(PALETTE_FILES.map(async ([name, file]) => {
+      try {
+        palettes[name] = D.parseGpl(await D.loadText("share/palettes/" + file));
+      } catch (err) {
+        palettes[name] = [];
+      }
+    })).then(() => {
       fillSelect();
       render();
     });
@@ -100,8 +136,7 @@
     document.getElementById("swatch-open").onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      const text = await file.text();
-      palettes[file.name] = D.parseGpl(text);
+      palettes[file.name] = D.parseGpl(await file.text());
       current = file.name;
       fillSelect();
       render();
@@ -109,10 +144,7 @@
 
     document.getElementById("swatch-new").onclick = async () => {
       const objs = D.selectedObjects();
-      const hex = (objs[0] && objs[0].fill) || "#000000";
-      if (!palettes["Document swatches"]) palettes["Document swatches"] = [];
-      palettes["Document swatches"].push({ hex, name: hex });
-      current = "Document swatches";
+      const hex = (objs[0] && objs[0].fill && objs[0].fill !== "none") ? objs[0].fill : "#000000";
       await D.mutateSvg((doc) => {
         let defs = doc.querySelector("defs");
         if (!defs) {
@@ -122,17 +154,26 @@
         const sw = doc.createElementNS("http://www.w3.org/2000/svg", "solidColor");
         sw.setAttribute("id", "swatch" + Date.now());
         sw.setAttribute("solid-color", hex);
+        sw.setAttribute("inkscape:label", hex);
         sw.setAttribute("inkscape:swatch", "solid");
         defs.appendChild(sw);
       });
+      await loadDocumentSwatches();
+      current = "Document swatches";
       fillSelect();
       render();
     };
 
-    document.getElementById("swatch-del").onclick = () => {
-      if (!selected) return;
-      palettes[current] = (palettes[current] || []).filter((s) => s !== selected);
+    document.getElementById("swatch-del").onclick = async () => {
+      if (!selected || current !== "Document swatches") return;
+      const hex = selected.hex;
+      await D.mutateSvg((doc) => {
+        doc.querySelectorAll("solidColor").forEach((node) => {
+          if ((node.getAttribute("solid-color") || "") === hex) node.remove();
+        });
+      });
       selected = null;
+      await loadDocumentSwatches();
       render();
     };
 

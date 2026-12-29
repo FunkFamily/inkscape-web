@@ -143,6 +143,16 @@
           D.editor().setNamedview(nv);
           await D.editor().saveNamedview();
         }
+        const bbox = document.querySelector('input[name="pref-bbox"]:checked');
+        if (bbox) next.bbox = bbox.value;
+        const scale = document.getElementById("pref-scale");
+        if (scale) next.scale = scale.value;
+        const inset = document.getElementById("pref-inset");
+        if (inset) next.inset = inset.value;
+        const rot = document.getElementById("pref-rotsnap");
+        if (rot) next.rotsnap = rot.value;
+        const zoom = document.getElementById("pref-zoom");
+        if (zoom) next.zoom = zoom.value;
         save(next);
         localStorage.setItem("inkscape-web-nudge", next.nudge || "1");
       };

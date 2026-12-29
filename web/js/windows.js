@@ -57,6 +57,7 @@
       { label: "Delete", action: "btn-delete", shortcut: "Del" },
       { label: "Select All", action: "select-all", shortcut: "Ctrl+A" },
       { label: "Find/Replace…", dialog: "find", shortcut: "Ctrl+F" },
+      { label: "Tiled Clones…", dialog: "clonetiler" },
       { type: "sep" },
       { label: "XML Editor…", dialog: "xml", shortcut: "Ctrl+Shift+X" },
       { label: "Preferences", dialog: "prefs", shortcut: "Ctrl+Shift+P" },
@@ -116,6 +117,8 @@
     ],
     text: [
       { label: "Text and Font…", dialog: "textfont", shortcut: "Ctrl+Shift+T" },
+      { label: "Legacy Text and Font…", dialog: "legacytext" },
+      { label: "Font Collections…", dialog: "fontcollections" },
       { label: "SVG Font Editor…", dialog: "svgfonts" },
       { label: "Check Spelling…", dialog: "spellcheck" },
     ],

@@ -11,8 +11,10 @@
     titles: {},
     descs: {},
     labels: {},
+    page: null,
     events: [],
   };
+  const PX = { px: 1, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 96 / 72, pc: 16 };
 
   function register(id, html) {
     const el = document.createElement("div");
@@ -40,13 +42,35 @@
     return new XMLSerializer().serializeToString(doc.documentElement);
   }
 
+  function lengthToPx(value) {
+    const raw = String(value || "").trim();
+    const m = /^([+-]?(?:\d+\.?\d*|\.\d+))([a-z%]*)$/i.exec(raw);
+    if (!m) return null;
+    const unit = (m[2] || "px").toLowerCase();
+    if (unit === "%" || !PX[unit]) return null;
+    return Number(m[1]) * PX[unit];
+  }
+
   function extractOverlay(svg) {
     overlay.titles = {};
     overlay.descs = {};
     overlay.labels = {};
+    overlay.page = null;
     if (!svg) return svg;
     try {
       const doc = parseSvg(svg);
+      const root = doc.documentElement;
+      const width = root.getAttribute("width");
+      const height = root.getAttribute("height");
+      const viewBox = root.getAttribute("viewBox");
+      if (width || height || viewBox) {
+        overlay.page = { width, height, viewBox };
+        const wpx = lengthToPx(width);
+        const hpx = lengthToPx(height);
+        if (wpx) root.setAttribute("width", String(wpx));
+        if (hpx) root.setAttribute("height", String(hpx));
+        svg = serializeSvg(doc);
+      }
       doc.querySelectorAll("[id]").forEach((node) => {
         const id = node.getAttribute("id");
         const title = Array.from(node.children).find((c) => c.localName === "title");
@@ -91,6 +115,12 @@
         }
         desc.textContent = overlay.descs[id];
       });
+      if (overlay.page) {
+        const root = doc.documentElement;
+        if (overlay.page.width) root.setAttribute("width", overlay.page.width);
+        if (overlay.page.height) root.setAttribute("height", overlay.page.height);
+        if (overlay.page.viewBox) root.setAttribute("viewBox", overlay.page.viewBox);
+      }
       return serializeSvg(doc);
     } catch (err) {
       return svg;
@@ -198,10 +228,10 @@
   function parseGpl(text) {
     const colors = [];
     String(text || "").split(/\r?\n/).forEach((line) => {
-      const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+      const m = /^\s*(\d+)\s+(\d+)\s+(\d+)(?:\s+(.*))?$/.exec(line);
       if (!m) return;
       const hex = "#" + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
-      colors.push({ hex, name: (m[4] || hex).trim() });
+      colors.push({ hex, name: ((m[4] || "").trim() || hex) });
     });
     return colors;
   }

@@ -35,17 +35,27 @@
       document.getElementById("legacy-text").value = obj.text || "";
     }
     document.getElementById("legacy-apply").onclick = async () => {
-      await InkEngine.run(
-        "setFont",
-        document.getElementById("legacy-family").value,
-        document.getElementById("legacy-text").value,
-        Number(document.getElementById("legacy-size").value) || 24
-      );
+      const texts = D.selectedObjects().filter((o) => o.type === "text");
+      if (!texts.length) return;
+      const family = document.getElementById("legacy-family").value;
+      const size = Number(document.getElementById("legacy-size").value) || 24;
+      const text = document.getElementById("legacy-text").value;
       const style = document.getElementById("legacy-style").value;
-      await InkEngine.run("setAttr", "font-style", style.includes("Italic") ? "italic" : "normal");
-      await InkEngine.run("setAttr", "font-weight", style.includes("Bold") ? "bold" : "normal");
-      await InkEngine.run("setAttr", "text-anchor", document.getElementById("legacy-align").value);
-      await D.editor().syncFromEngine();
+      const align = document.getElementById("legacy-align").value;
+      const line = document.getElementById("legacy-line").value;
+      await D.mutateSvg((doc) => {
+        texts.forEach((obj, i) => {
+          const node = doc.getElementById(obj.id);
+          if (!node) return;
+          node.setAttribute("font-family", family);
+          node.setAttribute("font-size", String(size));
+          node.setAttribute("font-style", style.includes("Italic") ? "italic" : "normal");
+          node.setAttribute("font-weight", style.includes("Bold") ? "bold" : "normal");
+          node.setAttribute("text-anchor", align);
+          node.setAttribute("line-height", line);
+          if (texts.length === 1) node.textContent = text;
+        });
+      });
     };
     window.addEventListener("ink-sync", fill);
     fill();

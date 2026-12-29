@@ -125,18 +125,35 @@
       A3: { w: 297, h: 420, units: "mm" },
     };
 
-    function fill() {
+    async function fill() {
       const st = ed.state();
       if (!st) return;
-      document.getElementById("doc-width").value = st.width;
-      document.getElementById("doc-height").value = st.height;
+      const svg = await D.readSvg();
+      const doc = D.parseSvg(svg);
+      const root = doc.documentElement;
+      const widthAttr = root.getAttribute("width") || String(st.width);
+      const heightAttr = root.getAttribute("height") || String(st.height);
+      const unitMatch = /([a-z%]+)$/i.exec(widthAttr);
+      const unit = unitMatch ? unitMatch[1] : "px";
+      if ([...document.getElementById("doc-units").options].some((o) => o.value === unit)) {
+        document.getElementById("doc-units").value = unit;
+      }
+      document.getElementById("doc-width").value = parseFloat(widthAttr) || st.width;
+      document.getElementById("doc-height").value = parseFloat(heightAttr) || st.height;
       const nv = ed.namedview();
       document.getElementById("doc-showgrid").checked = !!nv.showgrid;
       document.getElementById("doc-showguides").checked = nv.showguides !== false;
+      if (nv.pagecolor) document.getElementById("doc-pagecolor").value = nv.pagecolor;
       if (nv.grids && nv.grids[0]) {
         document.getElementById("doc-gridx").value = nv.grids[0].spacingx;
         document.getElementById("doc-gridy").value = nv.grids[0].spacingy;
       }
+      const meta = root.querySelector("metadata");
+      META.forEach((key) => {
+        const input = document.querySelector(`[data-meta="${key}"]`);
+        const node = meta && meta.querySelector(key);
+        if (input) input.value = node ? node.textContent : "";
+      });
     }
 
     document.getElementById("doc-format").onchange = () => {
@@ -148,14 +165,20 @@
       document.getElementById("doc-height").value = land ? paper.w : paper.h;
     };
 
+    const PX = { px: 1, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 96 / 72 };
+
     document.getElementById("doc-apply").onclick = async () => {
-      const w = Number(document.getElementById("doc-width").value) || 800;
-      const h = Number(document.getElementById("doc-height").value) || 600;
+      const unit = document.getElementById("doc-units").value || "px";
+      const wUser = Number(document.getElementById("doc-width").value) || 800;
+      const hUser = Number(document.getElementById("doc-height").value) || 600;
+      const w = wUser * (PX[unit] || 1);
+      const h = hUser * (PX[unit] || 1);
       await InkEngine.run("setDocumentSize", "", "", w, h);
       const nv = ed.namedview();
-      nv.units = document.getElementById("doc-units").value;
+      nv.units = unit;
       nv.showgrid = document.getElementById("doc-showgrid").checked;
       nv.showguides = document.getElementById("doc-showguides").checked;
+      nv.pagecolor = document.getElementById("doc-pagecolor").value;
       if (nv.grids[0]) {
         nv.grids[0].spacingx = Number(document.getElementById("doc-gridx").value) || 10;
         nv.grids[0].spacingy = Number(document.getElementById("doc-gridy").value) || 10;
@@ -164,8 +187,20 @@
       await ed.saveNamedview();
       await D.mutateSvg((doc) => {
         const svg = doc.documentElement;
-        svg.setAttribute("width", String(w));
-        svg.setAttribute("height", String(h));
+        svg.setAttribute("width", unit === "px" ? String(wUser) : wUser + unit);
+        svg.setAttribute("height", unit === "px" ? String(hUser) : hUser + unit);
+        svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+        let named = svg.querySelector("namedview, sodipodi\\:namedview");
+        if (named) {
+          named.setAttribute("pagecolor", document.getElementById("doc-pagecolor").value);
+          named.setAttribute("bordercolor", document.getElementById("doc-border").value);
+          named.setAttribute("inkscape:document-units", unit);
+          named.setAttribute("showguides", document.getElementById("doc-showguides").checked ? "true" : "false");
+          named.setAttribute("showgrid", document.getElementById("doc-showgrid").checked ? "true" : "false");
+          named.setAttribute("inkscape:lockguides", document.getElementById("doc-lockguides").checked ? "true" : "false");
+          named.setAttribute("inkscape:cx", String(w / 2));
+          named.setAttribute("inkscape:cy", String(h / 2));
+        }
         let meta = svg.querySelector("metadata");
         if (!meta) {
           meta = doc.createElementNS("http://www.w3.org/2000/svg", "metadata");
@@ -187,6 +222,7 @@
         });
         const license = document.getElementById("doc-license").value;
         if (license) svg.setAttribute("inkscape:document-license", license);
+        else svg.removeAttribute("inkscape:document-license");
       });
     };
 
