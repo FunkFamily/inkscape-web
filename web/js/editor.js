@@ -201,6 +201,7 @@
     paint();
     persistSoon();
     window.dispatchEvent(new CustomEvent("ink-sync"));
+    if (window.InkShapeTools) InkShapeTools.refreshToolbar();
   }
 
   function drawOverlay() {
@@ -231,6 +232,7 @@
       }));
     }
     if (drag && drag.kind === "draw") drawDraft(drag.start, drag.current, drag.shift);
+    if (window.InkShapeTools) InkShapeTools.drawOverlay(overlay, svgEl, view);
     if (drag && drag.kind === "rubber") {
       const x = Math.min(drag.start.x, drag.current.x);
       const y = Math.min(drag.start.y, drag.current.y);
@@ -438,6 +440,7 @@
     if (tool !== "calligraphy") calligraphy = null;
     if (tool === "node") nodesCache = await InkEngine.nodes();
     updateToolControls();
+    if (window.InkShapeTools) InkShapeTools.setTool(tool);
     paint();
   }
 
@@ -742,6 +745,13 @@
         drag = { kind: "draw", start: p, current: p, shift: snapshot.shiftKey, page: true };
         return;
       }
+      if (window.InkShapeTools && InkShapeTools.owns(tool)) {
+        const handleEl = document.elementFromPoint(snapshot.clientX, snapshot.clientY);
+        const shapeHandle = handleEl && handleEl.dataset ? handleEl.dataset.shapeHandle : "";
+        InkShapeTools.pointerDown(p, { shift: snapshot.shiftKey, ctrl: snapshot.ctrlKey, alt: snapshot.altKey }, { shapeHandle });
+        drag = { kind: "shape" };
+        return;
+      }
       drag = { kind: "draw", start: p, current: p, shift: snapshot.shiftKey };
     });
   });
@@ -892,6 +902,11 @@
       paint();
       return;
     }
+    if (drag.kind === "shape" && window.InkShapeTools) {
+      InkShapeTools.pointerMove(p, { shift: evt.shiftKey, ctrl: evt.ctrlKey, alt: evt.altKey });
+      paint();
+      return;
+    }
     if (drag.kind === "draw" || drag.kind === "zoom-box" || drag.kind === "connector") {
       drag.current = p;
       drag.shift = evt.shiftKey;
@@ -918,12 +933,17 @@
   }
 
   wrap.addEventListener("pointerup", (evt) => {
-    const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey };
+    const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey, ctrlKey: evt.ctrlKey, altKey: evt.altKey };
     queuePointer(async () => {
       if (!drag) return;
       let p = clientToDoc(snapshot);
       const snapped = snap(p);
       p = { x: snapped.x, y: snapped.y };
+      if (drag.kind === "shape" && window.InkShapeTools) {
+        await InkShapeTools.pointerUp(p, { shift: snapshot.shiftKey, ctrl: snapshot.ctrlKey, alt: snapshot.altKey });
+        drag = null;
+        return;
+      }
       if (drag.kind === "draw") {
         let x1 = drag.start.x, y1 = drag.start.y, x2 = p.x, y2 = p.y;
         if (snapshot.shiftKey && (tool === "rect" || tool === "arc" || tool === "pages")) {
@@ -1271,6 +1291,7 @@
     bindSnapBar();
     bindRulers();
     updateToolControls();
+    if (window.InkShapeTools) InkShapeTools.setTool(tool);
     const backend = gpu.kind === "webgpu" ? "WebGPU" : "WebGL2";
     setStatus("Ready on " + backend + ". Draw a shape, or open an SVG file.");
     window.InkBench = {

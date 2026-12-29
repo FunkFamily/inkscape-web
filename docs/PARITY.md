@@ -3,6 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
+- Desktop comparison baseline: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Shape-tool parity checks use this build, the same one as the shared harness on PR #14. Matches against 1.2.2, 1.4.2, or 1.4.4 are not counted.
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -15,7 +16,7 @@ Status values:
 
 - `not started` — not in the web app yet
 - `simplified` — a stand-in exists, but it is not one-for-one Inkscape
-- `parity` — matches desktop Inkscape. Nothing is in this state yet.
+- `parity` — matches desktop Inkscape. A row is marked parity only after its comparison with the desktop baseline passes.
 
 ## Current counts
 
@@ -23,7 +24,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 
 | Area | Total | Match desktop Inkscape | Do not match | Of the misses: simplified | Of the misses: not started |
 |---|---:|---:|---:|---:|---:|
-| Tools | 26 | 0 | 26 | 26 | 0 |
+| Tools | 26 | 5 | 21 | 21 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
 | Menu items | 226 | 0 | 226 | 50 | 176 |
 | Actions | 349 | 0 | 349 | 32 | 317 |
@@ -32,7 +33,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 
 Honest notes:
 
-- All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
+- Rectangle, ellipse, star, spiral, and 3D box match desktop Inkscape 1.5-dev for the saved shape geometry. The other 21 tools still do useful work, but they are not one-for-one copies. Polygon is part of the Star tool, as in Inkscape.
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
@@ -48,11 +49,11 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 | Node | `TOOLS_NODES` | simplified | Path node and handle dragging works. Node type buttons and multi-path node editing are missing. |
 | Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
 | Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
-| Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
-| Arc | `TOOLS_SHAPES_ARC` | simplified | Drag to draw an ellipse. Arc and segment handles are not the Inkscape ones. |
-| Star | `TOOLS_SHAPES_STAR` | simplified | Drag to draw a star or polygon. On-canvas star handles are missing. |
-| 3DBox | `TOOLS_SHAPES_3DBOX` | simplified | Drag to draw a simple 3D box group. Not Inkscape's perspective box. |
-| Spiral | `TOOLS_SHAPES_SPIRAL` | simplified | Drag to draw a spiral path. Not sodipodi spiral editing. |
+| Rect | `TOOLS_SHAPES_RECT` | parity | Rectangle and rounded-rectangle paths match Inkscape 1.5-dev. Ctrl snaps ratio, Shift draws from the start point. |
+| Arc | `TOOLS_SHAPES_ARC` | parity | Ellipse, slice, chord, and open-arc paths match Inkscape 1.5-dev. |
+| Star | `TOOLS_SHAPES_STAR` | parity | Star, rounded star, randomized star, and polygon paths match Inkscape 1.5-dev. |
+| 3DBox | `TOOLS_SHAPES_3DBOX` | parity | Perspective box faces match Inkscape 1.5-dev. |
+| Spiral | `TOOLS_SHAPES_SPIRAL` | parity | Spiral path matches Inkscape 1.5-dev. |
 | Pencil | `TOOLS_FREEHAND_PENCIL` | simplified | Freehand drag with smoothing. Not Inkscape pencil modes. |
 | Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
 | Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |

@@ -29,6 +29,7 @@ INCLUDES=(
 
 SRCS=(
   "$ROOT/engine/src/xml.cpp"
+  "$ROOT/engine/src/shapes.cpp"
   "$ROOT/engine/src/engine.cpp"
   "$ROOT/third_party/inkscape/src/path/path-boolop.cpp"
   "$ROOT/third_party/inkscape/src/svg/stringstream.cpp"
