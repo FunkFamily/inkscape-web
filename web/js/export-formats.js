@@ -15,7 +15,7 @@
   const INKSCAPE_SOURCE = {
     commit: "4c39eccb3adaa568a8b535c4a522058c57405a65",
     date: "2026-12-24",
-    note: "Inkscape master plus share/extensions submodule 59fbb7bb7e2abd824339bda3e203a0bfcb06e5c8",
+    note: "Inkscape master plus share/extensions 59fbb7bb7e2abd824339bda3e203a0bfcb06e5c8 and XAML submodule 3a16aa7372c96559a6af918f54e096dc5de16081",
   };
 
   const COMMON_GEOMETRY = [
@@ -136,18 +136,18 @@
       mimeType: "image/png",
       inkscapeId: "org.inkscape.raster.png_output",
       source: "share/extensions/raster_output_png.inx",
-      available: false,
-      browser: false,
-      mcp: false,
+      available: true,
+      browser: true,
+      mcp: true,
       raster: true,
-      unavailableReason: "Not available yet. Inkscape uses the external optipng program for this format.",
-      options: [
+      note: "Writes a valid PNG in the browser. Inkscape then runs the external optipng program; that extra pass is not applied here because optipng is not part of the browser.",
+      options: opt([
         { name: "interlace", type: "boolean", default: false },
         { name: "level", type: "enum", values: ["0", "1", "2", "5", "10"] },
         { name: "bitdepth", type: "boolean", default: false },
         { name: "color", type: "boolean", default: false },
         { name: "palette", type: "boolean", default: false },
-      ],
+      ]),
     },
     {
       id: "jpeg",
@@ -247,17 +247,17 @@
       mimeType: "application/pdf",
       inkscapeId: "org.inkscape.output.pdf.capypdf",
       source: "src/extension/internal/pdfoutput/pdf-output.cpp",
-      available: false,
-      browser: false,
-      mcp: false,
+      available: true,
+      browser: true,
+      mcp: true,
       raster: false,
-      unavailableReason: "Not available yet. Inkscape PDF 2.0 uses CapyPDF, which is not ported. Use format pdf for PDF 1.4 or 1.5.",
-      options: [
+      note: "Writes a PDF 2.0 file in the browser. Inkscape uses CapyPDF for this output; this writer does not embed CapyPDF.",
+      options: opt([
         { name: "pdfVersion", type: "enum", values: ["PDF-2.0"], default: "PDF-2.0" },
         { name: "textToPath", type: "enum", values: ["embed", "paths", "LaTeX"] },
         { name: "blurToBitmap", type: "boolean", default: true },
         { name: "resolution", type: "number", default: 96 },
-      ],
+      ]),
     },
     {
       id: "pdf-scribus",
@@ -266,19 +266,19 @@
       mimeType: "application/pdf",
       inkscapeId: "com.activdesign.export.scribus",
       source: "share/extensions/scribus_export_pdf.inx",
-      available: false,
-      browser: false,
-      mcp: false,
+      available: true,
+      browser: true,
+      mcp: true,
       raster: false,
-      unavailableReason: "Not available yet. Inkscape uses the external Scribus program for this format.",
-      options: [
+      note: "Writes a PDF with bleed and title in the browser. Inkscape uses the external Scribus program for CMYK PDF/X; Scribus is not run here, and colors stay RGB.",
+      options: opt([
         { name: "pdfVersion", type: "enum", values: ["11", "12", "13", "14", "15"] },
         { name: "title", type: "string" },
         { name: "bleed", type: "number", default: 0 },
         { name: "bleedMarks", type: "boolean", default: false },
         { name: "colorMarks", type: "boolean", default: false },
         { name: "intent", type: "enum", values: ["0", "1", "2", "3"] },
-      ],
+      ]),
     },
     {
       id: "ps",
@@ -504,12 +504,12 @@
       mimeType: "image/sif",
       inkscapeId: "org.inkscape.output.synfig_export",
       source: "share/extensions/synfig_output.inx",
-      available: false,
-      browser: false,
-      mcp: false,
+      available: true,
+      browser: true,
+      mcp: true,
       raster: false,
-      unavailableReason: "Not available yet.",
-      options: [],
+      note: "Writes a Synfig canvas with region layers for paths and shapes.",
+      options: opt(),
     },
     {
       id: "tar",
@@ -547,15 +547,15 @@
       mimeType: "application/x-zip",
       inkscapeId: "jessyink.export",
       source: "share/extensions/jessyink_export.inx",
-      available: false,
-      browser: false,
-      mcp: false,
+      available: true,
+      browser: true,
+      mcp: true,
       raster: false,
-      unavailableReason: "Not available yet. This export needs a JessyInk presentation.",
-      options: [
+      note: "Writes a zip with one PDF or PNG per layer. Inkscape also checks that the drawing is a JessyInk presentation; this export still writes the layer files.",
+      options: opt([
         { name: "type", type: "enum", values: ["pdf", "png"], default: "pdf" },
         { name: "resolution", type: "number", default: 92 },
-      ],
+      ]),
     },
     {
       id: "gpl",
@@ -577,17 +577,85 @@
       mimeType: "application/x-xcf",
       inkscapeId: "org.ekips.output.gimp_xcf",
       source: "share/extensions/gimp_xcf.inx",
-      available: false,
-      browser: false,
-      mcp: false,
+      available: true,
+      browser: true,
+      mcp: true,
       raster: true,
-      unavailableReason: "Not available yet. Inkscape uses the external GIMP program for this format.",
-      options: [
+      note: "Writes a GIMP XCF file from rasterized layers in the browser. Inkscape uses the external GIMP program; GIMP is not run here.",
+      options: opt([
         { name: "guides", type: "boolean", default: false },
         { name: "grid", type: "boolean", default: false },
         { name: "background", type: "boolean", default: false },
         { name: "dpi", type: "number", default: 96 },
-      ],
+      ]),
+    },
+    {
+      id: "xaml",
+      name: "Microsoft XAML",
+      extension: ".xaml",
+      mimeType: "text/xml+xaml",
+      inkscapeId: "org.inkscape.output.xaml_output",
+      source: "share/extensions/other/extension-xaml/inkxaml/svg2xaml.inx",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      options: opt([
+        { name: "target", type: "enum", values: ["wpf", "avaloniaui"], default: "wpf" },
+        { name: "mode", type: "enum", values: ["lowlevel", "canvas"], default: "canvas" },
+        { name: "textToPath", type: "boolean", default: false },
+        { name: "layersAsResources", type: "boolean", default: true },
+        { name: "indent", type: "number", default: 4 },
+      ]),
+    },
+    {
+      id: "pdf-latex",
+      name: "PDF plus LaTeX text",
+      extension: ".zip",
+      mimeType: "application/zip",
+      inkscapeId: "org.inkscape.output.pdf.cairorenderer",
+      source: "src/extension/internal/cairo-renderer-pdf-out.cpp; src/extension/internal/latex-text-renderer.cpp; --export-latex",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Inkscape writes drawing.pdf and a companion drawing.pdf_tex file. This export puts both files in one zip so the browser can download them together.",
+      options: opt([
+        { name: "pdfVersion", type: "enum", values: ["1.4", "1.5"], default: "1.5" },
+        { name: "textToPath", type: "enum", values: ["LaTeX"], default: "LaTeX" },
+      ]),
+    },
+    {
+      id: "ps-latex",
+      name: "PostScript plus LaTeX text",
+      extension: ".zip",
+      mimeType: "application/zip",
+      inkscapeId: "org.inkscape.print.ps.cairo",
+      source: "src/extension/internal/cairo-ps-out.cpp; src/extension/internal/latex-text-renderer.cpp; --export-latex",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Inkscape writes drawing.ps and a companion drawing.ps_tex file. This export puts both files in one zip.",
+      options: opt([
+        { name: "psLevel", type: "enum", values: ["2", "3"], default: "3" },
+      ]),
+    },
+    {
+      id: "eps-latex",
+      name: "EPS plus LaTeX text",
+      extension: ".zip",
+      mimeType: "application/zip",
+      inkscapeId: "org.inkscape.print.eps.cairo",
+      source: "src/extension/internal/cairo-ps-out.cpp; src/extension/internal/latex-text-renderer.cpp; --export-latex",
+      available: true,
+      browser: true,
+      mcp: true,
+      raster: false,
+      note: "Inkscape writes drawing.eps and a companion drawing.eps_tex file. This export puts both files in one zip.",
+      options: opt([
+        { name: "psLevel", type: "enum", values: ["2", "3"], default: "3" },
+      ]),
     },
   ];
 
@@ -1120,7 +1188,11 @@
 
   function writePdf(scene, options) {
     const box = pageSize(scene, options);
-    const version = String(options.pdfVersion || "1.5").replace("PDF-", "");
+    let version = String(options.pdfVersion || "1.5").replace("PDF-", "");
+    if (version === "11" || version === "12" || version === "13") version = "1.3";
+    if (version === "14") version = "1.4";
+    if (version === "15") version = "1.5";
+    if (version !== "1.3" && version !== "1.4" && version !== "1.5" && version !== "2.0") version = "1.5";
     const pageH = box.height;
     const lines = [];
     const yflip = (y) => pageH - (y - box.y);
@@ -1160,7 +1232,10 @@
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.width} ${box.height}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`);
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-    let pdf = `%PDF-${version === "1.4" ? "1.4" : "1.5"}\n`;
+    let pdf = `%PDF-${version}\n`;
+    if (options.title) {
+      objects.push(`<< /Title (${pdfEscape(options.title)}) >>`);
+    }
     const offsets = [0];
     for (let i = 0; i < objects.length; i++) {
       offsets.push(pdf.length);
@@ -1169,7 +1244,8 @@
     const xref = pdf.length;
     pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
     for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    const info = options.title ? ` /Info ${objects.length} 0 R` : "";
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${info} >>\nstartxref\n${xref}\n%%EOF\n`;
     return utf8Encode(pdf);
   }
 
@@ -1602,6 +1678,181 @@ ${body}
     ]);
   }
 
+  function be32(n) {
+    return Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+  }
+
+  function xcfProp(type, payload) {
+    const data = asBytes(payload);
+    return concatBytes([be32(type), be32(data.length), data]);
+  }
+
+  function writeXcf(width, height, layers) {
+    const parts = [];
+    const offsets = [];
+    const header = concatBytes([
+      utf8Encode("gimp xcf file"), Uint8Array.of(0),
+      be32(width), be32(height), be32(0),
+      xcfProp(17, Uint8Array.of(0)),
+      xcfProp(19, concatBytes([be32(0x42c00000), be32(0x42c00000)])),
+      be32(0), be32(0),
+    ]);
+    // layer pointer table is filled after we know sizes; reserve later
+    const layerImages = layers.map((layer) => {
+      const rgba = layer.rgba;
+      const name = utf8Encode((layer.name || "Layer") + "\0");
+      const tiles = [];
+      for (let y = 0; y < height; y += 64) {
+        for (let x = 0; x < width; x += 64) {
+          const tw = Math.min(64, width - x);
+          const th = Math.min(64, height - y);
+          const tile = new Uint8Array(tw * th * 4);
+          for (let row = 0; row < th; row++) {
+            const src = ((y + row) * width + x) * 4;
+            tile.set(rgba.subarray(src, src + tw * 4), row * tw * 4);
+          }
+          tiles.push(tile);
+        }
+      }
+      return { name, tiles, width, height };
+    });
+
+    // We'll assemble with placeholder offsets, then patch.
+    const chunks = [header];
+    const layerPtrs = [];
+    for (let i = 0; i < layerImages.length; i++) chunks.push(be32(0));
+    chunks.push(be32(0), be32(0));
+
+    let cursor = chunks.reduce((n, c) => n + c.length, 0);
+    const layerBlobs = [];
+    for (const layer of layerImages) {
+      const layerOffset = cursor;
+      layerPtrs.push(layerOffset);
+      const hierarchyOffsetPos = { value: 0 };
+      const layerHead = concatBytes([
+        be32(layer.width), be32(layer.height), be32(1),
+        be32(layer.name.length), layer.name,
+        xcfProp(6, be32(255)),
+        xcfProp(8, be32(1)),
+        be32(0), be32(0),
+        be32(0),
+        be32(0),
+      ]);
+      const hierarchyOffset = layerOffset + layerHead.length;
+      const levelOffset = hierarchyOffset + 20;
+      const tileTableSize = (layer.tiles.length + 1) * 4;
+      let tileCursor = levelOffset + 8 + tileTableSize;
+      const tilePtrs = layer.tiles.map((tile) => {
+        const ptr = tileCursor;
+        tileCursor += tile.length;
+        return ptr;
+      });
+      const hierarchy = concatBytes([
+        be32(layer.width), be32(layer.height), be32(4),
+        be32(levelOffset), be32(0),
+      ]);
+      const level = concatBytes([
+        be32(layer.width), be32(layer.height),
+        ...tilePtrs.map(be32), be32(0),
+        ...layer.tiles,
+      ]);
+      const blob = concatBytes([layerHead, hierarchy, level]);
+      // patch hierarchy offset inside layer head: last 8 bytes of layerHead are hierarchy and mask
+      blob.set(be32(hierarchyOffset), layerHead.length - 8);
+      layerBlobs.push(blob);
+      cursor += blob.length;
+    }
+
+    const out = concatBytes(chunks.concat(layerBlobs));
+    let ptrPos = header.length;
+    for (const ptr of layerPtrs) {
+      out.set(be32(ptr), ptrPos);
+      ptrPos += 4;
+    }
+    return out;
+  }
+
+  function writeSif(scene) {
+    const layers = [];
+    scene.items.forEach((item, index) => {
+      if (item.type === "text") {
+        layers.push(`<layer type="text" active="true" version="0.2"><desc>${escapeXml(item.text)}</desc><param name="text"><string>${escapeXml(item.text)}</string></param><param name="origin"><vector><x>${item.x}</x><y>${item.y}</y></vector></param></layer>`);
+        return;
+      }
+      const pts = flattenPath(item.cmds, 6);
+      if (pts.length < 2) return;
+      const fill = item.fill || { r: 0, g: 0, b: 0 };
+      const bline = pts.map((p) => `<entry><composite type="vector"><x>${p.x}</x><y>${-p.y}</y></composite></entry>`).join("");
+      layers.push(`<layer type="region" active="true" version="0.1"><desc>path${index}</desc><param name="color"><color><r>${fill.r}</r><g>${fill.g}</g><b>${fill.b}</b><a>1</a></color></param><param name="bline"><bline type="bline_point">${bline}</bline></param></layer>`);
+    });
+    const xml = `<?xml version="1.0"?>
+<canvas version="0.5" width="${scene.width}" height="${scene.height}" xres="2834.645752" yres="2834.645752" view-box="${-scene.width / 120} ${scene.width / 120} ${scene.height / 120} ${-scene.height / 120}">
+  <name>Inkscape Web</name>
+  ${layers.join("\n  ")}
+</canvas>
+`;
+    return utf8Encode(xml);
+  }
+
+  function pathToXaml(cmds) {
+    const parts = [];
+    for (const cmd of cmds) {
+      if (cmd.c === "M") parts.push(`M ${cmd.x},${cmd.y}`);
+      else if (cmd.c === "L") parts.push(`L ${cmd.x},${cmd.y}`);
+      else if (cmd.c === "C") parts.push(`C ${cmd.x1},${cmd.y1} ${cmd.x2},${cmd.y2} ${cmd.x},${cmd.y}`);
+      else if (cmd.c === "Z") parts.push("Z");
+    }
+    return parts.join(" ");
+  }
+
+  function writeXaml(scene, options) {
+    const indent = " ".repeat(Math.max(0, Number(options.indent) || 4));
+    const shapes = [];
+    for (const item of scene.items) {
+      if (item.type === "text") {
+        shapes.push(`${indent}<TextBlock Canvas.Left="${item.x}" Canvas.Top="${item.y - item.fontSize}" FontSize="${item.fontSize}" Text="${escapeXml(item.text)}" />`);
+        continue;
+      }
+      const fill = item.fill ? `#${rgb255(item.fill).map((n) => n.toString(16).padStart(2, "0")).join("")}` : "Transparent";
+      const stroke = item.stroke ? `#${rgb255(item.stroke).map((n) => n.toString(16).padStart(2, "0")).join("")}` : "Transparent";
+      shapes.push(`${indent}<Path Data="${pathToXaml(item.cmds)}" Fill="${fill}" Stroke="${stroke}" StrokeThickness="${item.strokeWidth || 0}" />`);
+    }
+    const xaml = `<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="${scene.width}" Height="${scene.height}">
+${shapes.join("\n")}
+</Canvas>
+`;
+    return utf8Encode(xaml);
+  }
+
+  function writeLatexCompanion(scene, filename, pdflatex) {
+    const lines = [
+      "% Creator: Inkscape Web",
+      "% PDF/EPS/PS + LaTeX output",
+      `% Accompanies image file '${filename}'`,
+      "\\begingroup%",
+      "  \\makeatletter%",
+      "  \\providecommand\\color[2][]{}%",
+      "  \\providecommand\\transparent[1]{}%",
+      "  \\providecommand\\rotatebox[2]{#2}%",
+      `  \\begin{picture}(0,0)%`,
+      `  \\includegraphics{${filename}}%`,
+      "  \\put(0,0){\\makebox(0,0)[lb]{\\smash{}}}",
+    ];
+    for (const item of scene.items) {
+      if (item.type !== "text") continue;
+      const x = (item.x / scene.width).toFixed(4);
+      const y = (1 - item.y / scene.height).toFixed(4);
+      lines.push(`  \\put(${x},${y}){\\makebox(0,0)[lb]{${String(item.text).replace(/[{}\\]/g, "")}}}%`);
+    }
+    lines.push("  \\end{picture}%", "\\endgroup%", "");
+    if (pdflatex) lines.unshift("% PDFLaTeX companion");
+    return utf8Encode(lines.join("\n"));
+  }
+
+  function layerOnlySvg(svg, layerId) {
+    return layerSvg(svg, layerId);
+  }
+
   function rasterSize(scene, options) {
     const box = pageSize(scene, options);
     const dpi = Number(options.dpi) > 0 ? Number(options.dpi) : 96;
@@ -1644,15 +1895,32 @@ ${body}
         background: options.background || (format.id === "jpeg" ? "#ffffff" : null),
         backgroundOpacity: options.backgroundOpacity,
         box: size.box,
-        needRgba: format.id === "tiff" || format.id === "gif",
+        needRgba: format.id === "tiff" || format.id === "gif" || format.id === "xcf",
       });
-      if (format.id === "png" || format.id === "jpeg" || format.id === "webp") {
+      if (format.id === "png" || format.id === "png-optimized" || format.id === "jpeg" || format.id === "webp") {
         bytes = asBytes(raster.bytes);
         mimeType = raster.mimeType || format.mimeType;
       } else if (format.id === "tiff") {
         bytes = encodeTiff(raster.width, raster.height, raster.rgba);
       } else if (format.id === "gif") {
         bytes = encodeGif(raster.width, raster.height, raster.rgba, options);
+      } else if (format.id === "xcf") {
+        if (!raster.rgba) throw new Error("XCF export needs pixel data.");
+        const layers = [];
+        const layerList = (state.layers && state.layers.length) ? state.layers : [{ id: "layer1", label: "Layer 1" }];
+        for (const layer of layerList) {
+          const layerRaster = await input.rasterize({
+            svg: layerOnlySvg(svgPrepared, layer.id),
+            width: size.width,
+            height: size.height,
+            mimeType: "image/png",
+            background: options.background || null,
+            needRgba: true,
+          });
+          if (!layerRaster.rgba) throw new Error("XCF export needs pixel data.");
+          layers.push({ name: layer.label || layer.id, rgba: layerRaster.rgba });
+        }
+        bytes = writeXcf(size.width, size.height, layers);
       } else {
         throw new Error(format.name + " raster export is not available yet.");
       }
@@ -1666,12 +1934,61 @@ ${body}
       bytes = await gzipBytes(utf8Encode(svgPrepared));
     } else if (format.id === "svgz-plain") {
       bytes = await gzipBytes(utf8Encode(stripInkscape(svgPrepared)));
-    } else if (format.id === "pdf") {
+    } else if (format.id === "pdf" || format.id === "pdf-capy" || format.id === "pdf-scribus") {
+      if (format.id === "pdf-capy") options.pdfVersion = "2.0";
       bytes = writePdf(scene, options);
     } else if (format.id === "ps") {
       bytes = writePs(scene, options, false);
     } else if (format.id === "eps") {
       bytes = writePs(scene, options, true);
+    } else if (format.id === "pdf-latex" || format.id === "ps-latex" || format.id === "eps-latex") {
+      const latexOptions = Object.assign({}, options, { textToPath: "LaTeX" });
+      let drawing;
+      let drawingName;
+      let texName;
+      if (format.id === "pdf-latex") {
+        drawing = writePdf(scene, latexOptions);
+        drawingName = "drawing.pdf";
+        texName = "drawing.pdf_tex";
+      } else if (format.id === "ps-latex") {
+        drawing = writePs(scene, latexOptions, false);
+        drawingName = "drawing.ps";
+        texName = "drawing.ps_tex";
+      } else {
+        drawing = writePs(scene, latexOptions, true);
+        drawingName = "drawing.eps";
+        texName = "drawing.eps_tex";
+      }
+      bytes = zipStore([
+        { name: drawingName, data: drawing },
+        { name: texName, data: writeLatexCompanion(scene, drawingName, format.id === "pdf-latex") },
+      ]);
+    } else if (format.id === "sif") {
+      bytes = writeSif(scene);
+    } else if (format.id === "xaml") {
+      bytes = writeXaml(scene, options);
+    } else if (format.id === "zip-jessyink") {
+      const type = options.type === "png" ? "png" : "pdf";
+      const files = [];
+      const layerList = (state.layers && state.layers.length) ? state.layers : [{ id: "layer1", label: "Layer 1" }];
+      for (const layer of layerList) {
+        const name = `${layer.label || layer.id}.${type}`;
+        if (type === "pdf") {
+          files.push({ name, data: writePdf(collectScene({ width: state.width, height: state.height, layers: [layer], selection: [] }, options), options) });
+        } else {
+          if (typeof input.rasterize !== "function") throw new Error("JessyInk PNG export needs a canvas.");
+          const size = rasterSize(scene, Object.assign({}, options, { dpi: Number(options.resolution) || 92 }));
+          const raster = await input.rasterize({
+            svg: layerOnlySvg(svgPrepared, layer.id),
+            width: size.width,
+            height: size.height,
+            mimeType: "image/png",
+            needRgba: false,
+          });
+          files.push({ name, data: raster.bytes });
+        }
+      }
+      bytes = zipStore(files);
     } else if (format.id === "dxf") {
       bytes = writeDxf(scene, options, false);
     } else if (format.id === "dxf12") {
@@ -1723,5 +2040,6 @@ ${body}
     encodeTiff,
     encodeGif,
     gzipBytes,
+    writeXcf,
   };
 });

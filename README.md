@@ -49,23 +49,24 @@ These formats work in the browser editor and on the MCP server:
 
 - Inkscape SVG, plain SVG, optimized SVG
 - Compressed Inkscape SVG and compressed plain SVG
-- PNG, JPEG, WebP, TIFF, GIF
-- PDF 1.4 or 1.5, PostScript, Encapsulated PostScript
+- PNG, optimized PNG, JPEG, WebP, TIFF, GIF
+- PDF 1.4 or 1.5, PDF 2.0, Scribus-style PDF with bleed, PostScript, Encapsulated PostScript
+- PDF, PostScript, or EPS together with a LaTeX text file, packed as a zip
 - AutoCAD DXF R14 and R12, HPGL
 - POV-Ray, OpenDocument drawing, LaTeX with PSTricks
-- HTML 5 canvas, Flash XML Graphics
+- HTML 5 canvas, Flash XML Graphics, Microsoft XAML
 - Enhanced Metafile, Windows Metafile
-- Layers as separate SVG (tar), compressed SVG with media (zip)
-- GIMP Palette
-
-These formats are listed, and `list_export_formats` says they are not available yet:
-
-- Optimized PNG (Inkscape uses optipng)
-- PDF 2.0 from CapyPDF
-- Scribus CMYK PDF
 - Synfig Animation
-- JessyInk zip
-- GIMP XCF
+- Layers as separate SVG (tar), compressed SVG with media (zip), JessyInk layer zip
+- GIMP Palette, GIMP XCF
+
+XAML is a separate Inkscape output. It lives in the XAML extension submodule, which is why a first look at `share/extensions/*.inx` can miss it. The command-line help still names xaml.
+
+PDF, PostScript, and EPS plus LaTeX are not separate Save-dialog file types. They are the same PDF, PS, or EPS outputs with the LaTeX text option. Inkscape writes a companion `*_tex` file next to the drawing. The browser download packs both files into one zip.
+
+Optimized PNG is a real PNG. Inkscape then runs optipng; that extra program is not in the browser. PDF 2.0 is written here without CapyPDF. The Scribus PDF is a PDF with bleed and title; Scribus itself is not run, and colors stay RGB. XCF is written from the drawing pixels; GIMP is not run.
+
+Every format above was exported from a sample drawing and checked.
 
 On the editor, click **Export**, choose a format and options, then download. The file is made in your browser.
 

@@ -97,9 +97,9 @@ describe("browser export", () => {
     assert.equal(results.length, claimed.length);
     for (const item of results) {
       assert.ok(item.length > 8, item.id + " was empty");
-      if (item.id === "png") {
+      if (item.id === "png" || item.id === "png-optimized") {
         assert.deepEqual(item.head.slice(0, 8), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-        assert.equal(item.renderer, "browser-canvas");
+        if (item.id === "png") assert.equal(item.renderer, "browser-canvas");
       } else if (item.id === "jpeg") {
         assert.deepEqual(item.head.slice(0, 3), [0xff, 0xd8, 0xff]);
       } else if (item.id === "webp") {
@@ -109,15 +109,16 @@ describe("browser export", () => {
         assert.equal(item.ascii.slice(0, 2), "II");
       } else if (item.id === "gif") {
         assert.match(item.ascii.slice(0, 6), /^GIF8[79]a$/);
-      } else if (item.id === "pdf") {
+      } else if (item.id === "pdf" || item.id === "pdf-capy" || item.id === "pdf-scribus") {
         assert.equal(item.ascii.slice(0, 5), "%PDF-");
+        if (item.id === "pdf-capy") assert.equal(item.ascii.slice(0, 8), "%PDF-2.0");
       } else if (item.id === "ps" || item.id === "eps") {
         assert.match(item.ascii, /^%!PS-Adobe/);
       } else if (item.id === "svg" || item.id === "svg-plain" || item.id === "svg-optimized") {
         assert.match(item.ascii, /<svg|<\?xml/);
       } else if (item.id === "svgz" || item.id === "svgz-plain") {
         assert.deepEqual(item.head.slice(0, 2), [0x1f, 0x8b]);
-      } else if (item.id === "zip" || item.id === "odg") {
+      } else if (item.id === "zip" || item.id === "odg" || item.id === "zip-jessyink" || item.id === "pdf-latex" || item.id === "ps-latex" || item.id === "eps-latex") {
         assert.equal(item.ascii.slice(0, 2), "PK");
       } else if (item.id === "wmf") {
         assert.equal(item.head[0], 0xd7);
@@ -139,6 +140,12 @@ describe("browser export", () => {
         assert.match(item.ascii, /SECTION/);
       } else if (item.id === "tar") {
         assert.ok(item.length > 512);
+      } else if (item.id === "sif") {
+        assert.match(item.ascii, /canvas/);
+      } else if (item.id === "xaml") {
+        assert.match(item.ascii, /Canvas/);
+      } else if (item.id === "xcf") {
+        assert.equal(item.ascii.slice(0, 9), "gimp xcf ");
       }
     }
   });

@@ -23,7 +23,7 @@ function assertValid(format, bytes) {
     assert.equal(buf[0], 0x1f);
     assert.equal(buf[1], 0x8b);
     assert.match(gunzip(buf).toString("utf8"), /<svg[\s>]/);
-  } else if (format === "png") {
+  } else if (format === "png" || format === "png-optimized") {
     assert.equal(buf.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   } else if (format === "jpeg") {
     assert.equal(buf[0], 0xff);
@@ -36,9 +36,10 @@ function assertValid(format, bytes) {
     assert.equal(buf.subarray(0, 4).toString("ascii"), "II*\0");
   } else if (format === "gif") {
     assert.match(buf.subarray(0, 6).toString("ascii"), /^GIF8[79]a$/);
-  } else if (format === "pdf") {
+  } else if (format === "pdf" || format === "pdf-capy" || format === "pdf-scribus") {
     assert.equal(buf.subarray(0, 5).toString("ascii"), "%PDF-");
     assert.match(buf.toString("latin1"), /%%EOF/);
+    if (format === "pdf-capy") assert.equal(buf.subarray(0, 8).toString("ascii"), "%PDF-2.0");
   } else if (format === "ps" || format === "eps") {
     assert.match(buf.toString("ascii"), /^%!PS-Adobe/);
     if (format === "eps") assert.match(buf.toString("ascii"), /EPSF/);
@@ -66,10 +67,19 @@ function assertValid(format, bytes) {
     assert.equal(buf.readUInt32LE(0), 0x9ac6cdd7);
   } else if (format === "tar") {
     assert.equal(buf.subarray(257, 262).toString("ascii"), "ustar");
-  } else if (format === "zip") {
+  } else if (format === "zip" || format === "zip-jessyink" || format === "pdf-latex" || format === "ps-latex" || format === "eps-latex") {
     assert.equal(buf.subarray(0, 2).toString("ascii"), "PK");
+    if (format === "pdf-latex") assert.match(buf.toString("latin1"), /drawing\.pdf_tex/);
+    if (format === "ps-latex") assert.match(buf.toString("latin1"), /drawing\.ps_tex/);
+    if (format === "eps-latex") assert.match(buf.toString("latin1"), /drawing\.eps_tex/);
   } else if (format === "gpl") {
     assert.match(buf.toString("utf8"), /^GIMP Palette/);
+  } else if (format === "sif") {
+    assert.match(buf.toString("utf8"), /<canvas[\s>]/);
+  } else if (format === "xaml") {
+    assert.match(buf.toString("utf8"), /<Canvas[\s>]/);
+  } else if (format === "xcf") {
+    assert.equal(buf.subarray(0, 9).toString("ascii"), "gimp xcf ");
   } else {
     throw new Error("No validator for " + format);
   }
@@ -106,15 +116,19 @@ describe("export formats", () => {
       "svg", "svg-plain", "svg-optimized", "svgz", "svgz-plain", "png", "png-optimized",
       "jpeg", "tiff", "webp", "gif", "pdf", "pdf-capy", "pdf-scribus", "ps", "eps",
       "emf", "wmf", "pov", "odg", "tex", "dxf", "dxf12", "hpgl", "html", "fxg",
-      "sif", "tar", "zip", "zip-jessyink", "gpl", "xcf",
+      "sif", "tar", "zip", "zip-jessyink", "gpl", "xcf", "xaml",
+      "pdf-latex", "ps-latex", "eps-latex",
     ]) {
       assert.ok(ids.includes(id), "missing format " + id);
     }
     const unavailable = data.formats.filter((item) => !item.available);
-    assert.ok(unavailable.length >= 5);
     for (const item of unavailable) {
-      assert.match(item.unavailableReason, /not available yet/i);
+      assert.ok(item.unavailableReason, item.id + " needs a reason");
     }
+    const xaml = data.formats.find((item) => item.id === "xaml");
+    assert.equal(xaml.available, true);
+    const latex = data.formats.find((item) => item.id === "pdf-latex");
+    assert.match(latex.note, /pdf_tex/);
     const pdf = data.formats.find((item) => item.id === "pdf");
     assert.ok(pdf.options.some((opt) => opt.name === "pdfVersion"));
     assert.ok(pdf.options.some((opt) => opt.name === "bleed"));
@@ -124,10 +138,10 @@ describe("export formats", () => {
     assert.ok(png.options.some((opt) => opt.name === "background"));
   });
 
-  it("refuses a format that is not available yet", async () => {
-    const res = await callTool(server.port, session, "export", { format: "xcf" }, 8);
+  it("refuses an unknown format", async () => {
+    const res = await callTool(server.port, session, "export", { format: "not-a-real-format" }, 8);
     assert.equal(res.json.result.isError, true);
-    assert.match(res.json.result.content[0].text, /not available yet/i);
+    assert.match(res.json.result.content[0].text, /Unknown export format/);
   });
 
   it("exports the sample drawing to every format claimed to work", async () => {
