@@ -77,6 +77,7 @@
       snapNodes: flag(root, "inkscape:snap-nodes", true),
       snapPaths: flag(root, "inkscape:snap-path", true),
       snapPathIntersect: flag(root, "inkscape:snap-intersection", false),
+      snapPathGuideIntersect: flag(root, "inkscape:snap-intersection-guide", false),
       snapLineMid: flag(root, "inkscape:snap-midpoints", true),
       snapObjectMid: flag(root, "inkscape:snap-object-midpoints", false),
       snapRotation: flag(root, "inkscape:snap-center", false),
@@ -121,6 +122,7 @@
       'inkscape:snap-guides="' + (nv.snapGuides ? "true" : "false") + '"',
       'inkscape:snap-page="' + (nv.snapPage ? "true" : "false") + '"',
       'inkscape:snap-path="' + (nv.snapPaths ? "true" : "false") + '"',
+      'inkscape:snap-intersection="' + (nv.snapPathIntersect ? "true" : "false") + '"',
       'inkscape:snap-alignment="' + (nv.snapAlign ? "true" : "false") + '"',
       'inkscape:snap-distribution="' + (nv.snapDistribute ? "true" : "false") + '"',
       'inkscape:snap-perpendicular="' + (nv.snapPerp ? "true" : "false") + '"',
@@ -153,6 +155,51 @@
     });
     xml += "</sodipodi:namedview>";
     return xml;
+  }
+
+  function segmentIntersection(a, b, c, d) {
+    const den = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / den;
+    const u = ((a.x - c.x) * (a.y - b.y) - (a.y - c.y) * (a.x - b.x)) / den;
+    if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+    return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+  }
+
+  function lineSegmentIntersection(guide, a, b) {
+    const gx = guide.x, gy = guide.y, ox = guide.ox || 0, oy = guide.oy || 0;
+    const c = { x: gx - ox * 1e5, y: gy - oy * 1e5 };
+    const d = { x: gx + ox * 1e5, y: gy + oy * 1e5 };
+    return segmentIntersection(a, b, c, d);
+  }
+
+  function snapLabel(kind) {
+    const labels = {
+      "grid-intersect": "Snap to grid intersection",
+      "grid-line": "Snap to grid line",
+      guide: "Snap to guide",
+      "guide-origin": "Snap to guide origin",
+      "bbox-corner": "Snap to bounding box corner",
+      "bbox-edge": "Snap to bounding box edge",
+      "bbox-edge-mid": "Snap to bounding box edge midpoint",
+      "bbox-center": "Snap to bounding box center",
+      node: "Snap to cusp node",
+      path: "Snap to path",
+      "line-mid": "Snap to line midpoint",
+      "page-corner": "Snap to page corner",
+      "page-border": "Snap to page border",
+      "page-center": "Snap to page center",
+      "align-x": "Snap to alignment",
+      "align-y": "Snap to alignment",
+      distribution: "Snap to equidistant spacing",
+      "clip-path": "Snap to clipping path",
+      "mask-path": "Snap to mask path",
+      perpendicular: "Snap to perpendicular",
+      tangent: "Snap to tangent",
+      "path-intersection": "Snap to path intersection",
+      "path-guide-intersection": "Snap to path and guide intersection",
+    };
+    return labels[kind] || (kind ? "Snap to " + kind : "Snap");
   }
 
   function nearest(value, origin, spacing) {
@@ -321,6 +368,28 @@
         if (m[1] === "mask" && !nv.snapMask) continue;
         const d = / d="([^"]+)"/.exec(m[3]);
         if (d) snapPathItem({ obj: { _world: [1, 0, 0, 1, 0, 0] } }, d[1], m[1] === "clipPath" ? "clip" : "mask");
+      }
+    }
+    if (nv.snapPathIntersect && scene && scene.drawList) {
+      const segs = [];
+      scene.drawList.forEach((item) => {
+        if (opts && opts.ignore && opts.ignore.has(item.id)) return;
+        const pts = pathPoints(item.obj && item.obj.d).map((pt) => worldPoint(item, pt.x, pt.y));
+        for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1], pts[i]]);
+      });
+      for (let i = 0; i < segs.length; i++) {
+        for (let j = i + 1; j < segs.length; j++) {
+          const hit = segmentIntersection(segs[i][0], segs[i][1], segs[j][0], segs[j][1]);
+          if (hit) consider(hit.x, hit.y, "path-intersection", objTol);
+        }
+      }
+      if (nv.snapGuides && nv.showguides) {
+        (nv.guides || []).forEach((g) => {
+          segs.forEach(([a, b]) => {
+            const hit = lineSegmentIntersection(g, a, b);
+            if (hit) consider(hit.x, hit.y, "path-guide-intersection", objTol);
+          });
+        });
       }
     }
     if (nv.snapAlign && scene && scene.drawList) {
@@ -643,6 +712,6 @@
 
   global.InkSnap = {
     parseNamedview, serializeNamedview, snapPoint, snapTranslation, hitGuide,
-    drawGrid, drawGuides, editGuide, editGrid, SNAP_DISTANCE_PX, nearest, distToSegment,
+    drawGrid, drawGuides, editGuide, editGrid, SNAP_DISTANCE_PX, nearest, distToSegment, snapLabel,
   };
 })(window);

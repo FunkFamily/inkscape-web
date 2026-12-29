@@ -1768,39 +1768,53 @@ static void store_editable_path_d(Engine *e, Object *o, std::string const &d)
     if (o->extra.count("inkscape:path-effect")) o->extra["inkscape:original-d"] = d;
 }
 
+static Object *node_edit_object(Engine *e, std::string const &id)
+{
+    if (!id.empty()) return e->find(id);
+    if (e->doc.selection.size() == 1) return e->find(e->doc.selection.front());
+    return nullptr;
+}
+
+static void append_object_nodes(Engine *e, Object *o, std::ostringstream &os, bool &first)
+{
+    if (!o) return;
+    std::string d = editable_path_d(e, o);
+    if (d.empty() && e->node_target == "object") {
+        convert_object_to_path(*o);
+        d = o->d;
+    }
+    if (d.empty()) return;
+    d = write_path(curves_to_cubics(parse_path(d)));
+    auto nodes = path_to_nodes(d);
+    Geom::Affine t = e->world_transform(o->id);
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        auto n = nodes[i];
+        Geom::Point p = Geom::Point(n.x, n.y) * t;
+        if (!first) os << ",";
+        first = false;
+        os << "{\"id\":\"" << json_escape(o->id) << "\",\"i\":" << i << ",\"type\":\"" << n.type
+           << "\",\"x\":" << fmt_num(p[0]) << ",\"y\":" << fmt_num(p[1])
+           << ",\"close\":" << (n.close_after ? "true" : "false");
+        if (n.type == 'C' || n.type == 'Q') {
+            Geom::Point h1 = Geom::Point(n.x1, n.y1) * t;
+            os << ",\"x1\":" << fmt_num(h1[0]) << ",\"y1\":" << fmt_num(h1[1]);
+        }
+        if (n.type == 'C') {
+            Geom::Point h2 = Geom::Point(n.x2, n.y2) * t;
+            os << ",\"x2\":" << fmt_num(h2[0]) << ",\"y2\":" << fmt_num(h2[1]);
+        }
+        os << "}";
+    }
+}
+
 const char *ink_engine_nodes_json(void *engine)
 {
     auto *e = static_cast<Engine *>(engine);
     std::ostringstream os;
     os << "[";
-    if (e->doc.selection.size() == 1) {
-        Object *o = e->find(e->doc.selection.front());
-        if (o) {
-            std::string d = editable_path_d(e, o);
-            if (d.empty() && e->node_target == "object") {
-                convert_object_to_path(*o);
-                d = o->d;
-            }
-            d = write_path(curves_to_cubics(parse_path(d)));
-            auto nodes = path_to_nodes(d);
-            Geom::Affine t = e->world_transform(o->id);
-            for (size_t i = 0; i < nodes.size(); ++i) {
-                auto n = nodes[i];
-                Geom::Point p = Geom::Point(n.x, n.y) * t;
-                if (i) os << ",";
-                os << "{\"i\":" << i << ",\"type\":\"" << n.type << "\",\"x\":" << fmt_num(p[0]) << ",\"y\":" << fmt_num(p[1])
-                   << ",\"close\":" << (n.close_after ? "true" : "false");
-                if (n.type == 'C' || n.type == 'Q') {
-                    Geom::Point h1 = Geom::Point(n.x1, n.y1) * t;
-                    os << ",\"x1\":" << fmt_num(h1[0]) << ",\"y1\":" << fmt_num(h1[1]);
-                }
-                if (n.type == 'C') {
-                    Geom::Point h2 = Geom::Point(n.x2, n.y2) * t;
-                    os << ",\"x2\":" << fmt_num(h2[0]) << ",\"y2\":" << fmt_num(h2[1]);
-                }
-                os << "}";
-            }
-        }
+    bool first = true;
+    for (auto const &id : e->doc.selection) {
+        append_object_nodes(e, e->find(id), os, first);
     }
     os << "]";
     e->nodes_cache = os.str();
@@ -1821,11 +1835,8 @@ static bool world_to_local(Engine *e, Object *o, double x, double y, double &lx,
     }
 }
 
-int ink_engine_move_node(void *engine, int node_index, double x, double y)
+static int move_node_on(Engine *e, Object *o, int node_index, double x, double y)
 {
-    auto *e = static_cast<Engine *>(engine);
-    if (e->doc.selection.size() != 1) return 0;
-    Object *o = e->find(e->doc.selection.front());
     if (!o) return 0;
     auto nodes = path_to_nodes(editable_path_d(e, o));
     if (node_index < 0 || node_index >= static_cast<int>(nodes.size())) return 0;
@@ -1850,11 +1861,14 @@ int ink_engine_move_node(void *engine, int node_index, double x, double y)
     return 1;
 }
 
-int ink_engine_move_handle(void *engine, int node_index, int handle, double x, double y)
+int ink_engine_move_node(void *engine, int node_index, double x, double y)
 {
     auto *e = static_cast<Engine *>(engine);
-    if (e->doc.selection.size() != 1) return 0;
-    Object *o = e->find(e->doc.selection.front());
+    return move_node_on(e, node_edit_object(e, ""), node_index, x, y);
+}
+
+static int move_handle_on(Engine *e, Object *o, int node_index, int handle, double x, double y)
+{
     if (!o) return 0;
     auto nodes = path_to_nodes(editable_path_d(e, o));
     double lx, ly;
@@ -1872,6 +1886,12 @@ int ink_engine_move_handle(void *engine, int node_index, int handle, double x, d
     e->mark_dirty(o->id);
     e->revision++;
     return 1;
+}
+
+int ink_engine_move_handle(void *engine, int node_index, int handle, double x, double y)
+{
+    auto *e = static_cast<Engine *>(engine);
+    return move_handle_on(e, node_edit_object(e, ""), node_index, handle, x, y);
 }
 
 static int reorder(Engine *e, int mode)
@@ -2454,9 +2474,14 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         e->end_change();
         return remember_id(e, "");
     }
+    if (name == "moveNodeOn") {
+        return remember_id(e, move_node_on(e, node_edit_object(e, sa), static_cast<int>(n1), n2, n3) ? sa : "");
+    }
+    if (name == "moveHandleOn") {
+        return remember_id(e, move_handle_on(e, node_edit_object(e, sa), static_cast<int>(n1), static_cast<int>(n2), n3, n4) ? sa : "");
+    }
     if (name == "insertNode" || name == "deleteNode") {
-        if (e->doc.selection.size() != 1) return remember_id(e, "");
-        Object *o = e->find(e->doc.selection.front());
+        Object *o = node_edit_object(e, sa);
         if (!o) return remember_id(e, "");
         e->push_undo();
         auto nodes = path_to_nodes(editable_path_d(e, o));
@@ -2528,8 +2553,7 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         return remember_id(e, o->id);
     }
     if (name == "joinNodes") {
-        if (e->doc.selection.size() != 1) return remember_id(e, "");
-        Object *o = e->find(e->doc.selection.front());
+        Object *o = node_edit_object(e, sa);
         if (!o) return remember_id(e, "");
         e->push_undo();
         auto nodes = path_to_nodes(editable_path_d(e, o));
@@ -2558,8 +2582,7 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         return remember_id(e, o->id);
     }
     if (name == "breakNode") {
-        if (e->doc.selection.size() != 1) return remember_id(e, "");
-        Object *o = e->find(e->doc.selection.front());
+        Object *o = node_edit_object(e, sa);
         if (!o) return remember_id(e, "");
         e->push_undo();
         auto nodes = path_to_nodes(editable_path_d(e, o));
@@ -2626,8 +2649,7 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         return remember_id(e, "");
     }
     if (name == "deleteSegment") {
-        if (e->doc.selection.size() != 1) return remember_id(e, "");
-        Object *o = e->find(e->doc.selection.front());
+        Object *o = node_edit_object(e, sa);
         if (!o) return remember_id(e, "");
         e->push_undo();
         auto nodes = path_to_nodes(editable_path_d(e, o));
