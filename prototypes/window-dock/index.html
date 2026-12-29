@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Window dock prototype</title>
+  <link rel="stylesheet" href="dock.css">
+</head>
+<body>
+  <header class="menubar" id="menubar">
+    <nav>
+      <button type="button" data-menu="file">File</button>
+      <button type="button" data-menu="edit">Edit</button>
+      <button type="button" data-menu="view">View</button>
+      <button type="button" data-menu="object">Object</button>
+    </nav>
+    <div class="menu-panel" id="menu-panel" hidden></div>
+  </header>
+
+  <div class="tool-controls" id="tool-controls">
+    Select tool: click an object, then drag. This prototype only shows the window layout.
+  </div>
+
+  <div class="workspace">
+    <aside class="toolbox" id="toolbox" aria-label="Toolbox">
+      <button type="button" class="tool active" data-tool="select" title="Select">↖</button>
+      <button type="button" class="tool" data-tool="node" title="Node">◇</button>
+      <button type="button" class="tool" data-tool="rect" title="Rectangle">▭</button>
+      <button type="button" class="tool" data-tool="ellipse" title="Ellipse">◯</button>
+      <button type="button" class="tool" data-tool="text" title="Text">A</button>
+    </aside>
+
+    <main class="canvas-area" id="canvas-area">
+      <div class="rulers">
+        <div class="ruler-corner"></div>
+        <div class="ruler-h"></div>
+        <div class="ruler-v"></div>
+        <div class="page">
+          <p>Canvas placeholder</p>
+          <p class="hint">This spike is only the window and dock layout. It is not the drawing engine.</p>
+        </div>
+      </div>
+    </main>
+
+    <aside class="dock" id="dock" aria-label="Dialog dock">
+      <div class="dock-tabs" id="dock-tabs"></div>
+      <div class="dock-body" id="dock-body"></div>
+    </aside>
+  </div>
+
+  <footer class="statusbar" id="statusbar">
+    Dock prototype. Drag a dialog tab out of the right dock to float it. Drop it back on the dock to attach it again.
+  </footer>
+
+  <div class="float-layer" id="float-layer"></div>
+  <script src="dock.js"></script>
+</body>
+</html>
