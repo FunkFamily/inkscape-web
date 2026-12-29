@@ -27,15 +27,48 @@
 
   function bboxFromPath(d, stroke) {
     if (!d) return null;
-    const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
-    if (!nums || nums.length < 2) return null;
+    const tokens = String(d).match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g);
+    if (!tokens || !tokens.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i + 1 < nums.length; i += 2) {
-      const x = Number(nums[i]);
-      const y = Number(nums[i + 1]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    let cx = 0, cy = 0, sx = 0, sy = 0;
+    const add = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       x0 = Math.min(x0, x); y0 = Math.min(y0, y);
       x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    };
+    let i = 0;
+    let cmd = "M";
+    const num = () => Number(tokens[i++]);
+    while (i < tokens.length) {
+      if (/^[MmLlHhVvCcSsQqTtAaZz]$/.test(tokens[i])) cmd = tokens[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const c = cmd.toUpperCase();
+      if (c === "Z") { cx = sx; cy = sy; add(cx, cy); continue; }
+      if (c === "M" || c === "L" || c === "T") {
+        const x = num(), y = num();
+        cx = rel ? cx + x : x; cy = rel ? cy + y : y;
+        if (c === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; }
+        add(cx, cy);
+      } else if (c === "H") {
+        const x = num(); cx = rel ? cx + x : x; add(cx, cy);
+      } else if (c === "V") {
+        const y = num(); cy = rel ? cy + y : y; add(cx, cy);
+      } else if (c === "C") {
+        const x1c = num(), y1c = num(), x2c = num(), y2c = num(), x = num(), y = num();
+        add(rel ? cx + x1c : x1c, rel ? cy + y1c : y1c);
+        add(rel ? cx + x2c : x2c, rel ? cy + y2c : y2c);
+        cx = rel ? cx + x : x; cy = rel ? cy + y : y; add(cx, cy);
+      } else if (c === "S" || c === "Q") {
+        const x1c = num(), y1c = num(), x = num(), y = num();
+        add(rel ? cx + x1c : x1c, rel ? cy + y1c : y1c);
+        cx = rel ? cx + x : x; cy = rel ? cy + y : y; add(cx, cy);
+      } else if (c === "A") {
+        num(); num(); num(); num(); num();
+        const x = num(), y = num();
+        cx = rel ? cx + x : x; cy = rel ? cy + y : y; add(cx, cy);
+      } else {
+        i++;
+      }
     }
     if (!Number.isFinite(x0)) return null;
     const pad = stroke > 0 ? stroke / 2 : 0;
@@ -160,6 +193,37 @@
         if (child) return child;
       }
       return null;
+    }
+
+    parentOf(id, nodes, parent) {
+      const list = nodes || this.layers;
+      for (const obj of list) {
+        if (obj.id === id) return parent || null;
+        const found = this.parentOf(id, obj.children || [], obj);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    ancestors(id) {
+      const out = [];
+      let parent = this.parentOf(id);
+      while (parent) {
+        out.push(parent);
+        parent = this.parentOf(parent.id);
+      }
+      return out;
+    }
+
+    selectableId(id, currentId, inGroups) {
+      if (!id || inGroups) return id;
+      let current = id;
+      let parent = this.parentOf(current);
+      while (parent && parent.id !== currentId && parent.type === "group") {
+        current = parent.id;
+        parent = this.parentOf(current);
+      }
+      return current;
     }
 
     replaceInTree(updated, nodes) {

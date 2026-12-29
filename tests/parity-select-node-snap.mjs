@@ -1,5 +1,7 @@
 /* Full-behavior checks for Select, Node, snapping, guides, and grids.
- * Desktop reference is current Inkscape (1.5-dev AppImage when present).
+ * Desktop reference is Inkscape 1.5-dev, the same build as the shared harness
+ * on PR #14: Inkscape 1.5-dev (5ebced1, 2026-11-26).
+ * Checks against 1.2.2, 1.4.2, or 1.4.4 do not count.
  * A PARITY.md row may be marked parity only if every required check passes
  * and the remaining desktop behavior is also present.
  */
@@ -10,17 +12,25 @@ import puppeteer from "/tmp/node_modules/puppeteer-core/lib/esm/puppeteer/puppet
 const OUT = "/tmp/parity-full";
 fs.mkdirSync(OUT, { recursive: true });
 
+const BASELINE = "Inkscape 1.5-dev (5ebced1, 2026-11-26)";
 const INK_CANDIDATES = [
+  process.env.INKSCAPE_BIN,
   "/tmp/inkscape-15/squashfs-root/AppRun",
-  "/tmp/inkscape-current/squashfs-root/AppRun",
-  "inkscape",
-];
-const INK = INK_CANDIDATES.find((p) => p === "inkscape" || fs.existsSync(p));
+].filter(Boolean);
+const INK = INK_CANDIDATES.find((p) => fs.existsSync(p));
+if (!INK) {
+  throw new Error("Desktop Inkscape 1.5-dev is required. Set INKSCAPE_BIN to the 1.5 AppImage.");
+}
 
 function inkscape(args) {
   const r = spawnSync("xvfb-run", ["-a", INK, ...args], { encoding: "utf8" });
   if (r.status !== 0) throw new Error("inkscape failed: " + (r.stderr || r.stdout || r.status));
   return (r.stdout || "").trim();
+}
+
+function inkscapeVersion() {
+  const text = inkscape(["--version"]);
+  return text.split("\n").map((line) => line.trim()).filter((line) => /^Inkscape\b/.test(line)).pop() || text;
 }
 
 function desktop(svg, actions, name) {
@@ -65,8 +75,14 @@ function record(name, pass, detail) {
   console.log((pass ? "PASS" : "FAIL") + " " + name + (detail ? " :: " + detail : ""));
 }
 
-const version = inkscape(["--version"]);
+const version = inkscapeVersion();
 console.log("desktop", version);
+if (!version.includes("1.5") || /1\.(2|4)\./.test(version)) {
+  throw new Error("Parity checks require " + BASELINE + ". Got: " + version);
+}
+if (!version.includes("5ebced1")) {
+  console.log("warning: expected baseline " + BASELINE);
+}
 
 const deskMove = desktop(RECT, "select-by-id:r1;transform-translate:10,20", "move");
 const deskNudge = desktop(RECT, "select-by-id:r1;transform-translate:2,0", "nudge");
@@ -328,7 +344,7 @@ const snapPage = await page.evaluate(() => {
   nv.snapGlobal = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapNodes = false; nv.snapPage = true;
   return window.InkSnap.snapPoint({ x: 2.2, y: 3.1 }, nv, { width: 800, height: 600, drawList: [] }, 1);
 });
-record("snap-page-corner", snapPage.snapped && snapPage.x === 0 && snapPage.y === 0, JSON.stringify(snapPage));
+record("snap-page-corner", snapPage.snapped && snapPage.x === 0 && snapPage.y === 0 && snapPage.kind === "page-corner", JSON.stringify(snapPage));
 
 await load(RECT);
 const guideState = await page.evaluate(async () => {
@@ -369,6 +385,167 @@ const axo = await page.evaluate(() => {
   return overlay.childNodes.length - before;
 });
 record("grids-axonometric-draws", axo > 10, String(axo));
+
+const GROUP = `<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+  <g id="g1">
+    <rect id="c1" x="100" y="80" width="40" height="20" fill="#4f8cc9" stroke="none" stroke-width="0"/>
+    <rect id="c2" x="160" y="80" width="40" height="20" fill="#c94f4f" stroke="none" stroke-width="0"/>
+  </g>
+</svg>`;
+
+await load(GROUP);
+await clickDoc(120, 90);
+sel = await page.evaluate(() => window.InkEditor.state().selection);
+const groupBox = await page.evaluate(() => window.InkEditor.bboxOfSelection());
+record("select-click-selects-group", sel.length === 1 && sel[0] === "g1" && groupBox && groupBox.w > 90 && groupBox.h > 15, JSON.stringify({ sel, groupBox }));
+
+await clickDoc(120, 90, { ctrl: true });
+sel = await page.evaluate(() => window.InkEditor.state().selection);
+record("select-ctrl-click-in-group", sel.includes("c1"), JSON.stringify(sel));
+
+await load(GROUP);
+await clickDoc(120, 90);
+await page.evaluate(async () => { await window.InkSelect.enterGroup(); });
+let layer = await page.evaluate(() => window.InkEditor.scene.currentLayer);
+record("select-enter-group", layer === "g1", layer);
+await clickDoc(180, 90);
+sel = await page.evaluate(() => window.InkEditor.state().selection);
+record("select-inside-group-selects-child", sel.includes("c2"), JSON.stringify(sel));
+await page.evaluate(async () => { await window.InkSelect.exitGroup(); });
+layer = await page.evaluate(() => window.InkEditor.scene.currentLayer);
+sel = await page.evaluate(() => window.InkEditor.state().selection);
+record("select-exit-group", layer !== "g1" && sel.includes("g1"), JSON.stringify({ layer, sel }));
+
+const OVERLAP = `<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+  <rect id="back" x="100" y="80" width="80" height="50" fill="#4f8cc9" stroke="none" stroke-width="0"/>
+  <rect id="front" x="120" y="90" width="80" height="50" fill="#c94f4f" stroke="none" stroke-width="0"/>
+</svg>`;
+await load(OVERLAP);
+await clickDoc(140, 110);
+sel = await page.evaluate(() => window.InkEditor.state().selection);
+const firstHit = sel[0];
+await page.evaluate(async (p) => { await window.InkSelect.cycleAt(p, -1, false); }, { x: 140, y: 110 });
+sel = await page.evaluate(() => window.InkEditor.state().selection);
+record("select-alt-scroll-cycle", Boolean(firstHit) && sel.length === 1 && sel[0] !== firstHit && (sel[0] === "back" || sel[0] === "front"), JSON.stringify({ firstHit, sel }));
+
+const CLIP = `<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+  <defs>
+    <clipPath id="clip1"><path id="clippath1" d="M 90 70 H 150 V 110 H 90 Z"/></clipPath>
+    <mask id="mask1"><path id="maskpath1" d="M 95 75 H 145 V 105 H 95 Z" fill="#fff"/></mask>
+  </defs>
+  <rect id="r1" x="100" y="80" width="40" height="20" fill="#4f8cc9" stroke="none" stroke-width="0" clip-path="url(#clip1)" mask="url(#mask1)"/>
+</svg>`;
+await load(CLIP);
+const clipNodes = await page.evaluate(async () => {
+  await InkEngine.call("select", "r1", 0);
+  await InkEngine.run("setNodeTarget", "clip");
+  await window.InkEditor.syncFromEngine();
+  const nodes = await InkEngine.nodes();
+  await InkEngine.call("moveNode", 0, 80, 60);
+  const moved = await InkEngine.nodes();
+  const svg = await InkEngine.saveSvg();
+  await InkEngine.run("setNodeTarget", "mask");
+  const maskNodes = await InkEngine.nodes();
+  await InkEngine.run("setNodeTarget", "object");
+  return { nodes, moved: moved[0], svgHasClip: svg.includes("clipPath"), maskNodes };
+});
+record("node-clip-path-edit", clipNodes.nodes.some((n) => Math.abs(n.x - 90) < 0.3 && Math.abs(n.y - 70) < 0.3) && clipNodes.moved && Math.abs(clipNodes.moved.x - 80) < 0.4 && clipNodes.svgHasClip, JSON.stringify(clipNodes));
+record("node-mask-nodes", clipNodes.maskNodes.some((n) => Math.abs(n.x - 95) < 0.3 && Math.abs(n.y - 75) < 0.3), JSON.stringify(clipNodes.maskNodes));
+
+const LPE = `<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="800" height="600">
+  <path id="lpe1" d="M 110 90 H 150 V 110 H 110 Z" inkscape:original-d="M 100 80 H 140 V 100 H 100 Z" inkscape:path-effect="#effect1" fill="#4f8cc9" stroke="none" stroke-width="0"/>
+</svg>`;
+await load(LPE);
+const lpeNodes = await page.evaluate(async () => {
+  await InkEngine.call("select", "lpe1", 0);
+  await window.InkEditor.syncFromEngine();
+  return InkEngine.nodes();
+});
+record("node-lpe-original-nodes", lpeNodes.some((n) => Math.abs(n.x - 100) < 0.3 && Math.abs(n.y - 80) < 0.3), JSON.stringify(lpeNodes));
+
+await load(PATH);
+const sculpt = await page.evaluate(async () => {
+  await InkEngine.call("select", "p1", 0);
+  await window.InkEditor.syncFromEngine();
+  const before = await InkEngine.nodes();
+  const grab = before[0];
+  const others = before.filter((n) => n.i !== grab.i);
+  const fdist = Math.max(...others.map((n) => Math.hypot(n.x - grab.x, n.y - grab.y)), 1);
+  const mid = others.reduce((best, n) => {
+    const d = Math.hypot(n.x - grab.x, n.y - grab.y);
+    return (!best || (d > 1 && d < best.d)) ? { n, d } : best;
+  }, null);
+  const frac = mid ? 0.5 + 0.5 * Math.cos(Math.PI * mid.d / fdist) : 0;
+  await InkEngine.call("moveNode", grab.i, grab.x + 10, grab.y);
+  if (mid) await InkEngine.call("moveNode", mid.n.i, mid.n.x + 10 * frac, mid.n.y);
+  const after = await InkEngine.nodes();
+  const movedMid = mid ? after.find((n) => n.i === mid.n.i) : null;
+  return { grab: after.find((n) => n.i === grab.i), mid: movedMid, frac, expected: mid ? mid.n.x + 10 * frac : null };
+});
+record("node-sculpt-falloff", sculpt.grab && Math.abs(sculpt.grab.x - 110) < 0.5 && sculpt.frac > 0.05 && sculpt.frac < 0.95 && sculpt.mid && Math.abs(sculpt.mid.x - sculpt.expected) < 0.6, JSON.stringify(sculpt));
+
+const snapAlign = await page.evaluate(() => {
+  const nv = window.InkSnap.parseNamedview("");
+  nv.snapGlobal = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapPage = false; nv.snapNodes = false; nv.snapAlign = true;
+  const scene = { width: 800, height: 600, drawList: [{ id: "a", box: { x0: 100, y0: 80, x1: 140, y1: 100 }, obj: {} }] };
+  return window.InkSnap.snapPoint({ x: 102, y: 40 }, nv, scene, 1);
+});
+record("snap-alignment-x", snapAlign.snapped && Math.abs(snapAlign.x - 100) < 0.01, JSON.stringify(snapAlign));
+
+const snapDist = await page.evaluate(() => {
+  const nv = window.InkSnap.parseNamedview("");
+  nv.snapGlobal = true; nv.snapDistribute = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapPage = false; nv.snapNodes = false; nv.snapAlign = false;
+  const scene = { width: 800, height: 600, drawList: [
+    { id: "a", box: { x0: 0, y0: 0, x1: 20, y1: 20 }, obj: {} },
+    { id: "b", box: { x0: 40, y0: 0, x1: 60, y1: 20 }, obj: {} },
+  ] };
+  return window.InkSnap.snapTranslation({ x: 78, y: 0, w: 20, h: 20 }, 0, 0, nv, scene, 1, new Set(["c"]));
+});
+record("snap-distribution-gap", snapDist.snapped && Math.abs((78 + snapDist.dx) - 80) < 0.6, JSON.stringify(snapDist));
+
+const snapClip = await page.evaluate(() => {
+  const nv = window.InkSnap.parseNamedview("");
+  nv.snapGlobal = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapPage = false; nv.snapNodes = false; nv.snapAlign = false; nv.snapClip = true;
+  const scene = { width: 800, height: 600, drawList: [], defs: '<clipPath id="clip1"><path d="M 30 40 L 80 40"/></clipPath>' };
+  return window.InkSnap.snapPoint({ x: 31, y: 41 }, nv, scene, 1);
+});
+record("snap-clip-path", snapClip.snapped && Math.hypot(snapClip.x - 30, snapClip.y - 40) < 2, JSON.stringify(snapClip));
+
+const snapMask = await page.evaluate(() => {
+  const nv = window.InkSnap.parseNamedview("");
+  nv.snapGlobal = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapPage = false; nv.snapNodes = false; nv.snapAlign = false; nv.snapMask = true;
+  const scene = { width: 800, height: 600, drawList: [], defs: '<mask id="mask1"><path d="M 50 60 L 90 60"/></mask>' };
+  return window.InkSnap.snapPoint({ x: 51, y: 61 }, nv, scene, 1);
+});
+record("snap-mask-path", snapMask.snapped && Math.hypot(snapMask.x - 50, snapMask.y - 60) < 2, JSON.stringify(snapMask));
+
+const snapPerp = await page.evaluate(() => {
+  const nv = window.InkSnap.parseNamedview("");
+  nv.snapGlobal = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapPage = false; nv.snapNodes = false; nv.snapPaths = true; nv.snapAlign = false; nv.snapPerp = true;
+  const scene = { width: 800, height: 600, drawList: [{ id: "p", box: { x0: 0, y0: 50, x1: 100, y1: 50 }, obj: { d: "M 0 50 L 100 50", _world: [1, 0, 0, 1, 0, 0] } }] };
+  return window.InkSnap.snapPoint({ x: 40, y: 52 }, nv, scene, 1, { origin: { x: 40, y: 10 } });
+});
+record("snap-perpendicular", snapPerp.snapped, JSON.stringify(snapPerp));
+
+const snapTang = await page.evaluate(() => {
+  const nv = window.InkSnap.parseNamedview("");
+  nv.snapGlobal = true; nv.snapGrids = false; nv.snapGuides = false; nv.snapBBox = false; nv.snapPage = false; nv.snapNodes = false; nv.snapPaths = true; nv.snapAlign = false; nv.snapTang = true;
+  const scene = { width: 800, height: 600, drawList: [{ id: "p", box: { x0: 0, y0: 50, x1: 100, y1: 50 }, obj: { d: "M 0 50 L 100 50", _world: [1, 0, 0, 1, 0, 0] } }] };
+  return window.InkSnap.snapPoint({ x: 42, y: 51 }, nv, scene, 1, { origin: { x: 10, y: 50 } });
+});
+record("snap-tangential", snapTang.snapped, JSON.stringify(snapTang));
+
+const editors = await page.evaluate(() => ({
+  guide: typeof window.InkSnap.editGuide === "function",
+  grid: typeof window.InkSnap.editGrid === "function",
+  gridBtn: Boolean(document.getElementById("grid-editor-btn")),
+}));
+record("guides-editor-api", editors.guide, JSON.stringify(editors));
+record("grids-editor-api", editors.grid && editors.gridBtn, JSON.stringify(editors));
 
 await browser.close();
 

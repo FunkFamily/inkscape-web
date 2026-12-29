@@ -103,6 +103,27 @@
         return m2 ? Number(m2[1]) : fallback;
       };
       const box = item.box;
+      const applyTransform = (x1, y1, x2, y2) => {
+        const gt = /gradientTransform="([^"]+)"/.exec(block[0]);
+        if (!gt) return [x1, y1, x2, y2];
+        let m = [1, 0, 0, 1, 0, 0];
+        const re = /translate\(\s*([-\d.]+)(?:[ ,]+([-\d.]+))?\s*\)|matrix\(\s*([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)\s*\)/g;
+        const ops = [];
+        let hit;
+        while ((hit = re.exec(gt[1]))) {
+          if (hit[1] != null) ops.push([1, 0, 0, 1, Number(hit[1]), Number(hit[2] || 0)]);
+          else ops.push([Number(hit[3]), Number(hit[4]), Number(hit[5]), Number(hit[6]), Number(hit[7]), Number(hit[8])]);
+        }
+        const mul = (a, b) => [
+          a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
+          a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+          a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5],
+        ];
+        for (let i = ops.length - 1; i >= 0; i--) m = mul(m, ops[i]);
+        const apply = (x, y) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+        const p1 = apply(x1, y1), p2 = apply(x2, y2);
+        return [p1.x, p1.y, p2.x, p2.y];
+      };
       let g;
       if (rad) {
         const cx = attr("cx", (box.x0 + box.x1) / 2);
@@ -117,11 +138,11 @@
           stops.push({ o: 0, c: "#4f8cc9" }, { o: 1, c: "#ffffff" });
         }
       } else {
-        const x1 = attr("x1", box.x0);
-        const y1 = attr("y1", box.y0);
-        const x2 = attr("x2", box.x1);
-        const y2 = attr("y2", box.y1);
-        g = ctx.createLinearGradient(x1, y1, x2, y2);
+        const ends = applyTransform(
+          attr("x1", box.x0), attr("y1", box.y0),
+          attr("x2", box.x1), attr("y2", box.y1)
+        );
+        g = ctx.createLinearGradient(ends[0], ends[1], ends[2], ends[3]);
       }
       (stops.length ? stops : [{ o: 0, c: "#4f8cc9" }, { o: 1, c: "#1b1b1b" }]).forEach((s) => {
         try { g.addColorStop(Math.min(1, Math.max(0, s.o > 1 ? s.o / 100 : s.o)), s.c); } catch (err) { /* ignore bad stop */ }
