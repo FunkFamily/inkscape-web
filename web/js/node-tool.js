@@ -494,10 +494,49 @@
         const list = await nodes();
         const node = list.find((item) => item.i === drag.node && (!drag.id || item.id === drag.id));
         if (!node) return true;
-        await moveHandleOn(node, drag.handle, p.x, p.y);
+        if (drag.handleLen == null) {
+          const next0 = list.find((item) => item.id === node.id && item.i === node.i + 1);
+          const hx = drag.handle === 1 ? (next0 && next0.x1 != null ? next0.x1 : node.x) : (node.x2 != null ? node.x2 : node.x);
+          const hy = drag.handle === 1 ? (next0 && next0.y1 != null ? next0.y1 : node.y) : (node.y2 != null ? node.y2 : node.y);
+          drag.handleLen = Math.hypot(hx - node.x, hy - node.y);
+          drag.handleOrigin = { x: hx, y: hy };
+        }
+        let hx = (evt.altKey ? (ctx.raw || p) : p).x;
+        let hy = (evt.altKey ? (ctx.raw || p) : p).y;
+        const vx0 = hx - node.x, vy0 = hy - node.y;
+        const len0 = Math.hypot(vx0, vy0) || 1;
+        if (evt.altKey) {
+          hx = node.x + vx0 / len0 * drag.handleLen;
+          hy = node.y + vy0 / len0 * drag.handleLen;
+        }
+        if (evt.ctrlKey) {
+          const ang = Math.atan2(hy - node.y, hx - node.x);
+          const step = Math.PI / 12;
+          const snapped = Math.round(ang / step) * step;
+          const L = Math.hypot(hx - node.x, hy - node.y);
+          hx = node.x + Math.cos(snapped) * L;
+          hy = node.y + Math.sin(snapped) * L;
+        }
+        await moveHandleOn(node, drag.handle, hx, hy);
         const kind = nodeTypes[nodeKey(node)] || inferType(node, list);
+        if (kind === "cusp" && evt.shiftKey && drag.handleOrigin) {
+          const ox = drag.handleOrigin.x - node.x, oy = drag.handleOrigin.y - node.y;
+          const nx = hx - node.x, ny = hy - node.y;
+          const a0 = Math.atan2(oy, ox), a1 = Math.atan2(ny, nx);
+          const rot = a1 - a0;
+          const other = drag.handle === 1 ? { x: node.x2, y: node.y2 } : (() => {
+            const next = list.find((item) => item.id === node.id && item.i === node.i + 1);
+            return next ? { x: next.x1, y: next.y1 } : null;
+          })();
+          if (other && other.x != null) {
+            const rx = other.x - node.x, ry = other.y - node.y;
+            const c = Math.cos(rot), s = Math.sin(rot);
+            await moveHandleOn(node, drag.handle === 1 ? 2 : 1, node.x + rx * c - ry * s, node.y + rx * s + ry * c);
+          }
+        }
+        const hp = { x: hx, y: hy };
         if ((kind === "smooth" || kind === "symmetric" || kind === "auto") && node) {
-          const vx = p.x - node.x, vy = p.y - node.y;
+          const vx = hp.x - node.x, vy = hp.y - node.y;
           const len = Math.hypot(vx, vy) || 1;
           const next = list.find((item) => item.id === node.id && item.i === node.i + 1);
           if (drag.handle === 1) {

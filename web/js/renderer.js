@@ -81,16 +81,24 @@
       if (!m) return value;
       const defs = this.scene.defs || "";
       const id = m[1];
-      const lin = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
-      const rad = defs.match(new RegExp("<radialGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</radialGradient>"));
+      const lin = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"(?:[\\s\\S]*?</linearGradient>|[^>]*/>)"));
+      const rad = defs.match(new RegExp("<radialGradient[^>]*id=\"" + id + "\"(?:[\\s\\S]*?</radialGradient>|[^>]*/>)"));
       const mesh = defs.match(new RegExp("<meshgradient[^>]*id=\"" + id + "\"[\\s\\S]*?</meshgradient>"));
-      const block = lin || rad || mesh;
+      let block = lin || rad || mesh;
       if (!block) return "#4f8cc9";
       let stopSrc = block[0];
       const href = /(?:xlink:)?href="#([^"]+)"/.exec(stopSrc);
       if (href && !/<stop\b/.test(stopSrc)) {
         const linked = defs.match(new RegExp("<(?:linear|radial)Gradient[^>]*id=\"" + href[1] + "\"[\\s\\S]*?</(?:linear|radial)Gradient>"));
-        if (linked) stopSrc = linked[0];
+        if (linked) {
+          stopSrc = linked[0];
+          if (!/x1=|cx=/.test(block[0])) {
+            let parentTag = linked[0].replace(/gradientTransform="[^"]*"/, "");
+            const gtClone = /gradientTransform="([^"]+)"/.exec(block[0]);
+            if (gtClone) parentTag = parentTag.replace(/<(linear|radial)Gradient\b/, "<$1Gradient gradientTransform=\"" + gtClone[1] + "\"");
+            block = [parentTag];
+          }
+        }
       }
       const stops = [];
       const stopRe = /<stop\b[^>]*>/g;
