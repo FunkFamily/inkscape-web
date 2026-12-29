@@ -1,5 +1,11 @@
-/* Snapping, guides, and grids. Behaviour follows Inkscape namedview settings. */
+/* Snapping, guides, and grids.
+ * Defaults follow desktop Inkscape 1.2: snap distance in screen pixels,
+ * grid/guide/bbox/page targets, and namedview persistence.
+ * Source reference: src/snap.cpp, src/snap-preferences, share/ui/toolbar-snap.ui
+ */
 (function (global) {
+  const SNAP_DISTANCE_PX = 10; // Inkscape default snap tolerance is about 10 screen px
+
   function parseAttrs(tag) {
     const attrs = {};
     const re = /([:\w-]+)\s*=\s*"([^"]*)"/g;
@@ -52,12 +58,18 @@
     return {
       showguides: root.showguides !== "false",
       showgrid: root.showgrid === "true",
+      gridsEnabled: root["inkscape:document-units"] ? true : true,
       snapGlobal: root["inkscape:snap-global"] !== "false",
       snapBBox: root["inkscape:snap-bbox"] !== "false",
+      snapBBoxEdge: root["inkscape:bbox-paths"] !== "true",
+      snapBBoxCorner: true,
+      snapBBoxMid: true,
       snapNodes: root["inkscape:snap-nodes"] !== "false",
       snapGrids: root["inkscape:snap-grids"] !== "false",
       snapGuides: root["inkscape:snap-guides"] !== "false",
-      snapPage: root["inkscape:snap-page"] !== "false",
+      snapPage: root["inkscape:snap-page"] !== "false" && root["inkscape:snap-page"] !== "0",
+      snapPageBorder: true,
+      snapPageCorner: true,
       units: root.units || root["inkscape:document-units"] || "px",
       pagecolor: root.pagecolor || "#ffffff",
       guides,
@@ -105,14 +117,23 @@
     return origin + Math.round((value - origin) / spacing) * spacing;
   }
 
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const x = x1 + t * dx, y = y1 + t * dy;
+    return { x, y, d: Math.hypot(px - x, py - y) };
+  }
+
   function snapPoint(p, nv, scene, viewScale, opts) {
     const out = { x: p.x, y: p.y, snapped: false, kind: "" };
     if (!nv || !nv.snapGlobal) return out;
-    const tol = 8 / Math.max(viewScale || 1, 0.1);
+    const tol = SNAP_DISTANCE_PX / Math.max(viewScale || 1, 0.1);
     let best = tol;
     function consider(x, y, kind) {
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d < best) {
+      if (d <= best) {
         best = d;
         out.x = x;
         out.y = y;
@@ -122,7 +143,7 @@
     }
     function considerX(x, kind) {
       const d = Math.abs(p.x - x);
-      if (d < best) {
+      if (d <= best) {
         best = d;
         out.x = x;
         out.snapped = true;
@@ -131,7 +152,7 @@
     }
     function considerY(y, kind) {
       const d = Math.abs(p.y - y);
-      if (d < best) {
+      if (d <= best) {
         best = d;
         out.y = y;
         out.snapped = true;
@@ -140,42 +161,67 @@
     }
 
     if (nv.snapPage && scene) {
-      consider(0, 0, "page");
-      consider(scene.width, 0, "page");
-      consider(0, scene.height, "page");
-      consider(scene.width, scene.height, "page");
-      considerX(0, "page");
-      considerX(scene.width, "page");
-      considerY(0, "page");
-      considerY(scene.height, "page");
+      consider(0, 0, "page-corner");
+      consider(scene.width, 0, "page-corner");
+      consider(0, scene.height, "page-corner");
+      consider(scene.width, scene.height, "page-corner");
+      considerX(0, "page-border");
+      considerX(scene.width, "page-border");
+      considerY(0, "page-border");
+      considerY(scene.height, "page-border");
     }
-    if (nv.snapGrids && nv.showgrid) {
+    // Inkscape snaps to enabled grids even when the grid is hidden.
+    if (nv.snapGrids) {
       (nv.grids || []).forEach((g) => {
         if (!g.enabled) return;
         const x = nearest(p.x, g.originx, g.spacingx);
         const y = nearest(p.y, g.originy, g.spacingy);
-        consider(x, y, "grid");
+        consider(x, y, "grid-intersect");
+        considerX(x, "grid-line");
+        considerY(y, "grid-line");
       });
     }
     if (nv.snapGuides && nv.showguides) {
       (nv.guides || []).forEach((g) => {
-        if (Math.abs(g.oy) > Math.abs(g.ox)) considerY(g.y, "guide");
-        else considerX(g.x, "guide");
+        const horiz = Math.abs(g.oy) > Math.abs(g.ox) && Math.abs(g.ox) < 1e-9;
+        const vert = Math.abs(g.ox) > Math.abs(g.oy) && Math.abs(g.oy) < 1e-9;
+        if (horiz) considerY(g.y, "guide");
+        else if (vert) considerX(g.x, "guide");
+        else {
+          // orientation is the guide direction in Inkscape namedview
+          const hit = distToSegment(p.x, p.y, g.x - g.ox * 1e5, g.y - g.oy * 1e5, g.x + g.ox * 1e5, g.y + g.oy * 1e5);
+          if (hit.d <= best) consider(hit.x, hit.y, "guide");
+        }
+        consider(g.x, g.y, "guide-origin");
       });
     }
     if (nv.snapBBox && scene && scene.drawList) {
       scene.drawList.forEach((item) => {
         if (opts && opts.ignore && opts.ignore.has(item.id)) return;
         const b = item.box;
-        consider(b.x0, b.y0, "bbox");
-        consider(b.x1, b.y0, "bbox");
-        consider(b.x0, b.y1, "bbox");
-        consider(b.x1, b.y1, "bbox");
-        consider((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, "bbox");
-        considerX(b.x0, "bbox");
-        considerX(b.x1, "bbox");
-        considerY(b.y0, "bbox");
-        considerY(b.y1, "bbox");
+        consider(b.x0, b.y0, "bbox-corner");
+        consider(b.x1, b.y0, "bbox-corner");
+        consider(b.x0, b.y1, "bbox-corner");
+        consider(b.x1, b.y1, "bbox-corner");
+        consider((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, "bbox-mid");
+        consider((b.x0 + b.x1) / 2, b.y0, "bbox-edge-mid");
+        consider((b.x0 + b.x1) / 2, b.y1, "bbox-edge-mid");
+        consider(b.x0, (b.y0 + b.y1) / 2, "bbox-edge-mid");
+        consider(b.x1, (b.y0 + b.y1) / 2, "bbox-edge-mid");
+        considerX(b.x0, "bbox-edge");
+        considerX(b.x1, "bbox-edge");
+        considerY(b.y0, "bbox-edge");
+        considerY(b.y1, "bbox-edge");
+      });
+    }
+    if (nv.snapNodes && scene && scene.drawList) {
+      scene.drawList.forEach((item) => {
+        if (opts && opts.ignore && opts.ignore.has(item.id)) return;
+        const nums = String(item.obj.d || "").match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+        if (!nums) return;
+        for (let i = 0; i + 1 < nums.length; i += 2) {
+          consider(Number(nums[i]), Number(nums[i + 1]), "node");
+        }
       });
     }
     return out;
@@ -186,8 +232,8 @@
     (nv.grids || []).forEach((g) => {
       if (!g.visible || !g.enabled) return;
       const x0 = 0, y0 = 0, x1 = scene.width, y1 = scene.height;
-      const sx = Math.max(1, g.spacingx);
-      const sy = Math.max(1, g.spacingy);
+      const sx = Math.max(0.1, g.spacingx);
+      const sy = Math.max(0.1, g.spacingy);
       let i = 0;
       for (let x = nearest(x0, g.originx, sx); x <= x1 + 0.01; x += sx, i++) {
         const major = i % (g.empspacing || 5) === 0;
@@ -212,19 +258,23 @@
   function drawGuides(overlay, svgEl, nv, scene, view) {
     if (!nv || !nv.showguides) return;
     (nv.guides || []).forEach((g) => {
-      const horiz = Math.abs(g.oy) > Math.abs(g.ox);
+      const horiz = Math.abs(g.oy) > Math.abs(g.ox) && Math.abs(g.ox) < 1e-9;
+      const vert = Math.abs(g.ox) >= Math.abs(g.oy) && Math.abs(g.oy) < 1e-9;
       overlay.appendChild(svgEl("line", {
         class: "guide",
         "data-guide": g.id,
-        x1: horiz ? 0 : g.x,
-        y1: horiz ? g.y : 0,
-        x2: horiz ? scene.width : g.x,
-        y2: horiz ? g.y : scene.height,
-        stroke: "#2a7fff",
+        x1: horiz ? 0 : (vert ? g.x : g.x - g.ox * 2000),
+        y1: horiz ? g.y : (vert ? 0 : g.y - g.oy * 2000),
+        x2: horiz ? scene.width : (vert ? g.x : g.x + g.ox * 2000),
+        y2: horiz ? g.y : (vert ? scene.height : g.y + g.oy * 2000),
+        stroke: g.locked ? "#8888cc" : "#2a7fff",
         "stroke-width": 1 / view.scale,
       }));
     });
   }
 
-  global.InkSnap = { parseNamedview, serializeNamedview, snapPoint, drawGrid, drawGuides };
+  global.InkSnap = {
+    parseNamedview, serializeNamedview, snapPoint, drawGrid, drawGuides,
+    SNAP_DISTANCE_PX, nearest,
+  };
 })(window);

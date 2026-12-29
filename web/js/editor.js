@@ -215,7 +215,10 @@
         "stroke-width": 1 / view.scale,
       }));
     });
-    if (tool === "node") drawNodes();
+    if (tool === "node") {
+      if (window.InkNode) window.InkNode.draw(overlay, svgEl, view, nodesCache);
+      else drawNodes();
+    } else if (window.InkSelect && (tool === "select" || tool === "picker")) window.InkSelect.draw(overlay, svgEl, view);
     else drawSelectionBox();
     if (pen) drawPenPreview();
     if (pencil && pencil.points.length) {
@@ -543,6 +546,13 @@
         return;
       }
       const data = overlayHandle(snapshot);
+      if ((tool === "select" || tool === "picker") && window.InkSelect) {
+        await window.InkSelect.onDown({
+          p, snapshot, data, preciseHit,
+          setDrag: (next) => { drag = next; },
+        });
+        return;
+      }
       if (tool === "select" || tool === "picker") {
         if (data.handle === "rotate") {
           const box = bboxOfSelection();
@@ -567,6 +577,13 @@
           if (!snapshot.shiftKey) await InkEngine.call("clearSelection");
           await syncFromEngine();
         }
+        return;
+      }
+      if (tool === "node" && window.InkNode) {
+        await window.InkNode.onDown({
+          p, snapshot, data, preciseHit,
+          setDrag: (next) => { drag = next; },
+        });
         return;
       }
       if (tool === "node") {
@@ -774,6 +791,12 @@
       view.y = drag.vy + (evt.clientY - drag.y);
       queuePaint();
       return;
+    }
+    if (window.InkSelect && (drag.kind === "move" || drag.kind === "scale" || drag.kind === "rotate" || drag.kind === "skew")) {
+      if (await window.InkSelect.onMove({ drag, p, evt })) return;
+    }
+    if (window.InkNode && (drag.kind === "node" || drag.kind === "handle")) {
+      if (await window.InkNode.onMove({ drag, p, evt })) return;
     }
     if (drag.kind === "move") {
       await InkEngine.call("translate", p.x - drag.last.x, p.y - drag.last.y);
@@ -995,7 +1018,7 @@
       }
       if (drag.kind === "gradient") await applyGradient();
       if (drag.kind === "guide") await saveNamedview();
-      if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "node" || drag.kind === "handle" || drag.kind === "tweak") {
+      if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "skew" || drag.kind === "node" || drag.kind === "handle" || drag.kind === "tweak") {
         await InkEngine.call("endUndo");
       }
       if (drag.kind === "spray") clearInterval(sprayTimer);
@@ -1288,6 +1311,7 @@
       setNamedview: (nv) => { namedview = nv; },
       saveNamedview, syncFromEngine, setTool, paint, bboxOfSelection,
       selectedObjects, setStatus, exportPng, runBool, pages: () => pages,
+      preciseHit, clientToDoc,
       setPages: (next) => { pages = next; },
       clipboard,
     };
