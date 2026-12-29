@@ -1,35 +1,81 @@
 # Inkscape Web + Vector MCP
 
-This project will become a vector drawing editor that runs in a web browser, plus a matching MCP server so other tools can make the same drawings.
+This project is a vector drawing editor that runs in a web browser. A matching MCP server is planned later so other tools can make the same drawings.
 
 It is based on [Inkscape](https://inkscape.org/), the free desktop vector editor. Inkscape is a trademark of its owners. This project is not the official Inkscape application.
 
-## What is in this repository right now
+## What you can do now
 
-This is phase 1 only:
+Open the editor in a browser and:
 
-- A written plan in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- The GPL license that Inkscape-derived work must use
-- Credit to Inkscape
+- Draw rectangles, ellipses, stars, polygons, pen paths, and text
+- Select, move, scale, and rotate objects
+- Edit path nodes
+- Change fill and stroke
+- Use layers and change stacking order
+- Undo and redo
+- Zoom and pan
+- Combine shapes with Union, Difference, and Intersection
+- Open and save SVG files that Inkscape can open
+- Export PNG and SVG
 
-The editor and the MCP server are **not built yet**.
+The editor runs entirely in the browser. Your files stay on your computer.
 
-## How to read the plan
+## How to try the editor
 
-Open [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). It explains, in ordinary language first and then in technical detail:
+You do not need to compile anything for a normal try. The browser engine is already built in `web/engine/`.
 
-- How Inkscape is put together
-- What can be compiled to run in a browser
-- What has to be rewritten
-- The order of later work
+1. Open a terminal in this repository.
+2. Run:
+
+```bash
+bash scripts/serve.sh
+```
+
+3. Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/) in Chrome, Firefox, or Edge.
+
+Any static file host also works. Point it at the `web/` folder.
+
+### First drawing
+
+1. Click **Rect** and drag on the white page.
+2. Click **Ellipse** and drag a second shape so it overlaps the first.
+3. Click **Select**, then click one shape and Shift-click the other.
+4. Click **Union**. The two shapes become one path.
+5. Click **Save SVG** to download the file. You can open that file in desktop Inkscape.
+
+A sample file is in `web/samples/two-rects.svg`. Use **Open SVG** to load it.
+
+### Useful controls
+
+- Mouse wheel zooms. Hold Space and drag to pan.
+- **Nodes** lets you drag path points.
+- **Undo** is Ctrl+Z.
+
+## How to rebuild the browser engine
+
+Only needed if you change the C++ engine.
+
+1. Install Emscripten 7.0.5.
+2. Run:
+
+```bash
+source /path/to/emsdk/emsdk_env.sh
+bash scripts/build-wasm-deps.sh
+bash scripts/build-wasm.sh
+```
+
+## What comes from Inkscape
+
+Path Union, Difference, and Intersection use Inkscape's livarot boolean code and lib2geom, compiled to WebAssembly. The document engine and web screens are new code written for this project. Desktop Inkscape's GTK windows are not used.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the plan, and [`third_party/NOTICE.md`](third_party/NOTICE.md) for the vendored Inkscape files.
 
 ## License
 
-Inkscape’s own `COPYING` file says that most of its source is GNU GPL version 2 or later, and that a complete Inkscape program is covered by GNU GPL version 3 or later.
-
 This repository is licensed under the **GNU General Public License, version 3 or later**. The full license text is in [`LICENSE`](LICENSE).
 
-If later work copies or adapts Inkscape source, those files must keep Inkscape’s copyright notices and stay under the GPL.
+Inkscape-derived files keep their original copyright notices and stay under the GPL.
 
 ## Credit
 
