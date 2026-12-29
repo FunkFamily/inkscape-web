@@ -19,21 +19,25 @@
     return root[key] !== "false" && root[key] !== "0";
   }
 
-  function parseNamedview(xml) {
+  function parseNamedview(xml, pageHeight) {
     const src = xml || "";
     const root = parseAttrs(src.slice(0, src.indexOf(">") + 1) || src);
     const guides = [];
     const grids = [];
     const guideRe = /<sodipodi:guide\b[^>]*\/?>/g;
     let m;
+    const height = Number(pageHeight);
+    const yDown = Number.isFinite(height) && height > 0;
     while ((m = guideRe.exec(src))) {
       const a = parseAttrs(m[0]);
       const pos = (a.position || "0,0").split(",").map(Number);
       const ori = (a.orientation || "1,0").split(",").map(Number);
+      // Inkscape stores guide Y from the bottom of the page when Y grows downward.
+      const storedY = pos[1] || 0;
       guides.push({
         id: a.id || ("guide" + guides.length),
         x: pos[0] || 0,
-        y: pos[1] || 0,
+        y: yDown ? height - storedY : storedY,
         ox: ori[0] || 0,
         oy: ori[1] || 0,
         locked: a["inkscape:locked"] === "true",
@@ -99,7 +103,7 @@
     };
   }
 
-  function serializeNamedview(nv) {
+  function serializeNamedview(nv, pageHeight) {
     const flags = [
       'id="namedview1"',
       'pagecolor="' + (nv.pagecolor || "#ffffff") + '"',
@@ -132,10 +136,13 @@
       }
       xml += " />";
     });
+    const height = Number(pageHeight);
+    const yDown = Number.isFinite(height) && height > 0;
     (nv.guides || []).forEach((g) => {
-      xml += '<sodipodi:guide id="' + g.id + '" position="' + g.x + "," + g.y +
+      const storedY = yDown ? height - g.y : g.y;
+      xml += '<sodipodi:guide id="' + g.id + '" position="' + g.x + "," + storedY +
         '" orientation="' + g.ox + "," + g.oy + '"' +
-        (g.locked ? ' inkscape:locked="true"' : "") +
+        (g.locked ? ' inkscape:locked="true"' : ' inkscape:locked="false"') +
         (g.color ? ' inkscape:color="' + g.color + '"' : "") +
         (g.label ? ' inkscape:label="' + g.label + '"' : "") + " />";
     });

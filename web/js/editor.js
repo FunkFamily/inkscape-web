@@ -167,7 +167,8 @@
 
   async function loadNamedview() {
     const xml = (scene.namedview || (state && state.namedview) || await InkEngine.query("namedview") || "");
-    namedview = InkSnap.parseNamedview(xml);
+    const pageHeight = (state && state.height) || scene.height || 0;
+    namedview = InkSnap.parseNamedview(xml, pageHeight);
     const snapGlobal = document.getElementById("snap-global");
     if (snapGlobal) {
       snapGlobal.checked = namedview.snapGlobal;
@@ -183,7 +184,8 @@
   }
 
   async function saveNamedview() {
-    await InkEngine.run("setNamedview", InkSnap.serializeNamedview(namedview));
+    const pageHeight = (state && state.height) || scene.height || 0;
+    await InkEngine.run("setNamedview", InkSnap.serializeNamedview(namedview, pageHeight));
     await syncFromEngine();
   }
 

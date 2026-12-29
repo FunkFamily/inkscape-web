@@ -29,3 +29,15 @@ complete Inkscape binaries are GPL-3.0-or-later.
 
 `engine/shims/` is original glue so livarot can compile without GLib/glibmm.
 It is GPL-3.0-or-later like the rest of this repository.
+
+## Inkscape palettes and symbols
+
+Taken from the installed Inkscape data files that match the desktop editor:
+
+- `web/share/palettes/*.gpl` — stock palettes shipped with Inkscape, including the default palette
+- `web/share/symbols/*.svg` — stock symbol sets shipped with Inkscape
+
+These files keep Inkscape's copyright and stay under the GPL. The Aiga symbol
+signs in that set are public domain, as marked in the SVG file.
+
+`web/share/en-words.txt` is a lowercase English word list used by Check Spelling.

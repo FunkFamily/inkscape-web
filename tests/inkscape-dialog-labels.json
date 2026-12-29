@@ -1,0 +1,211 @@
+{
+  "ObjectProperties": [
+    "Title",
+    "Description",
+    "ID",
+    "Set",
+    "Location",
+    "X",
+    "Y",
+    "Size",
+    "W",
+    "H",
+    "Selection",
+    "Blur",
+    "Filter",
+    "Path effects",
+    "Click",
+    "MouseOver",
+    "Load"
+  ],
+  "Swatches": [
+    "Search colors by their name",
+    "Load palette of colors or swatches",
+    "New swatch",
+    "Delete swatch",
+    "Import swatches",
+    "Show colors with names",
+    "Show colors in a grid"
+  ],
+  "Text": [
+    "Font",
+    "Features",
+    "Text",
+    "Set as default",
+    "Apply",
+    "Search fonts",
+    "Collections"
+  ],
+  "LegacyText": [
+    "Font family",
+    "Font size",
+    "Apply"
+  ],
+  "FontCollections": [
+    "Search fonts present in the font list",
+    "Create new collection",
+    "Edit selected collection",
+    "Delete selected item"
+  ],
+  "Spellcheck": [
+    "Suggestions",
+    "Accept",
+    "Ignore once",
+    "Ignore",
+    "Add",
+    "Language",
+    "Preferences",
+    "Stop",
+    "Start"
+  ],
+  "Find": [
+    "Find:",
+    "Replace:",
+    "Search in",
+    "Text",
+    "Properties",
+    "Scope",
+    "All",
+    "Current layer",
+    "Selection",
+    "Case sensitive",
+    "Exact match",
+    "Include hidden",
+    "Include locked",
+    "ID",
+    "Attribute name",
+    "Attribute value",
+    "Style",
+    "Font",
+    "Desc",
+    "Title",
+    "All types",
+    "Rectangles",
+    "Ellipses",
+    "Stars",
+    "Paths",
+    "Texts",
+    "Groups",
+    "Clones",
+    "Images",
+    "Find",
+    "Replace All"
+  ],
+  "SVGFonts": [
+    "Global settings",
+    "Glyphs",
+    "Kerning",
+    "Font Attributes",
+    "Horizontal advance X:",
+    "Family name:",
+    "Set up canvas",
+    "Add pair",
+    "Remove pair",
+    "Preview text:",
+    "Sample text",
+    "Sort glyphs"
+  ],
+  "ExtensionsGallery": [
+    "Thumbnail size",
+    "Search...",
+    "Select extension to run:",
+    "Run..."
+  ],
+  "CloneTiler": [
+    "Symmetry",
+    "Shift",
+    "Scale",
+    "Rotation",
+    "Blur & opacity",
+    "Color",
+    "Trace",
+    "Rows, columns:",
+    "Width, height:",
+    "Create",
+    "Unclump",
+    "Remove",
+    "Reset"
+  ],
+  "Symbols": [
+    "Tile size",
+    "Show names",
+    "Zoom to fit",
+    "Zoom",
+    "Symbol set",
+    "Search for symbol set",
+    "Search for symbol",
+    "Current document"
+  ],
+  "DocumentResources": [
+    "Edit label",
+    "Export",
+    "Remove unused definitions",
+    "Property",
+    "Count",
+    "Value"
+  ],
+  "Selectors": [
+    "Selector",
+    "property",
+    "value"
+  ],
+  "XMLEditor": [
+    "New element node",
+    "New text node",
+    "Duplicate node",
+    "Delete node",
+    "Unindent node",
+    "Indent node",
+    "Raise node",
+    "Lower node",
+    "Automatic Layout",
+    "Horizontal Layout",
+    "Vertical Layout",
+    "Name"
+  ],
+  "UndoHistory": [
+    "[unchanged]"
+  ],
+  "IconPreview": [
+    "Magnified:",
+    "Actual Size:",
+    "Selection"
+  ],
+  "DocumentProperties": [
+    "Display",
+    "Guides",
+    "Grids",
+    "Color",
+    "Scripting",
+    "Metadata",
+    "License",
+    "Format",
+    "Width",
+    "Height",
+    "Show guides",
+    "Lock all guides",
+    "Create guides around the current page",
+    "Delete all guides",
+    "Dublin Core Entities"
+  ],
+  "Preferences": [
+    "Tools",
+    "Interface",
+    "Input/Output",
+    "Behavior",
+    "Rendering",
+    "Imported Images",
+    "Spellcheck",
+    "Templates",
+    "System",
+    "Snapping",
+    "Steps"
+  ],
+  "DebugWindow": [
+    "Memory",
+    "Messages"
+  ],
+  "Prototype": [
+    "Document's SVG id:"
+  ]
+}
