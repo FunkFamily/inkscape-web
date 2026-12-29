@@ -16,7 +16,7 @@ Status values:
 
 - `not started` — not in the web app yet
 - `simplified` — a stand-in exists, but it is not one-for-one Inkscape
-- `parity` — matches desktop Inkscape. Nothing is in this state yet.
+- `parity` — matches desktop Inkscape. A path-effect row is in this state only when the tests say so.
 
 ## Current counts
 
@@ -91,7 +91,7 @@ Tool count: 26.
 | `Spellcheck` | Check Spelling | Typography | simplified | Checks selected text with a simple pass. Not libspelling. |
 | `Find` | Find/Replace | Typography | simplified | Find and replace work on text and ids. |
 | `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
-| `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
+| `LivePathEffect` | Path Effects | EffectsActions | simplified | Live Path Effects dialog can add, hide, reorder, edit, and flatten effects. It is not the GTK dialog, and on-canvas effect handles are missing. |
 | `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
 | `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
 | `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
@@ -109,6 +109,79 @@ Tool count: 26.
 | `Prototype` | Prototype | Other | simplified | Debug-only panel shows the current selection. |
 
 Dialog count: 29. `Spellcheck` is compiled only when libspelling is enabled. `Prototype` is a debug-only dialog.
+
+## Path effects
+
+Live path effects from current Inkscape `src/live_effects/effect.cpp`. A row is `parity` only when `tests/lpe/parity.mjs` finds that desktop Inkscape actually changed the path, and the web result stays within 1 px, on at least three normal settings.
+
+Baseline for these checks: desktop Inkscape 1.5-dev (`5ebced1`, 2026-11-26). The tests require that exact version string. This is the same 1.5 build used by the shared harness on PR #14. The project's studied source commit is `4c39eccb3adaa568a8b535c4a522058c57405a65`. That exact source build was not available to run. Ubuntu Inkscape 1.2.2 is not used and is not counted.
+
+| Path effects | Total | Match desktop Inkscape | Do not match | Of the misses: simplified | Of the misses: not started |
+|---|---:|---:|---:|---:|---:|
+| Effects | 57 | 17 | 40 | 15 | 25 |
+
+| Effect | SVG key | Group | Status | Notes |
+|---|---|---|---|---|
+| Bend | `bend_path` | Distort | simplified | Some bend cases match, but not every normal setting within 1 px of desktop Inkscape. |
+| Gears | `gears` | Convert | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Pattern Along Path | `skeletal` | Distort | simplified | A single pattern can match, but repeated copies do not stay within 1 px of desktop Inkscape. |
+| Stitch Sub-Paths | `curvestitching` | Generate | parity | Three stitch settings match desktop Inkscape within 1 px. |
+| VonKoch | `vonkoch` | Generate | parity | Three VonKoch settings match desktop Inkscape within 1 px. |
+| Knot | `knot` | EditTools | simplified | Crossing gaps do not stay within 1 px of desktop Inkscape on every case. One crossing left the path unchanged. |
+| Construct grid | `construct_grid` | Convert | parity | Three grid sizes match desktop Inkscape within 1 px. |
+| Spiro spline | `spiro` | Convert | simplified | Uses a smooth stand-in. Desktop Inkscape 1.5 left these corner paths unchanged, so this is not a match. |
+| Envelope Deformation | `envelope` | Distort | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Interpolate Sub-Paths | `interpolate` | Generate | parity | Three blend settings match desktop Inkscape within 1 px. |
+| Hatches (rough) | `rough_hatches` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Sketch | `sketch` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Ruler | `ruler` | Convert | parity | Three ruler settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Power stroke | `powerstroke` | EditTools | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Clone original | `clone_original` | Generate | parity | Three linked source paths match desktop Inkscape within 1 px. |
+| Simplify | `simplify` | EditTools | simplified | Simplify does not match desktop Inkscape. |
+| Lattice Deformation | `lattice2` | Distort | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Perspective/Envelope | `perspective-envelope` | Distort | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Interpolate points | `interpolate_points` | Convert | parity | Three Catmull-Rom settings match desktop Inkscape 1.5-dev (`5ebced1`, 2026-11-26) within 1 px, and desktop changed the path. |
+| Transform by 2 points | `transform_2pts` | Distort | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Show handles | `show_handles` | Convert | simplified | Handle drawing is close, but not within 1 px of desktop Inkscape on every case. |
+| Roughen | `roughen` | Distort | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| BSpline | `bspline` | Convert | simplified | On the polyline cases, desktop Inkscape 1.5 left the drawn path unchanged. A curved path does not stay within 1 px. |
+| Join type | `join_type` | Convert | simplified | Stroke outline is close, but not within 1 px of desktop Inkscape on every join type. |
+| Taper stroke | `taper_stroke` | EditTools | simplified | Taper outline does not stay within 1 px of desktop Inkscape. |
+| Mirror symmetry | `mirror_symmetry` | Generate | parity | Three mirror settings match desktop Inkscape within 1 px. |
+| Rotate copies | `copy_rotate` | Generate | parity | Three rotate-copy settings match desktop Inkscape within 1 px. |
+| Attach path | `attach_path` | Convert | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Fill between many | `fill_between_many` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Ellipse by 5 points | `ellipse_5pts` | Convert | simplified | Ellipse fit is several pixels away from desktop Inkscape. |
+| Bounding Box | `bounding_box` | Convert | simplified | Implemented from source. Desktop Inkscape 1.5 did not change the path in these tests. |
+| Measure Segments | `measure_segments` | Convert | simplified | Listed in the dialog. Measurement labels are not drawn yet. |
+| Corners | `fillet_chamfer` | EditTools | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Power clip | `powerclip` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Power mask | `powermask` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Ellipse from points | `pts2ellipse` | Convert | simplified | Three- and four-point circles match. Five-point auto ellipse does not stay within 1 px. |
+| Offset | `offset` | EditTools | parity | Four offset settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Dashed Stroke | `dashed_stroke` | Convert | simplified | Desktop Inkscape 1.5 raised an error and left the path unchanged, so this is not a match. |
+| Boolean operation | `bool_op` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Slice | `slice` | Generate | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Tiling | `tiling` | Generate | parity | Three tiled shapes match desktop Inkscape within 1 px. |
+| Angle bisector | `angle_bisector` | experimental | parity | Three angle-bisector settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Circle | `circle_with_radius` | experimental | parity | Three circle-from-radius settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Circle by 3 points | `circle_3pts` | experimental | parity | Three three-point circles match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Extrude | `extrude` | experimental | simplified | Default extrude matches. Other directions do not stay within 1 px. |
+| Line Segment | `line_segment` | experimental | parity | Three open line-segment settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Parallel | `parallel` | experimental | parity | Three parallel settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Perpendicular bisector | `perp_bisector` | experimental | parity | Three perpendicular-bisector settings match desktop Inkscape 1.5 within 1 px, and desktop changed the path. |
+| Tangent to curve | `tangent_to_curve` | experimental | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| Fill between strokes | `fill_between_strokes` | experimental | not started | Listed from current Inkscape source. The live effect math is not in this build yet. |
+| doEffect stack test | `doeffectstacktest` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+| Dynamic stroke | `dynastroke` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+| Lattice Deformation Legacy | `lattice` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+| Path length | `path_length` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+| Recursive skeleton | `recursive_skeleton` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+| Text label | `text_label` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+| Embroidery stitch | `embrodery_stitch` | hidden | not started | Hidden test effect in current Inkscape source. Not shown unless test effects are enabled. |
+
+Path effect count: 57. Hidden test effects are included so the list matches the source file. They are not offered in the default Add list.
+
 
 ## Menus
 

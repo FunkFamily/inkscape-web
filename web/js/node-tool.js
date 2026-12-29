@@ -434,6 +434,7 @@
       if (!drag) return false;
       if (drag.kind === "node") {
         const list = await nodes();
+        if (window.InkLPE) await window.InkLPE.prepareOriginalEdit();
         const movers = selectedNodes.size ? [...selectedNodes].map((key) => findSelected(list, key)).filter(Boolean) : [list.find((n) => n.i === drag.node && (!drag.id || n.id === drag.id))].filter(Boolean);
         if (evt.altKey && movers.length > 1) {
           if (!drag.sculptBase) {
@@ -492,6 +493,7 @@
       }
       if (drag.kind === "handle") {
         const list = await nodes();
+        if (window.InkLPE) await window.InkLPE.prepareOriginalEdit();
         const node = list.find((item) => item.i === drag.node && (!drag.id || item.id === drag.id));
         if (!node) return true;
         if (drag.handleLen == null) {
