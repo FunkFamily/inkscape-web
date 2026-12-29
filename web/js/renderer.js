@@ -81,18 +81,29 @@
       if (!m) return value;
       const defs = this.scene.defs || "";
       const id = m[1];
-      const block = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
+      let block = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"(?:[\\s\\S]*?</linearGradient>|[^>]*/>)"));
       if (!block) return "#4f8cc9";
+      let tag = block[0];
+      const href = /(?:xlink:)?href=\"#([^\"]+)\"/.exec(tag);
+      if (href && !/<stop\b/.test(tag)) {
+        const parent = defs.match(new RegExp("<linearGradient[^>]*id=\"" + href[1] + "\"[\\s\\S]*?</linearGradient>"));
+        if (parent) {
+          const parentTag = parent[0];
+          tag = parentTag.replace(/gradientTransform=\"[^\"]*\"/, "");
+          const gtClone = /gradientTransform=\"([^\"]+)\"/.exec(block[0]);
+          if (gtClone) tag = tag.replace(/<linearGradient\b/, "<linearGradient gradientTransform=\"" + gtClone[1] + "\"");
+          block = [tag];
+        }
+      }
       const stops = [];
       const stopRe = /<stop\b[^>]*>/g;
       let sm;
-      while ((sm = stopRe.exec(block[0]))) {
-        const tag = sm[0];
-        const off = /offset="([^"]+)"/.exec(tag);
-        const col = /stop-color="([^"]+)"/.exec(tag) || /stop-color:\s*([^;"]+)/.exec(tag);
+      while ((sm = stopRe.exec(tag))) {
+        const stop = sm[0];
+        const off = /offset="([^"]+)"/.exec(stop);
+        const col = /stop-color="([^"]+)"/.exec(stop) || /stop-color:\s*([^;"]+)/.exec(stop);
         stops.push({ o: Number(off ? off[1] : 0), c: col ? col[1] : "#000" });
       }
-      const tag = block[0];
       const x1 = /x1="([^"]+)"/.exec(tag);
       const y1 = /y1="([^"]+)"/.exec(tag);
       const x2 = /x2="([^"]+)"/.exec(tag);

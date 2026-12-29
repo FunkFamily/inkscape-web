@@ -241,6 +241,50 @@
     return pts;
   }
 
+  function pathSamples(d) {
+    const tokens = String(d || "").match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
+    const pts = [];
+    let i = 0, cx = 0, cy = 0, sx = 0, sy = 0, cmd = "M";
+    const num = () => Number(tokens[i++]);
+    const push = (x, y, move) => pts.push({ x, y, move: Boolean(move) });
+    const cubic = (x1, y1, x2, y2, x, y) => {
+      for (let s = 1; s <= 12; s++) {
+        const t = s / 12, u = 1 - t;
+        push(
+          u * u * u * cx + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x,
+          u * u * u * cy + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y
+        );
+      }
+    };
+    while (i < tokens.length) {
+      if (/^[MmLlHhVvCcSsQqTtAaZz]$/.test(tokens[i])) cmd = tokens[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const c = cmd.toUpperCase();
+      if (c === "Z") { cx = sx; cy = sy; push(cx, cy); continue; }
+      if (c === "H") { const x = num(); cx = rel ? cx + x : x; push(cx, cy); continue; }
+      if (c === "V") { const y = num(); cy = rel ? cy + y : y; push(cx, cy); continue; }
+      if (c === "C") {
+        let x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num();
+        if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy; }
+        cubic(x1, y1, x2, y2, x, y);
+        cx = x; cy = y; continue;
+      }
+      if (c === "S" || c === "Q") {
+        let x1 = num(), y1 = num(), x = num(), y = num();
+        if (rel) { x1 += cx; y1 += cy; x += cx; y += cy; }
+        if (c === "Q") cubic(cx + 2 / 3 * (x1 - cx), cy + 2 / 3 * (y1 - cy), x + 2 / 3 * (x1 - x), y + 2 / 3 * (y1 - y), x, y);
+        else cubic(x1, y1, x1, y1, x, y);
+        cx = x; cy = y; continue;
+      }
+      if (c === "A") { num(); num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; push(cx, cy); continue; }
+      const x = num(), y = num();
+      cx = rel ? cx + x : x; cy = rel ? cy + y : y;
+      if (c === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; push(cx, cy, true); continue; }
+      push(cx, cy);
+    }
+    return pts;
+  }
+
   function worldPoint(item, x, y) {
     const m = (item.obj && item.obj._world) || [1, 0, 0, 1, 0, 0];
     return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
@@ -397,8 +441,11 @@
       const segs = [];
       scene.drawList.forEach((item) => {
         if (opts && opts.ignore && opts.ignore.has(item.id)) return;
-        const pts = pathPoints(item.obj && item.obj.d).map((pt) => worldPoint(item, pt.x, pt.y));
-        for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1], pts[i]]);
+        const pts = pathSamples(item.obj && item.obj.d).map((pt) => ({ ...worldPoint(item, pt.x, pt.y), move: pt.move }));
+        for (let i = 1; i < pts.length; i++) {
+          if (pts[i].move) continue;
+          segs.push([pts[i - 1], pts[i]]);
+        }
       });
       for (let i = 0; i < segs.length; i++) {
         for (let j = i + 1; j < segs.length; j++) {
@@ -461,18 +508,22 @@
 
     function snapPathItem(item, d, kindPrefix) {
       const pts = pathPoints(d).map((pt) => worldPoint(item, pt.x, pt.y));
+      const samples = pathSamples(d).map((pt) => ({ ...worldPoint(item, pt.x, pt.y), move: pt.move }));
       if (nv.snapNodes) pts.forEach((pt) => consider(pt.x, pt.y, (kindPrefix || "") + "node", objTol));
-      for (let i = 1; i < pts.length; i++) {
-        if (nv.snapLineMid) consider((pts[i - 1].x + pts[i].x) / 2, (pts[i - 1].y + pts[i].y) / 2, "line-mid", objTol);
+      if (nv.snapLineMid) {
+        for (let i = 1; i < pts.length; i++) consider((pts[i - 1].x + pts[i].x) / 2, (pts[i - 1].y + pts[i].y) / 2, "line-mid", objTol);
+      }
+      for (let i = 1; i < samples.length; i++) {
+        if (samples[i].move) continue;
         if (nv.snapPaths || kindPrefix) {
-          const hit = distToSegment(p.x, p.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+          const hit = distToSegment(p.x, p.y, samples[i - 1].x, samples[i - 1].y, samples[i].x, samples[i].y);
           if (hit.d <= objTol) consider(hit.x, hit.y, kindPrefix ? kindPrefix + "-path" : "path", objTol);
         }
         if ((nv.snapPerp || nv.snapTang) && opts && opts.origin) {
-          const vx = pts[i].x - pts[i - 1].x, vy = pts[i].y - pts[i - 1].y;
+          const vx = samples[i].x - samples[i - 1].x, vy = samples[i].y - samples[i - 1].y;
           const len = Math.hypot(vx, vy) || 1;
           const tx = vx / len, ty = vy / len;
-          const hit = distToSegment(p.x, p.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+          const hit = distToSegment(p.x, p.y, samples[i - 1].x, samples[i - 1].y, samples[i].x, samples[i].y);
           const ox = hit.x - opts.origin.x, oy = hit.y - opts.origin.y;
           const olen = Math.hypot(ox, oy) || 1;
           const dot = (ox / olen) * tx + (oy / olen) * ty;

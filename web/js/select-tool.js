@@ -181,40 +181,97 @@
       return m;
     }
 
+    function paintUsersFromSvg(svg) {
+      const users = {};
+      const re = /<([A-Za-z][\w:.-]*)\b([^>]*)>/g;
+      let m;
+      while ((m = re.exec(svg || ""))) {
+        const attrs = m[2] || "";
+        const id = /(?:^|\s)id="([^"]+)"/.exec(attrs);
+        if (!id) continue;
+        const found = [];
+        const fill = /(?:^|\s)fill="url\(#([^)]+)\)"/.exec(attrs) || /fill:\s*url\(#([^)]+)\)/.exec(attrs);
+        const stroke = /(?:^|\s)stroke="url\(#([^)]+)\)"/.exec(attrs) || /stroke:\s*url\(#([^)]+)\)/.exec(attrs);
+        if (fill) found.push(fill[1]);
+        if (stroke) found.push(stroke[1]);
+        found.forEach((pid) => { (users[pid] ||= []).push(id[1]); });
+      }
+      return users;
+    }
+
+    function transformTag(tag, matrix) {
+      const kind = /pattern/i.test(tag) ? "pattern" : "gradient";
+      if (kind === "gradient" && !state.scaleGradient) return tag;
+      if (kind === "pattern" && !state.scalePattern) return tag;
+      let next = tag;
+      const attr = kind === "pattern" ? "patternTransform" : "gradientTransform";
+      const existing = new RegExp(attr + "=\"([^\"]+)\"").exec(next);
+      const composed = existing ? mul(matrix, parsePaintTransform(existing[1])) : matrix;
+      const pureMove = Math.abs(composed[0] - 1) < 1e-9 && Math.abs(composed[1]) < 1e-9 && Math.abs(composed[2]) < 1e-9 && Math.abs(composed[3] - 1) < 1e-9;
+      const matrixText = pureMove ? ("translate(" + composed[4] + "," + composed[5] + ")") : ("matrix(" + composed.join(" ") + ")");
+      if (existing) next = next.replace(existing[0], attr + "=\"" + matrixText + "\"");
+      else next = next.replace(/\/?>$/, (end) => " " + attr + "=\"" + matrixText + "\"" + end);
+      return next;
+    }
+
+    function nextCloneId(defs, kind) {
+      const prefix = kind === "pattern" ? "pattern" : "linearGradient";
+      let n = 1;
+      while (defs.includes("id=\"" + prefix + n + "\"")) n += 1;
+      return prefix + n;
+    }
+
     async function transformPaints(matrix) {
       if (!state.scaleGradient && !state.scalePattern) return;
       let defs = await InkEngine.query("defs") || (ed.scene && ed.scene.defs) || "";
-      const ids = new Set();
       const sel = (ed.state() && ed.state().selection) || [];
-      const objs = sel.map((id) => ed.scene.find(id) || ((ed.scene.drawList || []).find((item) => item.id === id) || {}).obj).filter(Boolean);
-      objs.forEach((obj) => paintIds(obj).forEach((id) => ids.add(id)));
-      if (!ids.size) {
-        const svg = await InkEngine.saveSvg();
-        sel.forEach((id) => {
-          const block = new RegExp("id=\"" + id + "\"[\\s\\S]*?(?:fill|stroke)=\"url\\(#([^)]+)\\)\"").exec(svg)
-            || new RegExp("(?:fill|stroke)=\"url\\(#([^)]+)\\)\"[\\s\\S]*?id=\"" + id + "\"").exec(svg);
-          if (block) ids.add(block[1]);
+      const svg = await InkEngine.saveSvg();
+      const users = paintUsersFromSvg(svg);
+      const ids = new Set();
+      sel.forEach((oid) => {
+        Object.keys(users).forEach((pid) => {
+          if ((users[pid] || []).includes(oid)) ids.add(pid);
         });
-      }
+      });
       if (!ids.size) return;
+      const retarget = [];
       ids.forEach((id) => {
         const re = new RegExp("(<(linearGradient|radialGradient|pattern)\\b[^>]*id=\"" + id + "\"[^>]*>)", "i");
-        defs = defs.replace(re, (tag) => {
-          const kind = /pattern/i.test(tag) ? "pattern" : "gradient";
-          if (kind === "gradient" && !state.scaleGradient) return tag;
-          if (kind === "pattern" && !state.scalePattern) return tag;
-          let next = tag;
-          const attr = kind === "pattern" ? "patternTransform" : "gradientTransform";
-          const existing = new RegExp(attr + "=\"([^\"]+)\"").exec(next);
-          const composed = existing ? mul(matrix, parsePaintTransform(existing[1])) : matrix;
-          const pureMove = Math.abs(composed[0] - 1) < 1e-9 && Math.abs(composed[1]) < 1e-9 && Math.abs(composed[2]) < 1e-9 && Math.abs(composed[3] - 1) < 1e-9;
-          const matrixText = pureMove ? ("translate(" + composed[4] + "," + composed[5] + ")") : ("matrix(" + composed.join(" ") + ")");
-          if (existing) next = next.replace(existing[0], attr + "=\"" + matrixText + "\"");
-          else next = next.replace(/\/?>$/, (end) => " " + attr + "=\"" + matrixText + "\"" + end);
-          return next;
+        const found = re.exec(defs);
+        if (!found) return;
+        const tag = found[1];
+        const kind = /pattern/i.test(tag) ? "pattern" : "gradient";
+        if (kind === "gradient" && !state.scaleGradient) return;
+        if (kind === "pattern" && !state.scalePattern) return;
+        const owners = users[id] || [];
+        const shared = owners.some((oid) => !sel.includes(oid));
+        const linked = /(?:xlink:)?href=\"#/.test(tag);
+        const clone = kind === "pattern" ? !linked || shared : shared;
+        if (!clone) {
+          defs = defs.replace(re, (open) => transformTag(open, matrix));
+          return;
+        }
+        const cloneId = nextCloneId(defs, kind);
+        const href = /(?:xlink:)?href=\"#([^\"]+)\"/.exec(tag);
+        const root = href ? href[1] : id;
+        const cloned = transformTag("<" + (kind === "pattern" ? "pattern" : "linearGradient") + " id=\"" + cloneId + "\" xlink:href=\"#" + root + "\" href=\"#" + root + "\">", matrix).replace(/>$/, "/>");
+        defs = defs.replace(/<\/defs>/i, "  " + cloned + "\n</defs>");
+        sel.forEach((oid) => {
+          if ((users[id] || []).includes(oid)) {
+            const block = new RegExp("<[^>]*\\sid=\"" + oid + "\"[^>]*>").exec(svg);
+            const attrs = block ? block[0] : "";
+            if (/fill:\s*url\(#/.test(attrs) || /\sfill="url\(#/.test(attrs)) retarget.push({ id: oid, fill: "url(#" + cloneId + ")" });
+            if (/stroke:\s*url\(#/.test(attrs) || /\sstroke="url\(#/.test(attrs)) retarget.push({ id: oid, stroke: "url(#" + cloneId + ")" });
+          }
         });
       });
       await InkEngine.run("setDefs", defs);
+      for (const item of retarget) {
+        await InkEngine.call("select", item.id, 0);
+        if (item.fill) await InkEngine.call("setFill", item.fill);
+        if (item.stroke) await InkEngine.call("setStroke", item.stroke);
+      }
+      if (sel.length) await InkEngine.call("select", sel.join(","), 0);
     }
 
     async function scaleSelection(sx, sy, ox, oy) {
