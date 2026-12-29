@@ -128,12 +128,13 @@ async function openEditor(browser, port) {
   return page;
 }
 
-async function loadSvgInEditor(page, svg) {
-  const ok = await page.evaluate(async (text) => {
+async function loadSvgInEditor(page, svg, docName) {
+  const ok = await page.evaluate(async ({ text, name }) => {
     const loaded = await InkEngine.call("loadSvg", text);
+    window.InkEditorDocumentName = name || "";
     if (window.InkEditor && InkEditor.syncFromEngine) await InkEditor.syncFromEngine();
     return loaded;
-  }, svg);
+  }, { text: svg, name: docName || "" });
   if (!ok) throw new Error("The editor could not open the sample SVG.");
 }
 

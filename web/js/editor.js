@@ -1069,6 +1069,7 @@
   document.getElementById("file-open").onchange = async (evt) => {
     const file = evt.target.files[0];
     if (!file) return;
+    window.InkEditorDocumentName = file.name;
     const text = await file.text();
     const ok = await InkEngine.call("loadSvg", text);
     if (!ok) {
@@ -1308,6 +1309,7 @@
       saveNamedview, syncFromEngine, setTool, paint, bboxOfSelection,
       selectedObjects, setStatus, exportPng, exportFormat, runBool, pages: () => pages,
       preciseHit, clientToDoc,
+      documentName: () => window.InkEditorDocumentName || "",
       setPages: (next) => { pages = next; },
       clipboard,
     };

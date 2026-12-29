@@ -19,10 +19,10 @@ const CASES = [
   { id: "svgz", parityId: "SP_MODULE_KEY_OUTPUT_SVGZ_INKSCAPE", desktop: { filenameExt: ".svgz" }, ext: ".svgz" },
   { id: "svgz-plain", parityId: "SP_MODULE_KEY_OUTPUT_SVGZ", desktop: { filenameExt: ".svgz", plain: true }, ext: ".svgz" },
   { id: "png", parityId: "SP_MODULE_KEY_RASTER_PNG", desktop: { args: ["--export-type=png"] }, ext: ".png", compare: "png" },
-  { id: "png-optimized", parityId: "org.inkscape.raster.png_output", desktop: { extension: "org.inkscape.raster.png_output", note: "Needs optipng after PNG export. CLI --export-extension is rejected for PNG." }, ext: ".png", compare: "png" },
-  { id: "jpeg", parityId: "org.inkscape.raster.jpg_output", desktop: { filenameExt: ".jpg", extension: "org.inkscape.raster.jpg_output" }, ext: ".jpg", compare: "image" },
-  { id: "tiff", parityId: "org.inkscape.raster.tiff_output", desktop: { filenameExt: ".tiff", extension: "org.inkscape.raster.tiff_output" }, ext: ".tiff", compare: "image" },
-  { id: "webp", parityId: "org.inkscape.raster.webp_output", desktop: { filenameExt: ".webp", extension: "org.inkscape.raster.webp_output" }, ext: ".webp", compare: "image" },
+  { id: "png-optimized", parityId: "org.inkscape.raster.png_output", desktop: { pipeline: "optipng" }, ext: ".png", compare: "png" },
+  { id: "jpeg", parityId: "org.inkscape.raster.jpg_output", desktop: { pipeline: "raster", script: "raster_output_jpg.py", scriptArgs: ["--quality=90"] }, ext: ".jpg", compare: "image" },
+  { id: "tiff", parityId: "org.inkscape.raster.tiff_output", desktop: { pipeline: "raster", script: "raster_output_tiff.py" }, ext: ".tiff", compare: "image" },
+  { id: "webp", parityId: "org.inkscape.raster.webp_output", desktop: { pipeline: "raster", script: "raster_output_webp.py" }, ext: ".webp", compare: "image" },
   { id: "gif", parityId: "org.inkscape.output.gif.animated", desktop: { filenameExt: ".gif" }, ext: ".gif", compare: "image" },
   { id: "pdf", parityId: "org.inkscape.output.pdf.cairorenderer", desktop: { extension: "org.inkscape.output.pdf.cairorenderer", args: ["--export-pdf-version=1.5"] }, ext: ".pdf", compare: "pdf", browserOptions: { pdfVersion: "1.5" } },
   { id: "pdf-capy", parityId: "org.inkscape.output.pdf.capypdf", desktop: { extension: "org.inkscape.output.pdf.capypdf" }, ext: ".pdf", compare: "pdf" },
@@ -43,7 +43,7 @@ const CASES = [
   { id: "sif", parityId: "org.inkscape.output.synfig_export", desktop: { filenameExt: ".sif" }, ext: ".sif", compare: "bytes" },
   { id: "tar", parityId: "org.inkscape.output.tar_layers", desktop: { filenameExt: ".tar" }, ext: ".tar", compare: "bytes" },
   { id: "zip", parityId: "org.inkscape.output.compressed_media", desktop: { filenameExt: ".zip" }, ext: ".zip", compare: "bytes" },
-  { id: "zip-jessyink", parityId: "jessyink.export", desktop: { extension: "jessyink.export" }, ext: ".zip", compare: "bytes" },
+  { id: "zip-jessyink", parityId: "jessyink.export", desktop: { extension: "jessyink.export" }, ext: ".zip", compare: "bytes", sample: path.join(harness.ROOT, "web", "samples", "jessyink-rects.svg") },
   { id: "gpl", parityId: "com.kaioa.export_gimp_palette", desktop: { filenameExt: ".gpl" }, ext: ".gpl", compare: "bytes" },
   { id: "xcf", parityId: "org.ekips.output.gimp_xcf", desktop: { extension: "org.ekips.output.gimp_xcf", needs: "gimp" }, ext: ".xcf", compare: "bytes" },
 ];
@@ -62,7 +62,46 @@ function maybeGunzip(file) {
   return buf;
 }
 
+function findExtensionsDir(inkscape) {
+  if (process.env.INKSCAPE_EXTENSIONS && fs.existsSync(process.env.INKSCAPE_EXTENSIONS)) return process.env.INKSCAPE_EXTENSIONS;
+  const extracted = "/tmp/inkscape-app/root/squashfs-root/usr/share/inkscape/extensions";
+  if (fs.existsSync(path.join(extracted, "raster_output_jpg.py"))) return extracted;
+  const system = "/usr/share/inkscape/extensions";
+  if (fs.existsSync(path.join(system, "inkex"))) return system;
+  return "";
+}
+
 function desktopExport(inkscape, sample, dest, spec) {
+  if (spec.pipeline === "optipng" || spec.pipeline === "raster") {
+    const png = dest + ".src.png";
+    const rendered = harness.runInkscape(inkscape, ["--export-filename=" + png, "--export-type=png", sample]);
+    if (!fs.existsSync(png)) {
+      return { ok: false, skipped: true, reason: "Desktop Inkscape could not write the PNG that this raster export needs.", log: rendered.stderr };
+    }
+    if (spec.pipeline === "optipng") {
+      fs.copyFileSync(png, dest);
+      const opt = require("node:child_process").spawnSync("optipng", ["-o", "0", dest], { encoding: "utf8" });
+      if (opt.status !== 0 || !fs.existsSync(dest)) {
+        return { ok: false, skipped: true, reason: "optipng cannot run here, so Optimized PNG was not compared." };
+      }
+      return { ok: true };
+    }
+    const extDir = findExtensionsDir(inkscape);
+    const script = extDir && path.join(extDir, spec.script);
+    if (!script || !fs.existsSync(script)) {
+      return { ok: false, skipped: true, reason: "The desktop raster extension " + spec.script + " was not found." };
+    }
+    const py = require("node:child_process").spawnSync("python3", [script].concat(spec.scriptArgs || [], [png]), {
+      env: Object.assign({}, process.env, { PYTHONPATH: extDir }),
+      maxBuffer: 20 * 1024 * 1024,
+    });
+    if (py.status !== 0 || !py.stdout || !py.stdout.length) {
+      const err = Buffer.from(py.stderr || "").toString("utf8");
+      return { ok: false, skipped: true, reason: err.trim().split("\n").slice(-4).join(" ") || "Raster extension failed." };
+    }
+    fs.writeFileSync(dest, py.stdout);
+    return { ok: true };
+  }
   if (spec.needs) {
     const helper = harness.findInkscape && spec.needs;
     const found = require("node:child_process").spawnSync("which", [spec.needs], { encoding: "utf8" });
@@ -129,7 +168,8 @@ async function main() {
   const server = await harness.startStaticServer();
   const browser = await harness.launchBrowser();
   const page = await harness.openEditor(browser, server.address().port);
-  await harness.loadSvgInEditor(page, sample);
+  await harness.loadSvgInEditor(page, sample, path.basename(SAMPLE));
+  const inkscapeVersion = String(version || "").replace(/^Inkscape\s+/, "");
 
   try {
     for (const item of CASES) {
@@ -144,9 +184,12 @@ async function main() {
       const browserFile = path.join(outDir, "browser", item.id + item.ext);
       fs.mkdirSync(path.dirname(deskFile), { recursive: true });
       fs.mkdirSync(path.dirname(browserFile), { recursive: true });
+      const caseSample = item.sample || SAMPLE;
+      const caseSvg = fs.readFileSync(caseSample, "utf8");
+      await harness.loadSvgInEditor(page, caseSvg, path.basename(caseSample));
 
       try {
-        const exported = await harness.exportInBrowser(page, item.id, item.browserOptions || { dpi: 96 });
+        const exported = await harness.exportInBrowser(page, item.id, Object.assign({ dpi: 96, docName: path.basename(caseSample), inkscapeVersion }, item.browserOptions || {}));
         harness.writeBytes(browserFile, exported.bytes);
         row.browserBytes = exported.bytes.length;
         row.browserWarnings = exported.warnings;
@@ -157,7 +200,7 @@ async function main() {
       if (!inkscape) {
         row.reason = "Desktop Inkscape was not found, so this row was not compared.";
       } else {
-        const desk = desktopExport(inkscape, SAMPLE, deskFile, item.desktop || {});
+        const desk = desktopExport(inkscape, caseSample, deskFile, item.desktop || {});
         if (!desk.ok) {
           row.reason = desk.reason;
           row.desktopSkipped = true;

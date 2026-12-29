@@ -1180,6 +1180,233 @@
       .replace(/\s+sodipodi:[a-zA-Z0-9_-]+="[^"]*"/g, "");
   }
 
+  const INKSCAPE_DEFAULT_NAMEDVIEW = [
+    ["id", "namedview1"],
+    ["pagecolor", "#ffffff"],
+    ["bordercolor", "#000000"],
+    ["borderopacity", "0.25"],
+    ["inkscape:showpageshadow", "2"],
+    ["inkscape:pageopacity", "0.0"],
+    ["inkscape:pagecheckerboard", "0"],
+    ["inkscape:deskcolor", "#d1d1d1"],
+  ];
+
+  function parseXml(text) {
+    const src = String(text || "");
+    let i = 0;
+    function skipSpace() {
+      while (i < src.length && /\s/.test(src[i])) i++;
+    }
+    function parseNode() {
+      skipSpace();
+      if (src.startsWith("<!--", i)) {
+        const end = src.indexOf("-->", i + 4);
+        i = end < 0 ? src.length : end + 3;
+        return null;
+      }
+      if (src.startsWith("<?", i)) {
+        const end = src.indexOf("?>", i + 2);
+        i = end < 0 ? src.length : end + 2;
+        return null;
+      }
+      if (src[i] !== "<") return null;
+      if (src[i + 1] === "/") return null;
+      i++;
+      const nameStart = i;
+      while (i < src.length && !/[\s/>]/.test(src[i])) i++;
+      const name = src.slice(nameStart, i);
+      const attrs = [];
+      while (i < src.length) {
+        skipSpace();
+        if (src.startsWith("/>", i)) {
+          i += 2;
+          return { name, attrs, children: [] };
+        }
+        if (src[i] === ">") {
+          i++;
+          break;
+        }
+        const keyStart = i;
+        while (i < src.length && !/[\s=/>]/.test(src[i])) i++;
+        const key = src.slice(keyStart, i);
+        skipSpace();
+        let value = "";
+        if (src[i] === "=") {
+          i++;
+          skipSpace();
+          const quote = src[i];
+          if (quote === '"' || quote === "'") {
+            i++;
+            const valueStart = i;
+            while (i < src.length && src[i] !== quote) i++;
+            value = src.slice(valueStart, i);
+            i++;
+          }
+        }
+        if (key) attrs.push([key, value.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")]);
+      }
+      const children = [];
+      let textContent = "";
+      while (i < src.length) {
+        if (src.startsWith("</", i)) {
+          const end = src.indexOf(">", i + 2);
+          i = end < 0 ? src.length : end + 1;
+          break;
+        }
+        if (src[i] === "<") {
+          const child = parseNode();
+          if (child) children.push(child);
+          else skipSpace();
+        } else {
+          const next = src.indexOf("<", i);
+          textContent += src.slice(i, next < 0 ? src.length : next);
+          i = next < 0 ? src.length : next;
+        }
+      }
+      return { name, attrs, children, text: textContent };
+    }
+    skipSpace();
+    while (i < src.length && src[i] !== "<") i++;
+    let root = null;
+    while (i < src.length && !root) root = parseNode();
+    return root;
+  }
+
+  function attrMap(node) {
+    const map = {};
+    for (const pair of node.attrs || []) map[pair[0]] = pair[1];
+    return map;
+  }
+
+  function setAttr(node, key, value) {
+    const found = node.attrs.find((pair) => pair[0] === key);
+    if (found) found[1] = value;
+    else node.attrs.push([key, value]);
+  }
+
+  function dropAttr(node, key) {
+    node.attrs = node.attrs.filter((pair) => pair[0] !== key);
+  }
+
+  function cleanStyle(style) {
+    return String(style || "")
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part && part !== "opacity:1")
+      .join(";");
+  }
+
+  function isEngineDefaultNamedview(node) {
+    const map = attrMap(node);
+    return map.bordercolor === "#666666" && (node.children || []).some((child) => child.name === "inkscape:grid" || child.name.endsWith(":grid"));
+  }
+
+  function orderAttrs(node, order) {
+    const map = attrMap(node);
+    const next = [];
+    for (const key of order) {
+      if (map[key] != null) next.push([key, map[key]]);
+    }
+    for (const pair of node.attrs) {
+      if (!order.includes(pair[0])) next.push(pair);
+    }
+    node.attrs = next;
+  }
+
+  function normalizeExportNode(node, plain) {
+    if (!node) return;
+    const style = attrMap(node).style;
+    if (style) setAttr(node, "style", cleanStyle(style));
+    if (node.name === "rect") orderAttrs(node, ["id", "x", "y", "width", "height", "rx", "ry", "style", "transform"]);
+    if (node.name === "g") {
+      if (plain) {
+        dropAttr(node, "inkscape:groupmode");
+        dropAttr(node, "inkscape:label");
+        orderAttrs(node, ["id", "style", "transform"]);
+      } else {
+        orderAttrs(node, ["inkscape:groupmode", "inkscape:label", "id", "style", "transform"]);
+      }
+    }
+    for (const child of node.children || []) normalizeExportNode(child, plain);
+  }
+
+  function inkscapeVersionLabel(options) {
+    if (options && options.inkscapeVersion) return String(options.inkscapeVersion).replace(/^Inkscape\s+/, "");
+    return "1.5-dev (5ebced1, 2026-11-26)";
+  }
+
+  function prepareInkscapeSvg(svg, options, plain) {
+    const root = parseXml(svg);
+    if (!root) return String(svg);
+    const map = attrMap(root);
+    const width = map.width || "800";
+    const height = map.height || "600";
+    const viewBox = map.viewBox || ("0 0 " + width + " " + height);
+    const compressed = !!(options && options.svgz);
+    root.attrs = [];
+    setAttr(root, "width", width);
+    setAttr(root, "height", height);
+    setAttr(root, "viewBox", viewBox);
+    setAttr(root, "version", compressed && !plain ? "1.1" : "2.0");
+    setAttr(root, "id", map.id || "svg1");
+    if (!plain) {
+      setAttr(root, "inkscape:version", inkscapeVersionLabel(options));
+      if (options && options.docName) setAttr(root, "sodipodi:docname", options.docName);
+      if (!compressed) setAttr(root, "standalone", "no");
+      setAttr(root, "xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
+      setAttr(root, "xmlns:sodipodi", "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd");
+    } else {
+      setAttr(root, "standalone", "no");
+    }
+    setAttr(root, "xmlns", "http://www.w3.org/2000/svg");
+    setAttr(root, "xmlns:svg", "http://www.w3.org/2000/svg");
+
+    const defs = [];
+    const named = [];
+    const rest = [];
+    for (const child of root.children || []) {
+      if (child.name === "defs" || child.name.endsWith(":defs")) defs.push(child);
+      else if (child.name === "sodipodi:namedview" || child.name.endsWith(":namedview")) named.push(child);
+      else rest.push(child);
+    }
+    if (!defs.length) defs.push({ name: "defs", attrs: [["id", "defs1"]], children: [] });
+    let namedview = named[0];
+    if (!plain) {
+      if (!namedview || isEngineDefaultNamedview(namedview)) {
+        namedview = { name: "sodipodi:namedview", attrs: INKSCAPE_DEFAULT_NAMEDVIEW.map((pair) => pair.slice()), children: [] };
+      }
+    } else {
+      namedview = null;
+    }
+    root.children = defs.concat(namedview ? [namedview] : [], rest);
+    normalizeExportNode(root, plain);
+    return serializeInkscape(root);
+  }
+
+  function escapeXml(value) {
+    return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function serializeInkscape(node, indent) {
+    const pad = indent || 0;
+    const spaces = " ".repeat(pad);
+    let out = spaces + "<" + node.name;
+    for (const pair of node.attrs || []) {
+      out += "\n" + " ".repeat(pad + 3) + pair[0] + "=\"" + escapeXml(pair[1]) + "\"";
+    }
+    const kids = node.children || [];
+    if (!kids.length && !(node.text && node.text.trim())) {
+      out += " />\n";
+      return pad === 0 ? "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n" + out : out;
+    }
+    out += ">\n";
+    if (node.text && node.text.trim()) out += " ".repeat(pad + 2) + node.text.trim() + "\n";
+    for (const child of kids) out += serializeInkscape(child, pad + 2);
+    out += spaces + "</" + node.name + ">\n";
+    if (pad === 0) return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n" + out;
+    return out;
+  }
+
   function optimizeSvg(svg, options) {
     let out = stripInkscape(svg);
     if (options.removeComments) out = out.replace(/<!--[\s\S]*?-->/g, "");
@@ -1599,18 +1826,14 @@ ${body}
   }
 
   function encodeTiff(width, height, rgba) {
-    const rgb = new Uint8Array(width * height * 3);
-    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
-      rgb[j] = rgba[i];
-      rgb[j + 1] = rgba[i + 1];
-      rgb[j + 2] = rgba[i + 2];
-    }
+    const pixels = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba);
     const ifdOffset = 8;
-    const entries = 10;
+    const entries = 11;
     const ifdSize = 2 + entries * 12 + 4;
     const bitsOffset = ifdOffset + ifdSize;
-    const dataOffset = bitsOffset + 6;
-    const out = new Uint8Array(dataOffset + rgb.length);
+    const extraOffset = bitsOffset + 8;
+    const dataOffset = extraOffset + 2;
+    const out = new Uint8Array(dataOffset + pixels.length);
     out[0] = 0x49; out[1] = 0x49; out[2] = 42; out[3] = 0;
     out.set(u32(ifdOffset), 4);
     let p = ifdOffset;
@@ -1623,19 +1846,22 @@ ${body}
     };
     entry(256, 3, 1, width);
     entry(257, 3, 1, height);
-    entry(258, 3, 3, bitsOffset);
+    entry(258, 3, 4, bitsOffset);
     entry(259, 3, 1, 1);
     entry(262, 3, 1, 2);
     entry(273, 4, 1, dataOffset);
-    entry(277, 3, 1, 3);
+    entry(277, 3, 1, 4);
     entry(278, 3, 1, height);
-    entry(279, 4, 1, rgb.length);
+    entry(279, 4, 1, pixels.length);
     entry(282, 5, 1, 0);
+    entry(338, 3, 1, 2);
     out.set(u32(0), p);
     out.set(u16(8), bitsOffset);
     out.set(u16(8), bitsOffset + 2);
     out.set(u16(8), bitsOffset + 4);
-    out.set(rgb, dataOffset);
+    out.set(u16(8), bitsOffset + 6);
+    out.set(u16(2), extraOffset);
+    out.set(pixels, dataOffset);
     return out;
   }
 
@@ -1903,7 +2129,9 @@ ${shapes.join("\n")}
     let bytes;
     let mimeType = format.mimeType;
     let extension = format.extension;
-    const svgPrepared = svgWithArea(options.plain || format.id === "svg-plain" || format.id === "svgz-plain" || format.id === "svg-optimized" ? stripInkscape(svgRaw) : svgRaw, scene, options);
+    const inkscapeSvg = prepareInkscapeSvg(svgRaw, Object.assign({}, options, { svgz: format.id === "svgz" || format.id === "svgz-plain" }), false);
+    const plainSvg = prepareInkscapeSvg(svgRaw, options, true);
+    const svgPrepared = svgWithArea(options.plain || format.id === "svg-plain" || format.id === "svgz-plain" || format.id === "svg-optimized" ? plainSvg : inkscapeSvg, scene, options);
 
     if (format.raster) {
       if (typeof input.rasterize !== "function") throw new Error("Raster export needs a browser canvas or a Node rasterizer.");
@@ -1949,13 +2177,13 @@ ${shapes.join("\n")}
     } else if (format.id === "svg") {
       bytes = utf8Encode(svgPrepared);
     } else if (format.id === "svg-plain") {
-      bytes = utf8Encode(stripInkscape(svgPrepared));
+      bytes = utf8Encode(svgPrepared);
     } else if (format.id === "svg-optimized") {
       bytes = utf8Encode(optimizeSvg(svgPrepared, options));
     } else if (format.id === "svgz") {
       bytes = await gzipBytes(utf8Encode(svgPrepared));
     } else if (format.id === "svgz-plain") {
-      bytes = await gzipBytes(utf8Encode(stripInkscape(svgPrepared)));
+      bytes = await gzipBytes(utf8Encode(svgPrepared));
     } else if (format.id === "pdf" || format.id === "pdf-capy" || format.id === "pdf-scribus") {
       if (format.id === "pdf-capy") options.pdfVersion = "2.0";
       bytes = writePdf(scene, options);
