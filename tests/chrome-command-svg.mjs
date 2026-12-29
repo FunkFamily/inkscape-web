@@ -83,6 +83,8 @@ async function main() {
     ["rotcw-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-rotate-90-cw');"],
     ["rotccw-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-rotate-90-ccw');"],
     ["break", "await InkActions.activate('win.select-all'); await InkActions.activate('app.path-combine'); await InkActions.activate('app.path-break-apart');"],
+    ["clone", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.clone');"],
+    ["clone-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.clone');"],
   ];
   for (const [name, script] of cases) {
     await evaluate(`

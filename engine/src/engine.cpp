@@ -1032,6 +1032,13 @@ Object Engine::load_object(XmlNode const &node)
         d << "M " << node.attr("x1", "0") << " " << node.attr("y1", "0")
           << " L " << node.attr("x2", "0") << " " << node.attr("y2", "0");
         o.d = d.str();
+    } else if (tag == "use") {
+        o.type = "use";
+        o.x = parse_double(node.attr("x"));
+        o.y = parse_double(node.attr("y"));
+        std::string href = node.attr("xlink:href");
+        if (href.empty()) href = node.attr("href");
+        if (!href.empty()) o.extra["xlink:href"] = href;
     } else if (tag == "text") {
         o.type = "text";
         o.x = parse_double(node.attr("x"));
@@ -1128,6 +1135,18 @@ XmlNode Engine::save_object(Object const &o) const
     } else if (o.type == "path") {
         n.name = "path";
         n.set_attr("d", o.d);
+    } else if (o.type == "use") {
+        n.name = "use";
+        n.set_attr("x", fmt_num(o.x));
+        n.set_attr("y", fmt_num(o.y));
+        auto href = o.extra.find("xlink:href");
+        if (href != o.extra.end()) n.set_attr("xlink:href", href->second);
+        n.set_attr("id", o.id);
+        std::string tf = affine_to_svg(o.transform);
+        if (!tf.empty()) n.set_attr("transform", tf);
+        if (!o.visible) n.set_attr("display", "none");
+        if (o.locked) n.set_attr("sodipodi:insensitive", "true");
+        return n;
     } else if (o.type == "text") {
         n.name = "text";
         n.set_attr("x", fmt_num(o.x));
@@ -1163,6 +1182,7 @@ void Engine::rebuild_svg()
     svg.set_attr("xmlns", "http://www.w3.org/2000/svg");
     svg.set_attr("xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
     svg.set_attr("xmlns:sodipodi", "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd");
+    svg.set_attr("xmlns:xlink", "http://www.w3.org/1999/xlink");
     svg.set_attr("width", fmt_num(doc.width));
     svg.set_attr("height", fmt_num(doc.height));
     if (!doc.view_box.empty()) svg.set_attr("viewBox", doc.view_box);
@@ -1184,14 +1204,24 @@ void Engine::rebuild_svg()
     svg_cache = xml_serialize_document(svg);
 }
 
-static void json_object(std::ostringstream &os, Object const &o)
+static void json_object(std::ostringstream &os, Object const &o, Engine *engine = nullptr)
 {
+    Style style = o.style;
+    std::string path_d = object_path_d(o);
+    if (o.type == "use" && engine) {
+        std::string href = o.extra.count("xlink:href") ? o.extra.at("xlink:href") : "";
+        if (!href.empty() && href[0] == '#') href = href.substr(1);
+        if (auto *ref = engine->find(href)) {
+            style = ref->style;
+            path_d = object_path_d(*ref);
+        }
+    }
     os << "{\"id\":\"" << json_escape(o.id) << "\",\"type\":\"" << json_escape(o.type)
        << "\",\"label\":\"" << json_escape(o.label) << "\",\"visible\":" << (o.visible ? "true" : "false")
-       << ",\"fill\":\"" << json_escape(o.style.fill) << "\",\"stroke\":\"" << json_escape(o.style.stroke)
-       << "\",\"strokeWidth\":" << fmt_num(o.style.stroke_width) << ",\"opacity\":" << fmt_num(o.style.opacity)
+       << ",\"fill\":\"" << json_escape(style.fill) << "\",\"stroke\":\"" << json_escape(style.stroke)
+       << "\",\"strokeWidth\":" << fmt_num(style.stroke_width) << ",\"opacity\":" << fmt_num(style.opacity)
        << ",\"transform\":\"" << json_escape(affine_to_svg(o.transform)) << "\""
-       << ",\"d\":\"" << json_escape(object_path_d(o)) << "\""
+       << ",\"d\":\"" << json_escape(path_d) << "\""
        << ",\"x\":" << fmt_num(o.x) << ",\"y\":" << fmt_num(o.y)
        << ",\"w\":" << fmt_num(o.w) << ",\"h\":" << fmt_num(o.h)
        << ",\"cx\":" << fmt_num(o.cx) << ",\"cy\":" << fmt_num(o.cy)
@@ -1203,7 +1233,7 @@ static void json_object(std::ostringstream &os, Object const &o)
        << ",\"raw\":\"" << json_escape(o.raw_xml) << "\",\"children\":[";
     for (size_t i = 0; i < o.children.size(); ++i) {
         if (i) os << ",";
-        json_object(os, o.children[i]);
+        json_object(os, o.children[i], engine);
     }
     os << "]}";
 }
@@ -1226,7 +1256,7 @@ void Engine::rebuild_json()
     os << "],\"layers\":[";
     for (size_t i = 0; i < doc.layers.size(); ++i) {
         if (i) os << ",";
-        json_object(os, doc.layers[i]);
+        json_object(os, doc.layers[i], this);
     }
     os << "]}";
     json_cache = os.str();
@@ -2237,12 +2267,12 @@ const char *ink_engine_changes_json(void *engine)
     if (e->full_dirty) {
         for (size_t i = 0; i < e->doc.layers.size(); ++i) {
             if (i) os << ",";
-            json_object(os, e->doc.layers[i]);
+            json_object(os, e->doc.layers[i], e);
         }
         os << "],\"layers\":[";
         for (size_t i = 0; i < e->doc.layers.size(); ++i) {
             if (i) os << ",";
-            json_object(os, e->doc.layers[i]);
+            json_object(os, e->doc.layers[i], e);
         }
     } else {
         bool first = true;
@@ -2251,7 +2281,7 @@ const char *ink_engine_changes_json(void *engine)
             if (!o) continue;
             if (!first) os << ",";
             first = false;
-            json_object(os, *o);
+            json_object(os, *o, e);
         }
         os << "],\"removed\":[";
         first = true;
@@ -2321,7 +2351,7 @@ const char *ink_engine_query(void *engine, const char *op, const char *a)
             return e->id_cache.c_str();
         }
         std::ostringstream os;
-        json_object(os, *o);
+        json_object(os, *o, e);
         e->id_cache = os.str();
         return e->id_cache.c_str();
     }
@@ -2372,7 +2402,28 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         push_document_undo(e, before);
         return remember_id(e, "document");
     }
-    if (name == "duplicate" || name == "clone") {
+    if (name == "clone") {
+        if (e->doc.selection.empty()) return remember_id(e, "");
+        e->push_undo();
+        std::vector<std::string> created;
+        for (auto const &id : e->doc.selection) {
+            if (!e->find(id)) continue;
+            Object copy;
+            copy.id = e->new_id("use");
+            copy.type = "use";
+            copy.x = 0;
+            copy.y = 0;
+            copy.extra["xlink:href"] = "#" + id;
+            auto *list = parent_list(e->doc.layers, id);
+            if (!list) list = &e->current_layer()->children;
+            list->push_back(copy);
+            created.push_back(copy.id);
+        }
+        e->doc.selection = created;
+        e->end_change();
+        return remember_id(e, created.empty() ? "" : created.front());
+    }
+    if (name == "duplicate") {
         if (e->doc.selection.empty()) return remember_id(e, "");
         e->push_undo();
         std::vector<std::string> created;
@@ -2380,7 +2431,6 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
             Object *src = e->find(id);
             if (!src) continue;
             Object copy = clone_tree(e, *src);
-            if (name == "clone") copy.extra["inkscape:connection-start"] = id;
             auto *list = parent_list(e->doc.layers, id);
             if (!list) list = &e->current_layer()->children;
             list->push_back(copy);

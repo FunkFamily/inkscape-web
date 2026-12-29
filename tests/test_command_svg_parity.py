@@ -46,6 +46,8 @@ CASES = [
     ("rotcw-all", "select-all;object-rotate-90-cw", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-rotate-90-cw');"),
     ("rotccw-all", "select-all;object-rotate-90-ccw", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-rotate-90-ccw');"),
     ("break", "select-all;path-combine;path-break-apart", "await InkActions.activate('win.select-all'); await InkActions.activate('app.path-combine'); await InkActions.activate('app.path-break-apart');"),
+    ("clone", "select-by-id:r1;clone", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.clone');"),
+    ("clone-all", "select-all;clone", "await InkActions.activate('win.select-all'); await InkActions.activate('app.clone');"),
 ]
 
 

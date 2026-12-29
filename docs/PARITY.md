@@ -25,9 +25,9 @@ These counts are for this menus-and-shortcuts build, started from the tools-and-
 |---|---:|---:|---:|---:|---:|
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
-| Menu items | 226 | 21 | 205 | 104 | 101 |
-| Actions | 349 | 21 | 328 | 80 | 248 |
-| Shortcuts | 280 | 19 | 261 | 133 | 128 |
+| Menu items | 226 | 22 | 204 | 103 | 101 |
+| Actions | 349 | 22 | 327 | 79 | 248 |
+| Shortcuts | 280 | 20 | 260 | 132 | 128 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
 Honest notes:
@@ -37,7 +37,7 @@ Honest notes:
 - Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - Every Inkscape menu item, action name, and default shortcut row is now listed. Gray menu items are present, but their commands are not implemented yet.
-- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, and Break Apart save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
+- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, and Create Clone save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
 - The drawing check keeps group mode and labels. Page settings and XML formatting stay out of that check.
 - The saved file still differs in document chrome such as namedview and XML formatting. The drawing objects, ids, styles, and path data match for the commands marked parity.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
@@ -155,7 +155,7 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit / Paste Options | Paste Height Onto Selection Separately | `app.paste-height-separately` | not started | Listed in the menu. The command is not implemented yet. |
 | Edit | Find/Replace... | `win.dialog-open` | simplified | Opens the simplified Find/Replace dialog. |
 | Edit | Duplicate | `app.duplicate` | parity | Duplicate copies the selection in place. The saved drawing matches desktop Inkscape 1.5. |
-| Edit / Clone | Create Clone | `app.clone` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
+| Edit / Clone | Create Clone | `app.clone` | parity | Create Clone adds a linked copy of the selection. The saved drawing matches desktop Inkscape 1.5. |
 | Edit / Clone | Create Tiled Clones... | `win.dialog-open` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Edit / Clone | Unlink Clone | `app.clone-unlink` | not started | Listed in the menu. The command is not implemented yet. |
 | Edit / Clone | Unlink Clones recursively | `app.clone-unlink-recursively` | not started | Listed in the menu. The command is not implemented yet. |
@@ -393,7 +393,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `canvas-zoom-selection` | Zoom Selection | 3, KP_3 | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `chameleon-fill` | Chameleon Fill |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `clip-to-page` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `clone` | Create Clone | <alt>d | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
+| `clone` | Create Clone | <alt>d | parity | Create Clone adds a linked copy of the selection. The saved drawing matches desktop Inkscape 1.5. |
 | `clone-link` | Relink to Copied |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `clone-link-lpe` | Clone original path (LPE) |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `clone-unlink` | Unlink Clone | <alt><shift>d | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -800,7 +800,7 @@ Action count: 349.
 |  | `app.paste-height-separately` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 | <primary>d | `app.duplicate` | parity | Duplicate copies the selection in place. The saved drawing matches desktop Inkscape 1.5. |
 | <primary><alt>d | `app.duplicate-transform` | not started | Shortcut is bound. The command is not implemented yet. |
-| <alt>d | `app.clone` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
+| <alt>d | `app.clone` | parity | Create Clone adds a linked copy of the selection. The saved drawing matches desktop Inkscape 1.5. |
 | <alt><shift>d | `app.clone-unlink` | not started | Shortcut is bound. The command is not implemented yet. |
 |  | `app.clone-unlink-recursively` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `app.clone-link` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
