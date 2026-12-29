@@ -236,6 +236,7 @@
     paint();
     persistSoon();
     window.dispatchEvent(new CustomEvent("ink-sync"));
+    if (window.InkLPE && !window.InkLPE.isBusy()) await window.InkLPE.onSync();
   }
 
   function drawOverlay() {
@@ -923,11 +924,13 @@
       return;
     }
     if (drag.kind === "node") {
+      if (window.InkLPE) await window.InkLPE.prepareOriginalEdit();
       await InkEngine.call("moveNode", drag.node, p.x, p.y);
       await syncFromEngine();
       return;
     }
     if (drag.kind === "handle") {
+      if (window.InkLPE) await window.InkLPE.prepareOriginalEdit();
       await InkEngine.call("moveHandle", drag.node, drag.handle, p.x, p.y);
       await syncFromEngine();
       return;

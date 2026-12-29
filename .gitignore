@@ -20,6 +20,9 @@ venv/
 __pycache__/
 *.pyc
 
+# Local parity test output
+tests/lpe/last-run.json
+
 # Build output
 build/
 dist/

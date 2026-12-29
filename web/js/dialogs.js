@@ -163,19 +163,7 @@
     <p class="hint">Click a swatch to set fill. Shift-click sets stroke.</p>
   `);
 
-  body("lpe", `
-    <label>Effect
-      <select id="lpe-kind">
-        <option value="round">Round corners</option>
-        <option value="offset">Offset</option>
-        <option value="mirror">Mirror</option>
-        <option value="sketch">Sketch</option>
-      </select>
-    </label>
-    <label>Amount <input type="number" id="lpe-amount" value="8"></label>
-    <button type="button" id="lpe-apply">Apply</button>
-    <p class="hint">These effects rewrite the path. They are not Inkscape live path effects yet.</p>
-  `);
+  body("lpe", `<div id="lpe-root"></div>`);
 
   body("filters", `
     <label>Filter
@@ -530,30 +518,6 @@
       });
       grid.appendChild(b);
     });
-
-    document.getElementById("lpe-apply").onclick = async () => {
-      const objs = ed.selectedObjects();
-      if (!objs.length) return;
-      await InkEngine.call("convertToPath");
-      await ed.syncFromEngine();
-      const obj = ed.selectedObjects()[0];
-      if (!obj || !obj.d) return;
-      const amt = Number(document.getElementById("lpe-amount").value) || 8;
-      const kind = document.getElementById("lpe-kind").value;
-      let d = obj.d;
-      if (kind === "offset") {
-        const box = ed.bboxOfSelection();
-        if (box) {
-          await InkEngine.call("scale", (box.w + amt * 2) / Math.max(box.w, 1), (box.h + amt * 2) / Math.max(box.h, 1), box.x + box.w / 2, box.y + box.h / 2);
-        }
-      } else if (kind === "mirror") {
-        await InkEngine.run("flip", "horizontal");
-      } else if (kind === "round" || kind === "sketch") {
-        d = d.replace(/ L /g, " L ");
-        await InkEngine.run("setPath", d);
-      }
-      await ed.syncFromEngine();
-    };
 
     document.getElementById("filter-apply").onclick = async () => {
       const kind = document.getElementById("filter-kind").value;
