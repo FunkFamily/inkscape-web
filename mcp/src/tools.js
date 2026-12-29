@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 "use strict";
 
-const { renderHtml, svgToPng, HTML_LIMIT, TIME_LIMIT_MS, MAX_OBJECTS } = require("./browser");
+const { renderHtml, HTML_LIMIT, TIME_LIMIT_MS, MAX_OBJECTS } = require("./browser");
 const { saveNamed, readNamed } = require("./documents");
+const { listExportFormats, exportEngineDocument } = require("./export-node");
 
 function textResult(data) {
   return {
@@ -136,11 +137,40 @@ const TOOLS = [
     inputSchema: schema({}),
   },
   {
+    name: "list_export_formats",
+    description: "List Inkscape export formats, whether each one works yet, and the options Inkscape exposes.",
+    inputSchema: schema({}),
+  },
+  {
+    name: "export",
+    description: "Export the current drawing. Vector formats use the shared export code. Raster formats draw the shared engine SVG. A headless Inkscape fallback is not used.",
+    inputSchema: schema({
+      format: { type: "string", description: "Format id such as svg, png, pdf, jpeg, dxf." },
+      area: { type: "string", enum: ["page", "drawing", "selection", "custom"] },
+      areaBox: { type: "string", description: "Custom area as x0:y0:x1:y1." },
+      ids: { type: "string" },
+      idOnly: { type: "boolean" },
+      dpi: { type: "number" },
+      width: { type: "number" },
+      height: { type: "number" },
+      background: { type: "string" },
+      backgroundOpacity: { type: "number" },
+      margin: { type: "number" },
+      bleed: { type: "number" },
+      pdfVersion: { type: "string" },
+      psLevel: { type: "string" },
+      textToPath: { type: "string" },
+      quality: { type: "number" },
+    }, ["format"]),
+  },
+  {
     name: "export_png",
-    description: "Export the current drawing as a PNG image. The PNG is a raster of the SVG produced by the shared drawing engine.",
+    description: "Export the current drawing as a PNG image. Same as export with format png.",
     inputSchema: schema({
       width: { type: "number" },
       height: { type: "number" },
+      dpi: { type: "number" },
+      background: { type: "string" },
     }),
   },
   {
@@ -406,23 +436,39 @@ async function callTool(engine, name, args) {
     case "get_svg": {
       return textResult({ svg: engine.saveSvg() });
     }
+    case "list_export_formats": {
+      return textResult(listExportFormats());
+    }
+    case "export":
     case "export_png": {
-      const state = engine.state();
-      const width = Number(args.width) > 0 ? Number(args.width) : state.width;
-      const height = Number(args.height) > 0 ? Number(args.height) : state.height;
-      const png = await svgToPng(engine.saveSvg(), width, height);
+      const format = name === "export_png" ? "png" : args.format;
+      if (!format) throw new Error("format is required.");
+      const exported = await exportEngineDocument(engine, format, args);
+      const payload = {
+        format: exported.format,
+        filename: exported.filename,
+        mimeType: exported.mimeType,
+        renderer: exported.renderer,
+        fallback: exported.fallback,
+        warnings: exported.warnings,
+        bytes: exported.bytes.length,
+        base64: Buffer.from(exported.bytes).toString("base64"),
+      };
+      const content = [{ type: "text", text: JSON.stringify({
+        format: payload.format,
+        filename: payload.filename,
+        mimeType: payload.mimeType,
+        renderer: payload.renderer,
+        fallback: payload.fallback,
+        warnings: payload.warnings,
+        bytes: payload.bytes,
+      }) }];
+      if (exported.mimeType === "image/png") {
+        content.push({ type: "image", data: payload.base64, mimeType: "image/png" });
+      }
       return {
-        content: [
-          { type: "text", text: JSON.stringify({ width, height, mimeType: "image/png", renderer: "svg-raster", note: "PNG is a raster of the SVG from the shared WASM engine. The browser editor still exports PNG in the browser." }) },
-          { type: "image", data: png.toString("base64"), mimeType: "image/png" },
-        ],
-        structuredContent: {
-          width,
-          height,
-          mimeType: "image/png",
-          renderer: "svg-raster",
-          pngBase64: png.toString("base64"),
-        },
+        content,
+        structuredContent: Object.assign({}, payload, exported.mimeType === "image/png" ? { pngBase64: payload.base64 } : {}),
       };
     }
     case "apply_html": {

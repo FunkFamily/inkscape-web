@@ -1,4 +1,4 @@
-/* global InkEngine */
+/* global InkEngine, InkExportFormats, InkExportBrowser */
 (function () {
   const canvas = document.getElementById("canvas");
   const scene = document.getElementById("scene");
@@ -344,25 +344,56 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  async function exportPng() {
-    const svg = InkEngine.saveSvg();
-    const blob = new Blob([svg], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = reject;
-      img.src = url;
-    });
-    const c = document.createElement("canvas");
-    c.width = state.width;
-    c.height = state.height;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0);
-    URL.revokeObjectURL(url);
-    c.toBlob((png) => download("drawing.png", png), "image/png");
+  function fillExportFormats() {
+    const select = document.getElementById("export-format");
+    const listed = InkExportFormats.listExportFormats().formats;
+    select.innerHTML = "";
+    for (const format of listed) {
+      const option = document.createElement("option");
+      option.value = format.id;
+      option.textContent = format.available ? format.name : format.name + " (not available yet)";
+      option.disabled = !format.available;
+      select.appendChild(option);
+    }
+    updateExportNote();
+  }
+
+  function updateExportNote() {
+    const id = document.getElementById("export-format").value;
+    const format = InkExportFormats.resolveFormat(id);
+    const note = document.getElementById("export-note");
+    if (!format) {
+      note.textContent = "";
+      return;
+    }
+    note.textContent = format.available
+      ? (format.note || "This format is made in your browser.")
+      : (format.unavailableReason || "Not available yet.");
+  }
+
+  function exportOptionsFromDialog() {
+    const width = document.getElementById("export-width").value;
+    const height = document.getElementById("export-height").value;
+    const transparent = document.getElementById("export-transparent").checked;
+    return {
+      area: document.getElementById("export-area").value,
+      dpi: Number(document.getElementById("export-dpi").value) || 96,
+      width: width ? Number(width) : undefined,
+      height: height ? Number(height) : undefined,
+      background: transparent ? undefined : document.getElementById("export-background").value,
+      pdfVersion: document.getElementById("export-pdf-version").value,
+      bleed: Number(document.getElementById("export-bleed").value) || 0,
+      textToPath: document.getElementById("export-text-path").checked ? "paths" : "embed",
+    };
+  }
+
+  async function exportDrawing() {
+    const format = document.getElementById("export-format").value;
+    const result = await InkExportBrowser.exportCurrent(InkEngine, format, exportOptionsFromDialog());
+    download(result.filename, new Blob([result.bytes], { type: result.mimeType }));
+    const extra = result.warnings && result.warnings.length ? " " + result.warnings[0] : "";
+    setStatus("Exported " + result.filename + " in this browser." + extra);
+    document.getElementById("export-dialog").hidden = true;
   }
 
   function finishPen(close) {
@@ -657,7 +688,15 @@
   document.getElementById("btn-save").onclick = () => {
     download("drawing.svg", new Blob([InkEngine.saveSvg()], { type: "image/svg+xml" }));
   };
-  document.getElementById("btn-export-png").onclick = () => exportPng().catch(() => setStatus("PNG export failed."));
+  document.getElementById("btn-export").onclick = () => {
+    fillExportFormats();
+    document.getElementById("export-dialog").hidden = false;
+  };
+  document.getElementById("export-format").onchange = updateExportNote;
+  document.getElementById("btn-export-cancel").onclick = () => {
+    document.getElementById("export-dialog").hidden = true;
+  };
+  document.getElementById("btn-export-go").onclick = () => exportDrawing().catch((err) => setStatus(err.message || "Export failed."));
   document.getElementById("btn-undo").onclick = () => { InkEngine.call("undo"); refresh(); };
   document.getElementById("btn-redo").onclick = () => { InkEngine.call("redo"); refresh(); };
   document.getElementById("btn-union").onclick = () => runBool("union");

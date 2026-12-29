@@ -36,8 +36,8 @@ describe("MCP server", () => {
     const names = listed.json.result.tools.map((tool) => tool.name);
     for (const name of [
       "create_document", "add_shape", "add_path", "add_text", "set_style", "group", "ungroup",
-      "boolean_op", "transform", "list_objects", "get_svg", "export_png", "open_document",
-      "save_document", "apply_html",
+      "boolean_op", "transform", "list_objects", "get_svg", "export_png", "export",
+      "list_export_formats", "open_document", "save_document", "apply_html",
     ]) {
       assert.ok(names.includes(name), "missing tool " + name);
     }

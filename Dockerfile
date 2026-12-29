@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY web/engine /app/web/engine
+COPY web/js /app/web/js
 COPY mcp /app/mcp
 COPY LICENSE /app/LICENSE
 

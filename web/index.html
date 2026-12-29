@@ -14,7 +14,7 @@
       <button type="button" id="btn-new">New</button>
       <button type="button" id="btn-open">Open SVG</button>
       <button type="button" id="btn-save">Save SVG</button>
-      <button type="button" id="btn-export-png">Export PNG</button>
+      <button type="button" id="btn-export">Export</button>
       <input type="file" id="file-open" accept=".svg,image/svg+xml" hidden>
     </div>
     <div class="menu-group">
@@ -63,6 +63,36 @@
         <input id="text-input" type="text" value="Text">
       </div>
       <p id="status" class="status">Loading the drawing engine…</p>
+      <div id="export-dialog" hidden>
+        <h2>Export</h2>
+        <p class="hint">The file is made in this browser. Nothing is sent to a server.</p>
+        <label>Format <select id="export-format"></select></label>
+        <label>Area
+          <select id="export-area">
+            <option value="page">Page</option>
+            <option value="drawing">Drawing</option>
+            <option value="selection">Selection</option>
+          </select>
+        </label>
+        <label>DPI <input type="number" id="export-dpi" min="1" max="10000" value="96"></label>
+        <label>Width <input type="number" id="export-width" min="1" placeholder="auto"></label>
+        <label>Height <input type="number" id="export-height" min="1" placeholder="auto"></label>
+        <label>Background <input type="color" id="export-background" value="#ffffff"></label>
+        <label class="check"><input type="checkbox" id="export-transparent" checked> Transparent background</label>
+        <label>PDF version
+          <select id="export-pdf-version">
+            <option value="1.5">PDF 1.5</option>
+            <option value="1.4">PDF 1.4</option>
+          </select>
+        </label>
+        <label>Bleed (mm) <input type="number" id="export-bleed" min="0" step="0.1" value="0"></label>
+        <label class="check"><input type="checkbox" id="export-text-path"> Convert text to paths</label>
+        <p id="export-note" class="hint"></p>
+        <div class="export-actions">
+          <button type="button" id="btn-export-cancel">Cancel</button>
+          <button type="button" id="btn-export-go">Download</button>
+        </div>
+      </div>
     </main>
 
     <aside class="panels">
@@ -99,6 +129,8 @@
 
   <script src="engine/inkscape-engine.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/export-formats.js"></script>
+  <script src="js/export-browser.js"></script>
   <script src="js/editor.js"></script>
 </body>
 </html>
