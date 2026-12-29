@@ -90,7 +90,7 @@
       }
       ctx.drawImage(img, 0, 0, width, height);
       const image = ctx.getImageData(0, 0, width, height);
-      if (!bg && request.mimeType !== "image/jpeg") {
+      if (!bg) {
         const pixels = image.data;
         for (let i = 0; i < pixels.length; i += 4) {
           if (pixels[i + 3] === 0) {

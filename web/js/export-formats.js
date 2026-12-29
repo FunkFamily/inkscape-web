@@ -1987,6 +1987,371 @@
     return zipStore(files);
   }
 
+
+  const STD_LUM_QUANT = [
+    16, 11, 10, 16, 24, 40, 51, 61,
+    12, 12, 14, 19, 26, 58, 60, 55,
+    14, 13, 16, 24, 40, 57, 69, 56,
+    14, 17, 22, 29, 51, 87, 80, 62,
+    18, 22, 37, 56, 68, 109, 103, 77,
+    24, 35, 55, 64, 81, 104, 113, 92,
+    49, 64, 78, 87, 103, 121, 120, 101,
+    72, 92, 95, 98, 112, 100, 103, 99,
+  ];
+  const STD_CHR_QUANT = [
+    17, 18, 24, 47, 99, 99, 99, 99,
+    18, 21, 26, 66, 99, 99, 99, 99,
+    24, 26, 56, 99, 99, 99, 99, 99,
+    47, 66, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99,
+  ];
+  const ZIGZAG = [
+    0, 1, 8, 16, 9, 2, 3, 10,
+    17, 24, 32, 25, 18, 11, 4, 5,
+    12, 19, 26, 33, 40, 48, 41, 34,
+    27, 20, 13, 6, 7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36,
+    29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46,
+    53, 60, 61, 54, 47, 55, 62, 63,
+  ];
+
+  const DC_LUM_BITS = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+  const DC_LUM_VAL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const AC_LUM_BITS = [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d];
+  const AC_LUM_VAL = [
+    0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
+    0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0,
+    0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+    0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+    0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
+    0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+    0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7,
+    0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5,
+    0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+    0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+    0xf9, 0xfa,
+  ];
+  const DC_CHR_BITS = [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0];
+  const DC_CHR_VAL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const AC_CHR_BITS = [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77];
+  const AC_CHR_VAL = [
+    0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71,
+    0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0,
+    0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
+    0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
+    0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
+    0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+    0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5,
+    0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3,
+    0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
+    0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+    0xf9, 0xfa,
+  ];
+
+  function fix(x) { return Math.floor(x * 65536 + 0.5); }
+  const FIX_Y_R = fix(0.29900);
+  const FIX_Y_G = fix(0.58700);
+  const FIX_Y_B = fix(0.11400);
+  const FIX_CB_R = fix(0.16874);
+  const FIX_CB_G = fix(0.33126);
+  const FIX_CR_G = fix(0.41869);
+  const FIX_CR_B = fix(0.08131);
+
+  function scaleQuant(base, quality) {
+    let q = quality < 1 ? 1 : quality > 100 ? 100 : quality;
+    const scale = q < 50 ? Math.floor(5000 / q) : 200 - q * 2;
+    return base.map((v) => {
+      let n = Math.floor((v * scale + 50) / 100);
+      if (n < 1) n = 1;
+      if (n > 255) n = 255;
+      return n;
+    });
+  }
+
+  function huffTable(bits, vals) {
+    const table = new Array(256);
+    let code = 0;
+    let k = 0;
+    for (let len = 1; len <= 16; len++) {
+      for (let i = 0; i < bits[len - 1]; i++) {
+        table[vals[k++]] = { code, len };
+        code++;
+      }
+      code <<= 1;
+    }
+    return table;
+  }
+
+  function descale(x, n) {
+    return (x + (1 << (n - 1))) >> n;
+  }
+
+  function fdctIslow(data) {
+    const CONST_BITS = 13;
+    const PASS1_BITS = 2;
+    for (let ctr = 0; ctr < 8; ctr++) {
+      const o = ctr * 8;
+      let tmp0 = data[o] + data[o + 7];
+      let tmp7 = data[o] - data[o + 7];
+      let tmp1 = data[o + 1] + data[o + 6];
+      let tmp6 = data[o + 1] - data[o + 6];
+      let tmp2 = data[o + 2] + data[o + 5];
+      let tmp5 = data[o + 2] - data[o + 5];
+      let tmp3 = data[o + 3] + data[o + 4];
+      let tmp4 = data[o + 3] - data[o + 4];
+      let tmp10 = tmp0 + tmp3;
+      let tmp13 = tmp0 - tmp3;
+      let tmp11 = tmp1 + tmp2;
+      let tmp12 = tmp1 - tmp2;
+      data[o] = (tmp10 + tmp11) << PASS1_BITS;
+      data[o + 4] = (tmp10 - tmp11) << PASS1_BITS;
+      let z1 = (tmp12 + tmp13) * 4433;
+      data[o + 2] = descale(z1 + tmp13 * 6270, CONST_BITS - PASS1_BITS);
+      data[o + 6] = descale(z1 + tmp12 * -15137, CONST_BITS - PASS1_BITS);
+      z1 = tmp4 + tmp7;
+      let z2 = tmp5 + tmp6;
+      let z3 = tmp4 + tmp6;
+      let z4 = tmp5 + tmp7;
+      let z5 = (z3 + z4) * 9633;
+      tmp4 *= 2446;
+      tmp5 *= 16819;
+      tmp6 *= 25172;
+      tmp7 *= 12299;
+      z1 *= -7373;
+      z2 *= -20995;
+      z3 *= -16069;
+      z4 *= -3196;
+      z3 += z5;
+      z4 += z5;
+      data[o + 7] = descale(tmp4 + z1 + z3, CONST_BITS - PASS1_BITS);
+      data[o + 5] = descale(tmp5 + z2 + z4, CONST_BITS - PASS1_BITS);
+      data[o + 3] = descale(tmp6 + z2 + z3, CONST_BITS - PASS1_BITS);
+      data[o + 1] = descale(tmp7 + z1 + z4, CONST_BITS - PASS1_BITS);
+    }
+    for (let ctr = 0; ctr < 8; ctr++) {
+      let tmp0 = data[ctr] + data[56 + ctr];
+      let tmp7 = data[ctr] - data[56 + ctr];
+      let tmp1 = data[8 + ctr] + data[48 + ctr];
+      let tmp6 = data[8 + ctr] - data[48 + ctr];
+      let tmp2 = data[16 + ctr] + data[40 + ctr];
+      let tmp5 = data[16 + ctr] - data[40 + ctr];
+      let tmp3 = data[24 + ctr] + data[32 + ctr];
+      let tmp4 = data[24 + ctr] - data[32 + ctr];
+      let tmp10 = tmp0 + tmp3;
+      let tmp13 = tmp0 - tmp3;
+      let tmp11 = tmp1 + tmp2;
+      let tmp12 = tmp1 - tmp2;
+      data[ctr] = descale(tmp10 + tmp11, PASS1_BITS);
+      data[32 + ctr] = descale(tmp10 - tmp11, PASS1_BITS);
+      let z1 = (tmp12 + tmp13) * 4433;
+      data[16 + ctr] = descale(z1 + tmp13 * 6270, CONST_BITS + PASS1_BITS);
+      data[48 + ctr] = descale(z1 + tmp12 * -15137, CONST_BITS + PASS1_BITS);
+      z1 = tmp4 + tmp7;
+      let z2 = tmp5 + tmp6;
+      let z3 = tmp4 + tmp6;
+      let z4 = tmp5 + tmp7;
+      let z5 = (z3 + z4) * 9633;
+      tmp4 *= 2446;
+      tmp5 *= 16819;
+      tmp6 *= 25172;
+      tmp7 *= 12299;
+      z1 *= -7373;
+      z2 *= -20995;
+      z3 *= -16069;
+      z4 *= -3196;
+      z3 += z5;
+      z4 += z5;
+      data[56 + ctr] = descale(tmp4 + z1 + z3, CONST_BITS + PASS1_BITS);
+      data[40 + ctr] = descale(tmp5 + z2 + z4, CONST_BITS + PASS1_BITS);
+      data[24 + ctr] = descale(tmp6 + z2 + z3, CONST_BITS + PASS1_BITS);
+      data[8 + ctr] = descale(tmp7 + z1 + z4, CONST_BITS + PASS1_BITS);
+    }
+  }
+
+  function quantizeCoef(coef, quant) {
+    const divisor = quant << 3;
+    let temp = coef;
+    if (temp < 0) {
+      temp = -temp;
+      temp += divisor >> 1;
+      temp = temp >= divisor ? Math.floor(temp / divisor) : 0;
+      return -temp;
+    }
+    temp += divisor >> 1;
+    return temp >= divisor ? Math.floor(temp / divisor) : 0;
+  }
+
+  function encodeJpeg(width, height, rgba, quality, dpi) {
+    const q = quality == null ? 90 : quality;
+    const yQuant = scaleQuant(STD_LUM_QUANT, q);
+    const cQuant = scaleQuant(STD_CHR_QUANT, q);
+    const yPlane = new Int16Array(width * height);
+    const cbFull = new Uint8Array(width * height);
+    const crFull = new Uint8Array(width * height);
+    for (let i = 0, p = 0; i < width * height; i++, p += 4) {
+      const r = rgba[p];
+      const g = rgba[p + 1];
+      const b = rgba[p + 2];
+      yPlane[i] = (FIX_Y_R * r + FIX_Y_G * g + FIX_Y_B * b + 32768) >> 16;
+      cbFull[i] = ((-FIX_CB_R) * r + (-FIX_CB_G) * g + fix(0.5) * b + (128 << 16) + 32768 - 1) >> 16;
+      crFull[i] = (fix(0.5) * r + (-FIX_CR_G) * g + (-FIX_CR_B) * b + (128 << 16) + 32768 - 1) >> 16;
+    }
+    const cw = Math.ceil(width / 2);
+    const ch = Math.ceil(height / 2);
+    const cb = new Int16Array(cw * ch);
+    const cr = new Int16Array(cw * ch);
+    for (let y = 0; y < ch; y++) {
+      let bias = 1;
+      for (let x = 0; x < cw; x++) {
+        const x0 = Math.min(width - 1, x * 2);
+        const x1 = Math.min(width - 1, x * 2 + 1);
+        const y0 = Math.min(height - 1, y * 2);
+        const y1 = Math.min(height - 1, y * 2 + 1);
+        cb[y * cw + x] = (cbFull[y0 * width + x0] + cbFull[y0 * width + x1] + cbFull[y1 * width + x0] + cbFull[y1 * width + x1] + bias) >> 2;
+        cr[y * cw + x] = (crFull[y0 * width + x0] + crFull[y0 * width + x1] + crFull[y1 * width + x0] + crFull[y1 * width + x1] + bias) >> 2;
+        bias ^= 3;
+      }
+    }
+
+    const bytes = [];
+    const write = (b) => bytes.push(b & 255);
+    const write16 = (v) => { write(v >> 8); write(v); };
+    let bitBuf = 0;
+    let bitCnt = 0;
+    const writeBits = (code, len) => {
+      bitBuf = (bitBuf << len) | code;
+      bitCnt += len;
+      while (bitCnt >= 8) {
+        const b = (bitBuf >> (bitCnt - 8)) & 255;
+        write(b);
+        if (b === 255) write(0);
+        bitCnt -= 8;
+      }
+    };
+    const flushBits = () => {
+      if (bitCnt > 0) writeBits((1 << (8 - bitCnt)) - 1, 8 - bitCnt);
+    };
+
+    write(0xff); write(0xd8);
+    write(0xff); write(0xe0);
+    write16(16);
+    write(0x4a); write(0x46); write(0x49); write(0x46); write(0);
+    write(1); write(1); write(1);
+    const density = dpi == null ? 96 : Math.max(1, Math.round(Number(dpi) || 96));
+  write16(density); write16(density);
+    write(0); write(0);
+
+    const writeDqt = (id, table) => {
+      write(0xff); write(0xdb);
+      write16(67);
+      write(id);
+      for (let i = 0; i < 64; i++) write(table[ZIGZAG[i]]);
+    };
+    writeDqt(0, yQuant);
+    writeDqt(1, cQuant);
+
+    write(0xff); write(0xc0);
+    write16(17);
+    write(8);
+    write16(height); write16(width);
+    write(3);
+    write(1); write(0x22); write(0);
+    write(2); write(0x11); write(1);
+    write(3); write(0x11); write(1);
+
+    const writeDht = (cls, id, bits, vals) => {
+      write(0xff); write(0xc4);
+      write16(19 + vals.length);
+      write((cls << 4) | id);
+      for (let i = 0; i < 16; i++) write(bits[i]);
+      for (const v of vals) write(v);
+    };
+    writeDht(0, 0, DC_LUM_BITS, DC_LUM_VAL);
+    writeDht(1, 0, AC_LUM_BITS, AC_LUM_VAL);
+    writeDht(0, 1, DC_CHR_BITS, DC_CHR_VAL);
+    writeDht(1, 1, AC_CHR_BITS, AC_CHR_VAL);
+
+    write(0xff); write(0xda);
+    write16(12);
+    write(3);
+    write(1); write(0x00);
+    write(2); write(0x11);
+    write(3); write(0x11);
+    write(0); write(63); write(0);
+
+    const dcLum = huffTable(DC_LUM_BITS, DC_LUM_VAL);
+    const acLum = huffTable(AC_LUM_BITS, AC_LUM_VAL);
+    const dcChr = huffTable(DC_CHR_BITS, DC_CHR_VAL);
+    const acChr = huffTable(AC_CHR_BITS, AC_CHR_VAL);
+
+    const encodeBlock = (plane, pw, ph, x0, y0, quant, dcPred, dcTab, acTab) => {
+      const block = new Int32Array(64);
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const sx = Math.min(pw - 1, x0 + x);
+          const sy = Math.min(ph - 1, y0 + y);
+          block[y * 8 + x] = plane[sy * pw + sx] - 128;
+        }
+      }
+      fdctIslow(block);
+      const zz = new Int32Array(64);
+      for (let i = 0; i < 64; i++) zz[i] = quantizeCoef(block[i], quant[i]);
+      const diff = zz[0] - dcPred;
+      let abs = Math.abs(diff);
+      let bits = 0;
+      while (abs) { bits++; abs >>= 1; }
+      writeBits(dcTab[bits].code, dcTab[bits].len);
+      if (bits) {
+        let v = diff < 0 ? diff - 1 : diff;
+        writeBits(v & ((1 << bits) - 1), bits);
+      }
+      let run = 0;
+      for (let zi = 1; zi < 64; zi++) {
+        const coef = zz[ZIGZAG[zi]];
+        if (coef === 0) { run++; continue; }
+        while (run > 15) {
+          writeBits(acTab[0xf0].code, acTab[0xf0].len);
+          run -= 16;
+        }
+        abs = Math.abs(coef);
+        bits = 0;
+        while (abs) { bits++; abs >>= 1; }
+        const sym = (run << 4) | bits;
+        writeBits(acTab[sym].code, acTab[sym].len);
+        let v = coef < 0 ? coef - 1 : coef;
+        writeBits(v & ((1 << bits) - 1), bits);
+        run = 0;
+      }
+      if (run > 0) writeBits(acTab[0x00].code, acTab[0x00].len);
+      return zz[0];
+    };
+
+    let dcY = 0;
+    let dcCb = 0;
+    let dcCr = 0;
+    const mcuW = Math.ceil(width / 16);
+    const mcuH = Math.ceil(height / 16);
+    for (let my = 0; my < mcuH; my++) {
+      for (let mx = 0; mx < mcuW; mx++) {
+        for (let by = 0; by < 2; by++) {
+          for (let bx = 0; bx < 2; bx++) {
+            dcY = encodeBlock(yPlane, width, height, mx * 16 + bx * 8, my * 16 + by * 8, yQuant, dcY, dcLum, acLum);
+          }
+        }
+        dcCb = encodeBlock(cb, cw, ch, mx * 8, my * 8, cQuant, dcCb, dcChr, acChr);
+        dcCr = encodeBlock(cr, cw, ch, mx * 8, my * 8, cQuant, dcCr, dcChr, acChr);
+      }
+    }
+    flushBits();
+    write(0xff); write(0xd9);
+    return Uint8Array.from(bytes);
+  }
+
+
   function encodeWebpLossless(width, height, rgba) {
     const pixels = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba);
     const bits = [];
@@ -2472,11 +2837,17 @@ ${shapes.join("\n")}
         background: options.background || (format.id === "jpeg" ? "#ffffff" : null),
         backgroundOpacity: options.backgroundOpacity,
         box: size.box,
-        needRgba: format.id === "tiff" || format.id === "gif" || format.id === "xcf" || format.id === "webp",
+        needRgba: format.id === "tiff" || format.id === "gif" || format.id === "xcf" || format.id === "webp" || format.id === "jpeg",
       });
-      if (format.id === "png" || format.id === "png-optimized" || format.id === "jpeg") {
+      if (format.id === "png" || format.id === "png-optimized") {
         bytes = asBytes(raster.bytes);
         mimeType = raster.mimeType || format.mimeType;
+      } else if (format.id === "jpeg") {
+        if (!raster.rgba) throw new Error("JPEG export needs pixel data.");
+        const jpegPixels = raster.rgba instanceof Uint8Array ? raster.rgba : new Uint8Array(raster.rgba);
+        const jpegQuality = options.quality == null ? 90 : Number(options.quality);
+        bytes = encodeJpeg(raster.width, raster.height, jpegPixels, jpegQuality > 0 && jpegQuality <= 1 ? jpegQuality * 100 : jpegQuality, options.dpi || 96);
+        mimeType = "image/jpeg";
       } else if (format.id === "webp") {
         if (!raster.rgba) throw new Error("WebP export needs pixel data.");
         const webpPixels = raster.rgba instanceof Uint8Array ? new Uint8Array(raster.rgba) : new Uint8Array(raster.rgba);
@@ -2627,6 +2998,7 @@ ${shapes.join("\n")}
     resolveFormat,
     exportDocument,
     encodeTiff,
+    encodeJpeg,
     encodeWebpLossless,
     encodeGif,
     gzipBytes,
