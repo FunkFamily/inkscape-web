@@ -447,6 +447,8 @@ def main() -> int:
                 "200,0|0,-200",
                 "0,0|-100,0",
             ]
+            ok = ok and str((behavior.get("hideGuides") or {}).get("showguides") or "") == "false"
+            ok = ok and str((behavior.get("showGuides") or {}).get("showguides") or "") == "true"
             locked = behavior.get("lockGuides") or {}
             ok = ok and bool(locked.get("namedview")) and int(locked.get("locked") or 0) == 4
             deleted = behavior.get("deleteGuides") or {}

@@ -277,6 +277,14 @@
       ed.setNamedview(nv);
       await ed.saveNamedview();
     };
+    document.getElementById("doc-showguides").onchange = async () => {
+      const nv = ed.namedview();
+      nv.showguides = document.getElementById("doc-showguides").checked;
+      ed.setNamedview(nv);
+      await ed.saveNamedview();
+      const box = document.getElementById("show-guides");
+      if (box) box.checked = nv.showguides;
+    };
     document.getElementById("doc-lockguides").onchange = async () => {
       const nv = ed.namedview();
       const locked = document.getElementById("doc-lockguides").checked;

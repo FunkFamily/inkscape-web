@@ -301,6 +301,16 @@
     svg = await win.InkEngine.saveSvg();
     const guideRows = Array.from(svg.matchAll(/position="([^"]+)"[^>]*orientation="([^"]+)"/g)).map((m) => m[1] + "|" + m[2]);
     behavior.pageGuides = { rows: guideRows };
+    doc.getElementById("doc-showguides").checked = false;
+    doc.getElementById("doc-showguides").dispatchEvent(new Event("change"));
+    await sleep(400);
+    svg = await win.InkEngine.saveSvg();
+    behavior.hideGuides = { showguides: (/showguides="([^"]+)"/.exec(svg) || [])[1] || "" };
+    doc.getElementById("doc-showguides").checked = true;
+    doc.getElementById("doc-showguides").dispatchEvent(new Event("change"));
+    await sleep(400);
+    svg = await win.InkEngine.saveSvg();
+    behavior.showGuides = { showguides: (/showguides="([^"]+)"/.exec(svg) || [])[1] || "" };
     doc.getElementById("doc-lockguides").checked = true;
     doc.getElementById("doc-lockguides").dispatchEvent(new Event("change"));
     await sleep(400);
