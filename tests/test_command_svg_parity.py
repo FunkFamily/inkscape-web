@@ -49,6 +49,7 @@ CASES = [
     ("clone", "select-by-id:r1;clone", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.clone');"),
     ("clone-all", "select-all;clone", "await InkActions.activate('win.select-all'); await InkActions.activate('app.clone');"),
     ("hide", "select-by-id:r1;selection-hide", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide');"),
+    ("lock", "select-by-id:r1;selection-lock", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock');"),
 ]
 
 

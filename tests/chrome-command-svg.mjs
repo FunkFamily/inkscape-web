@@ -86,6 +86,7 @@ async function main() {
     ["clone", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.clone');"],
     ["clone-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.clone');"],
     ["hide", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide');"],
+    ["lock", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock');"],
   ];
   for (const [name, script] of cases) {
     await evaluate(`
