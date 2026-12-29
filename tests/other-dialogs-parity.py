@@ -313,6 +313,7 @@ def run_chrome(port: int) -> dict:
         fail("Chrome is required to open the web dialogs")
     debug_port = 9223
     url = f"http://127.0.0.1:{port}/tests/other-dialogs-runner.html"
+    profile = tempfile.mkdtemp(prefix="inkscape-web-parity-chrome-")
     proc = subprocess.Popen(
         [
             chrome,
@@ -321,7 +322,7 @@ def run_chrome(port: int) -> dict:
             "--no-sandbox",
             "--disable-dev-shm-usage",
             f"--remote-debugging-port={debug_port}",
-            "--user-data-dir=/tmp/inkscape-web-parity-chrome",
+            f"--user-data-dir={profile}",
             url,
         ],
         stdout=subprocess.DEVNULL,
@@ -439,6 +440,13 @@ def main() -> int:
             ok = ok and str(a4.get("height") or "") == "297mm"
             ok = ok and str(a4.get("exportWidth") or "") == "210mm"
             ok = ok and str((desktop.get("a4") or {}).get("width") or "") == "210mm"
+            guides = (behavior.get("pageGuides") or {}).get("rows") or []
+            ok = ok and guides == [
+                "0,100|0,200",
+                "200,100|100,0",
+                "200,0|0,-200",
+                "0,0|-100,0",
+            ]
         if key == "Find":
             found = behavior.get("findReplace") or {}
             ok = ok and bool(found.get("hasThe")) and bool(found.get("selected"))

@@ -235,14 +235,37 @@
       document.getElementById("doc-apply").click();
     };
 
+    function rot90(dx, dy) {
+      return { x: -dy, y: dx };
+    }
+
+    function pageGuide(id, x1, y1, x2, y2, height, locked) {
+      const n = rot90(x2 - x1, y2 - y1);
+      // Same stored form Inkscape 1.5 writes: Y from the bottom, orientation X flipped.
+      return {
+        id,
+        x: x1,
+        y: y1,
+        ox: -n.x,
+        oy: n.y,
+        locked: !!locked,
+      };
+    }
+
     document.getElementById("doc-guides-page").onclick = async () => {
       const nv = ed.namedview();
-      nv.guides = [
-        { id: "g1", x: 0, y: 0, ox: 1, oy: 0 },
-        { id: "g2", x: ed.scene.width, y: 0, ox: 1, oy: 0 },
-        { id: "g3", x: 0, y: 0, ox: 0, oy: 1 },
-        { id: "g4", x: 0, y: ed.scene.height, ox: 0, oy: 1 },
+      const w = ed.scene.width;
+      const h = ed.scene.height;
+      const locked = document.getElementById("doc-lockguides").checked;
+      const stamp = Date.now();
+      // Page corners in display coordinates, Y down, matching Inkscape's selected page rect.
+      const corners = [
+        [0, 0, w, 0],
+        [w, 0, w, h],
+        [w, h, 0, h],
+        [0, h, 0, 0],
       ];
+      nv.guides = (nv.guides || []).concat(corners.map((c, i) => pageGuide("guide" + stamp + "-" + (i + 1), c[0], c[1], c[2], c[3], h, locked)));
       nv.showguides = true;
       ed.setNamedview(nv);
       await ed.saveNamedview();

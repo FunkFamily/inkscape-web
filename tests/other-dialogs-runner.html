@@ -292,6 +292,16 @@
     await sleep(80);
     behavior.prefs = { nudge: win.localStorage.getItem("inkscape-web-nudge") };
 
+    await win.InkEngine.call("loadSvg", '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="200" height="100" viewBox="0 0 200 100"><sodipodi:namedview id="namedview1"/><rect id="r1" x="10" y="10" width="40" height="20"/></svg>');
+    await win.InkEditor.syncFromEngine();
+    await openDialog(win, "document");
+    doc.querySelector('[data-dp="guides"]').click();
+    doc.getElementById("doc-guides-page").click();
+    await sleep(500);
+    svg = await win.InkEngine.saveSvg();
+    const guideRows = Array.from(svg.matchAll(/position="([^"]+)"[^>]*orientation="([^"]+)"/g)).map((m) => m[1] + "|" + m[2]);
+    behavior.pageGuides = { rows: guideRows };
+
     const out = { results, behavior, svg: await win.InkEngine.saveSvg() };
     document.getElementById("parity-out").textContent = JSON.stringify(out);
     document.body.dataset.done = "1";
