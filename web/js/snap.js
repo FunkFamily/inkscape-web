@@ -71,6 +71,7 @@
     }
     return {
       showguides: root.showguides !== "false",
+      lockGuides: root["inkscape:lockguides"] === "true",
       showgrid: root.showgrid === "true",
       snapGlobal: flag(root, "inkscape:snap-global", true),
       snapBBox: flag(root, "inkscape:snap-bbox", true),
@@ -111,6 +112,7 @@
       'inkscape:document-units="' + (nv.units || "px") + '"',
       'units="' + (nv.units || "px") + '"',
       'showguides="' + (nv.showguides ? "true" : "false") + '"',
+      'inkscape:lockguides="' + (nv.lockGuides ? "true" : "false") + '"',
       'showgrid="' + (nv.showgrid ? "true" : "false") + '"',
       'inkscape:snap-global="' + (nv.snapGlobal ? "true" : "false") + '"',
       'inkscape:snap-bbox="' + (nv.snapBBox ? "true" : "false") + '"',

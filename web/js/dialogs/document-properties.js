@@ -143,6 +143,7 @@
       const nv = ed.namedview();
       document.getElementById("doc-showgrid").checked = !!nv.showgrid;
       document.getElementById("doc-showguides").checked = nv.showguides !== false;
+      document.getElementById("doc-lockguides").checked = !!nv.lockGuides;
       if (nv.pagecolor) document.getElementById("doc-pagecolor").value = nv.pagecolor;
       if (nv.grids && nv.grids[0]) {
         document.getElementById("doc-gridx").value = nv.grids[0].spacingx;
@@ -273,6 +274,14 @@
     document.getElementById("doc-guides-clear").onclick = async () => {
       const nv = ed.namedview();
       nv.guides = [];
+      ed.setNamedview(nv);
+      await ed.saveNamedview();
+    };
+    document.getElementById("doc-lockguides").onchange = async () => {
+      const nv = ed.namedview();
+      const locked = document.getElementById("doc-lockguides").checked;
+      nv.lockGuides = locked;
+      (nv.guides || []).forEach((guide) => { guide.locked = locked; });
       ed.setNamedview(nv);
       await ed.saveNamedview();
     };

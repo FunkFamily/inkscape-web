@@ -447,6 +447,10 @@ def main() -> int:
                 "200,0|0,-200",
                 "0,0|-100,0",
             ]
+            locked = behavior.get("lockGuides") or {}
+            ok = ok and bool(locked.get("namedview")) and int(locked.get("locked") or 0) == 4
+            deleted = behavior.get("deleteGuides") or {}
+            ok = ok and "count" in deleted and int(deleted.get("count")) == 0
         if key == "Find":
             found = behavior.get("findReplace") or {}
             ok = ok and bool(found.get("hasThe")) and bool(found.get("selected"))

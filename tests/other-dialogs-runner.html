@@ -301,6 +301,18 @@
     svg = await win.InkEngine.saveSvg();
     const guideRows = Array.from(svg.matchAll(/position="([^"]+)"[^>]*orientation="([^"]+)"/g)).map((m) => m[1] + "|" + m[2]);
     behavior.pageGuides = { rows: guideRows };
+    doc.getElementById("doc-lockguides").checked = true;
+    doc.getElementById("doc-lockguides").dispatchEvent(new Event("change"));
+    await sleep(400);
+    svg = await win.InkEngine.saveSvg();
+    behavior.lockGuides = {
+      namedview: /inkscape:lockguides="true"/.test(svg),
+      locked: (svg.match(/inkscape:locked="true"/g) || []).length,
+    };
+    doc.getElementById("doc-guides-clear").click();
+    await sleep(400);
+    svg = await win.InkEngine.saveSvg();
+    behavior.deleteGuides = { count: (svg.match(/<sodipodi:guide\b/g) || []).length };
 
     const out = { results, behavior, svg: await win.InkEngine.saveSvg() };
     document.getElementById("parity-out").textContent = JSON.stringify(out);
