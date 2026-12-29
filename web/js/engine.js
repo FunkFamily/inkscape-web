@@ -19,6 +19,12 @@
     api.addPolygon = c("ink_engine_add_polygon", "string", ["number", "number", "number", "number", "number"]);
     api.addPath = c("ink_engine_add_path", "string", ["number", "string"]);
     api.addText = c("ink_engine_add_text", "string", ["number", "number", "number", "string"]);
+    api.setCornerRadius = c("ink_engine_set_corner_radius", "number", ["number", "number", "number"]);
+    api.setFont = c("ink_engine_set_font", "number", ["number", "number", "string"]);
+    api.setTransform = c("ink_engine_set_transform", "number", ["number", "string"]);
+    api.group = c("ink_engine_group", "string", ["number"]);
+    api.ungroup = c("ink_engine_ungroup", "number", ["number"]);
+    api.importFragment = c("ink_engine_import_fragment", "string", ["number", "string"]);
     api.select = c("ink_engine_select", "number", ["number", "string", "number"]);
     api.clearSelection = c("ink_engine_clear_selection", "number", ["number"]);
     api.deleteSelection = c("ink_engine_delete_selection", "number", ["number"]);

@@ -25,6 +25,13 @@ const char *ink_engine_add_polygon(void *engine, double cx, double cy, double r,
 const char *ink_engine_add_path(void *engine, const char *d);
 const char *ink_engine_add_text(void *engine, double x, double y, const char *text);
 
+int ink_engine_set_corner_radius(void *engine, double rx, double ry);
+int ink_engine_set_font(void *engine, double size, const char *family);
+int ink_engine_set_transform(void *engine, const char *transform);
+const char *ink_engine_group(void *engine);
+int ink_engine_ungroup(void *engine);
+const char *ink_engine_import_fragment(void *engine, const char *svg);
+
 int ink_engine_select(void *engine, const char *ids_csv, int additive);
 int ink_engine_clear_selection(void *engine);
 int ink_engine_delete_selection(void *engine);

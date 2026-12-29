@@ -1067,6 +1067,207 @@ const char *ink_engine_add_text(void *engine, double x, double y, const char *te
     return remember_id(e, o.id);
 }
 
+int ink_engine_set_corner_radius(void *engine, double rx, double ry)
+{
+    auto *e = static_cast<Engine *>(engine);
+    e->push_undo();
+    bool any = false;
+    for (auto const &id : e->doc.selection) {
+        if (auto *o = e->find(id); o && o->type == "rect") {
+            o->rx = std::max(0.0, rx);
+            o->ry = std::max(0.0, ry);
+            any = true;
+        }
+    }
+    if (!any) {
+        e->error = "corner radius needs a selected rectangle";
+        return 0;
+    }
+    e->error.clear();
+    return 1;
+}
+
+int ink_engine_set_font(void *engine, double size, const char *family)
+{
+    auto *e = static_cast<Engine *>(engine);
+    e->push_undo();
+    bool any = false;
+    for (auto const &id : e->doc.selection) {
+        if (auto *o = e->find(id); o && o->type == "text") {
+            if (size > 0) o->font_size = size;
+            if (family && *family) o->font_family = family;
+            any = true;
+        }
+    }
+    if (!any) {
+        e->error = "font changes need selected text";
+        return 0;
+    }
+    e->error.clear();
+    return 1;
+}
+
+int ink_engine_set_transform(void *engine, const char *transform)
+{
+    auto *e = static_cast<Engine *>(engine);
+    if (e->doc.selection.empty()) {
+        e->error = "select at least one object";
+        return 0;
+    }
+    e->push_undo();
+    Geom::Affine parsed = parse_transform(transform ? transform : "");
+    for (auto const &id : e->doc.selection) {
+        if (auto *o = e->find(id)) o->transform = parsed;
+    }
+    e->error.clear();
+    return 1;
+}
+
+const char *ink_engine_group(void *engine)
+{
+    auto *e = static_cast<Engine *>(engine);
+    if (e->doc.selection.size() < 1) {
+        e->error = "select at least one object to group";
+        return remember_id(e, "");
+    }
+    std::vector<Object> *shared = nullptr;
+    std::vector<std::string> ids = e->doc.selection;
+    for (auto const &id : ids) {
+        Object *o = e->find(id);
+        if (!o || o->type == "layer") {
+            e->error = "layers cannot be grouped";
+            return remember_id(e, "");
+        }
+        auto *list = parent_list(e->doc.layers, id);
+        if (!list) {
+            e->error = "selected object is missing";
+            return remember_id(e, "");
+        }
+        if (!shared) shared = list;
+        else if (shared != list) {
+            e->error = "group needs objects that share one parent";
+            return remember_id(e, "");
+        }
+    }
+    e->push_undo();
+    std::vector<std::pair<int, Object>> picked;
+    for (auto const &id : ids) {
+        int idx = index_of(*shared, id);
+        if (idx >= 0) picked.push_back({idx, (*shared)[idx]});
+    }
+    std::sort(picked.begin(), picked.end(), [](auto const &a, auto const &b) { return a.first < b.first; });
+    int insert_at = picked.front().first;
+    for (auto it = picked.rbegin(); it != picked.rend(); ++it) {
+        shared->erase(shared->begin() + it->first);
+        if (it->first < insert_at) --insert_at;
+    }
+    Object group;
+    group.id = e->new_id("group");
+    group.type = "group";
+    group.label = "Group";
+    for (auto &item : picked) group.children.push_back(std::move(item.second));
+    if (insert_at < 0) insert_at = 0;
+    if (insert_at > static_cast<int>(shared->size())) insert_at = static_cast<int>(shared->size());
+    shared->insert(shared->begin() + insert_at, std::move(group));
+    e->doc.selection = {(*shared)[insert_at].id};
+    e->error.clear();
+    return remember_id(e, (*shared)[insert_at].id);
+}
+
+int ink_engine_ungroup(void *engine)
+{
+    auto *e = static_cast<Engine *>(engine);
+    if (e->doc.selection.empty()) {
+        e->error = "select a group to ungroup";
+        return 0;
+    }
+    std::vector<std::string> ids = e->doc.selection;
+    e->push_undo();
+    std::vector<std::string> released;
+    bool any = false;
+    for (auto const &id : ids) {
+        Object *o = e->find(id);
+        if (!o || o->type != "group") continue;
+        auto *list = parent_list(e->doc.layers, id);
+        int idx = list ? index_of(*list, id) : -1;
+        if (!list || idx < 0) continue;
+        Object group = (*list)[idx];
+        list->erase(list->begin() + idx);
+        int at = idx;
+        for (auto &child : group.children) {
+            child.transform = child.transform * group.transform;
+            released.push_back(child.id);
+            list->insert(list->begin() + at, std::move(child));
+            ++at;
+        }
+        any = true;
+    }
+    if (!any) {
+        e->error = "select a group to ungroup";
+        return 0;
+    }
+    e->doc.selection = released;
+    e->error.clear();
+    return 1;
+}
+
+const char *ink_engine_import_fragment(void *engine, const char *svg)
+{
+    auto *e = static_cast<Engine *>(engine);
+    if (!svg || !*svg) {
+        e->error = "SVG fragment is empty";
+        return remember_id(e, "");
+    }
+    std::string wrapped = svg;
+    XmlNode root;
+    std::string err;
+    if (!xml_parse(wrapped, root, err)) {
+        wrapped = std::string("<svg xmlns=\"http://www.w3.org/2000/svg\">") + svg + "</svg>";
+        if (!xml_parse(wrapped, root, err)) {
+            e->error = err.empty() ? "could not parse SVG fragment" : err;
+            return remember_id(e, "");
+        }
+    }
+    e->push_undo();
+    e->ensure_layer();
+    std::vector<std::string> created;
+    auto append_node = [&](XmlNode const &node) {
+        if (node.is_comment || node.is_text) return;
+        std::string tag = local_name(node.name);
+        if (tag == "defs") {
+            e->doc.preserved.push_back(node);
+            return;
+        }
+        if (tag == "metadata" || tag == "title" || tag == "desc" || tag == "style" || tag == "script") {
+            return;
+        }
+        Object o = e->load_object(node);
+        created.push_back(o.id);
+        e->current_layer()->children.push_back(std::move(o));
+    };
+    if (local_name(root.name) == "svg") {
+        for (auto const &child : root.children) append_node(child);
+    } else {
+        append_node(root);
+    }
+    if (created.empty()) {
+        if (svg && std::string(svg).find("<defs") != std::string::npos) {
+            e->error.clear();
+            return remember_id(e, "defs");
+        }
+        e->error = "SVG fragment had no drawable objects";
+        return remember_id(e, "");
+    }
+    e->doc.selection = created;
+    e->error.clear();
+    std::string joined;
+    for (size_t i = 0; i < created.size(); ++i) {
+        if (i) joined += ",";
+        joined += created[i];
+    }
+    return remember_id(e, joined);
+}
+
 int ink_engine_select(void *engine, const char *ids_csv, int additive)
 {
     auto *e = static_cast<Engine *>(engine);
