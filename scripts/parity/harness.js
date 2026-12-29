@@ -5,6 +5,7 @@
 "use strict";
 
 const { spawn, spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
@@ -12,18 +13,128 @@ const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "../..");
 const WEB = path.join(ROOT, "web");
+const BASELINE = JSON.parse(fs.readFileSync(path.join(__dirname, "baseline.json"), "utf8"));
 
 function which(cmd) {
   const found = spawnSync("which", [cmd], { encoding: "utf8" });
   return found.status === 0 ? found.stdout.trim() : "";
 }
 
+function fileSha256(file) {
+  return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+function inkscapeVersion(bin) {
+  if (!bin) return "";
+  const result = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
+  return String(result.stdout || result.stderr || "").trim().split("\n").filter((line) => /Inkscape/.test(line)).pop() || "";
+}
+
+function isRejectedVersion(version) {
+  const text = String(version || "");
+  return BASELINE.rejectedVersions.some((item) => text.includes(item));
+}
+
+function isBaselineVersion(version) {
+  return String(version || "").trim() === BASELINE.version;
+}
+
+function candidateInkscapeBins() {
+  const bins = [];
+  if (process.env.INKSCAPE_BIN) bins.push(process.env.INKSCAPE_BIN);
+  bins.push(
+    "/tmp/inkscape-app/" + BASELINE.appImage,
+    path.join(ROOT, BASELINE.appImage),
+    path.join(os.homedir(), BASELINE.appImage)
+  );
+  const onPath = which("inkscape");
+  if (onPath) bins.push(onPath);
+  return bins.filter((bin, index) => bin && fs.existsSync(bin) && bins.indexOf(bin) === index);
+}
+
+function inspectInkscape(bin) {
+  const version = inkscapeVersion(bin);
+  const info = {
+    bin,
+    version,
+    baseline: isBaselineVersion(version),
+    rejected: isRejectedVersion(version),
+    sha256: "",
+  };
+  if (bin.endsWith(".AppImage") || path.basename(bin) === BASELINE.appImage) {
+    info.sha256 = fileSha256(bin);
+  }
+  return info;
+}
+
 function findInkscape() {
   if (process.env.INKSCAPE_BIN && fs.existsSync(process.env.INKSCAPE_BIN)) {
-    return process.env.INKSCAPE_BIN;
+    const info = inspectInkscape(process.env.INKSCAPE_BIN);
+    return info.baseline ? info.bin : "";
   }
-  const onPath = which("inkscape");
-  if (onPath) return onPath;
+  for (const bin of candidateInkscapeBins()) {
+    const info = inspectInkscape(bin);
+    if (info.baseline) return info.bin;
+  }
+  return "";
+}
+
+function requireBaseline() {
+  if (process.env.INKSCAPE_BIN) {
+    if (!fs.existsSync(process.env.INKSCAPE_BIN)) {
+      throw new Error("INKSCAPE_BIN does not exist: " + process.env.INKSCAPE_BIN);
+    }
+    const requested = inspectInkscape(process.env.INKSCAPE_BIN);
+    if (!requested.baseline) {
+      throw new Error(
+        "Parity comparisons use " + BASELINE.version + " only. " +
+        process.env.INKSCAPE_BIN + " reports " + (requested.version || "no version") +
+        ". Matches against 1.2.2, 1.4.2, or 1.4.4 do not count."
+      );
+    }
+    if (requested.sha256 && requested.sha256 !== BASELINE.sha256) {
+      throw new Error(
+        "The Inkscape AppImage hash does not match the pinned 1.5-dev build. Expected " +
+        BASELINE.sha256 + ", got " + requested.sha256 + "."
+      );
+    }
+    return Object.assign({ sha256: requested.sha256 || BASELINE.sha256 }, BASELINE, { bin: requested.bin, version: requested.version });
+  }
+  const bin = findInkscape();
+  if (!bin) {
+    throw new Error(
+      "Desktop Inkscape " + BASELINE.version + " was not found. Set INKSCAPE_BIN to that 1.5-dev build. " +
+      "The system inkscape, if it is 1.2.2, 1.4.2, or 1.4.4, is not used."
+    );
+  }
+  const info = inspectInkscape(bin);
+  if (info.sha256 && info.sha256 !== BASELINE.sha256) {
+    throw new Error(
+      "The Inkscape AppImage hash does not match the pinned 1.5-dev build. Expected " +
+      BASELINE.sha256 + ", got " + info.sha256 + "."
+    );
+  }
+  return Object.assign({ sha256: info.sha256 || BASELINE.sha256 }, BASELINE, { bin: info.bin, version: info.version });
+}
+
+function findExtensionsDir(inkscape) {
+  if (process.env.INKSCAPE_EXTENSIONS && fs.existsSync(path.join(process.env.INKSCAPE_EXTENSIONS, "inkex"))) {
+    return process.env.INKSCAPE_EXTENSIONS;
+  }
+  const extracted = [
+    "/tmp/inkscape-app/root/squashfs-root/usr/share/inkscape/extensions",
+    "/tmp/inkscape-1.5-extensions/squashfs-root/usr/share/inkscape/extensions",
+  ];
+  for (const dir of extracted) {
+    if (fs.existsSync(path.join(dir, "raster_output_jpg.py"))) return dir;
+  }
+  if (inkscape && fs.existsSync(inkscape) && inkscape.endsWith(".AppImage")) {
+    const cache = "/tmp/inkscape-1.5-extensions";
+    fs.mkdirSync(cache, { recursive: true });
+    spawnSync(inkscape, ["--appimage-extract", "usr/share/inkscape/extensions"], { cwd: cache, encoding: "utf8" });
+    const dir = path.join(cache, "squashfs-root", "usr/share/inkscape/extensions");
+    if (fs.existsSync(path.join(dir, "raster_output_jpg.py"))) return dir;
+  }
   return "";
 }
 
@@ -52,12 +163,6 @@ function loadPlaywright() {
     }
   }
   throw new Error("playwright-core is missing. Run: cd tests && npm install");
-}
-
-function inkscapeVersion(bin) {
-  if (!bin) return "";
-  const result = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
-  return String(result.stdout || result.stderr || "").trim().split("\n").filter((line) => /Inkscape/.test(line)).pop() || "";
 }
 
 function runInkscape(bin, args, options) {
@@ -254,9 +359,13 @@ function tempDir(prefix) {
 module.exports = {
   ROOT,
   WEB,
+  BASELINE,
   findInkscape,
   findChrome,
+  findExtensionsDir,
   inkscapeVersion,
+  isBaselineVersion,
+  requireBaseline,
   runInkscape,
   startStaticServer,
   launchBrowser,

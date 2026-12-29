@@ -3,6 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
+- Parity baseline: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. The shared harness is pinned to this build. See [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -15,11 +16,11 @@ Status values:
 
 - `not started` — not in the web app yet
 - `simplified` — a stand-in exists, but it is not one-for-one Inkscape
-- `parity` — matches desktop Inkscape. An export row is marked parity only when the harness comparison with desktop Inkscape passed.
+- `parity` — matches desktop Inkscape 1.5-dev (`5ebced1`, 2026-11-26). An export row is marked parity only when the shared harness comparison with that pinned build passed.
 
 ## Current counts
 
-These counts are for this export build, started from the tools-and-dialogs editor in PR #11. A row counts as a match only when its status is `parity`. Simplified stand-ins do not match desktop Inkscape. Export rows stay unmatched unless `scripts/parity/run-export.js` compared the browser file with desktop Inkscape and the comparison passed.
+These counts are for this export build, started from the tools-and-dialogs editor in PR #11. A row counts as a match only when its status is `parity`. Simplified stand-ins do not match desktop Inkscape. Export rows stay unmatched unless `scripts/parity/run-export.js` compared the browser file with the pinned Inkscape 1.5-dev build and the comparison passed.
 
 | Area | Total | Match desktop Inkscape | Do not match | Of the misses: simplified | Of the misses: not started |
 |---|---:|---:|---:|---:|---:|
@@ -991,7 +992,7 @@ Shortcut binding count: 280.
 
 ## Export formats
 
-Comparison used desktop Inkscape 1.5-dev (`5ebced1`, 2026-11-26) and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. Six rows passed.
+Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Six rows passed.
 
 | Kind | Extension | Id | Name | Source | Status | Notes |
 |---|---|---|---|---|---|---|
@@ -1042,7 +1043,7 @@ Notes from source, not from memory:
 - Optimized PNG calls the external optipng program. That cannot run inside a browser.
 - GIMP XCF calls the external GIMP program. That cannot run inside a browser.
 - PDF 2.0 in current Inkscape uses CapyPDF. The browser writer does not embed CapyPDF.
-- How to rerun the comparison: [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
+- How to rerun the comparison: [`PARITY-HARNESS.md`](PARITY-HARNESS.md). Other slices use the same harness and the same 1.5-dev baseline.
 
 ## Other parity areas
 

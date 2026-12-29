@@ -62,15 +62,6 @@ function maybeGunzip(file) {
   return buf;
 }
 
-function findExtensionsDir(inkscape) {
-  if (process.env.INKSCAPE_EXTENSIONS && fs.existsSync(process.env.INKSCAPE_EXTENSIONS)) return process.env.INKSCAPE_EXTENSIONS;
-  const extracted = "/tmp/inkscape-app/root/squashfs-root/usr/share/inkscape/extensions";
-  if (fs.existsSync(path.join(extracted, "raster_output_jpg.py"))) return extracted;
-  const system = "/usr/share/inkscape/extensions";
-  if (fs.existsSync(path.join(system, "inkex"))) return system;
-  return "";
-}
-
 function desktopExport(inkscape, sample, dest, spec) {
   if (spec.pipeline === "optipng" || spec.pipeline === "raster") {
     const png = dest + ".src.png";
@@ -86,7 +77,7 @@ function desktopExport(inkscape, sample, dest, spec) {
       }
       return { ok: true };
     }
-    const extDir = findExtensionsDir(inkscape);
+    const extDir = harness.findExtensionsDir(inkscape);
     const script = extDir && path.join(extDir, spec.script);
     if (!script || !fs.existsSync(script)) {
       return { ok: false, skipped: true, reason: "The desktop raster extension " + spec.script + " was not found." };
@@ -149,20 +140,33 @@ async function main() {
   const args = parseArgs(process.argv);
   const outDir = args.dir || harness.tempDir("ink-export-parity-");
   fs.mkdirSync(outDir, { recursive: true });
-  const inkscape = harness.findInkscape();
-  const version = harness.inkscapeVersion(inkscape);
+  let baseline = null;
+  let inkscape = "";
+  let version = "";
+  try {
+    baseline = harness.requireBaseline();
+    inkscape = baseline.bin;
+    version = baseline.version;
+  } catch (err) {
+    version = "";
+    console.error(String(err.message || err));
+  }
   const sample = fs.readFileSync(SAMPLE, "utf8");
   const report = {
     sample: SAMPLE,
+    baselineVersion: harness.BASELINE.version,
+    baselineSha256: harness.BASELINE.sha256,
     inkscapeBin: inkscape || null,
     inkscapeVersion: version || null,
     comparedAt: new Date().toISOString(),
-    passRule: "parity only when desktop Inkscape wrote a file and the comparison matched. Pixel compares require zero differing channel values. Byte compares require identical bytes. Gzip SVG is compared after decompression.",
+    passRule: "parity only when the pinned Inkscape 1.5-dev build wrote a file and the comparison matched. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. Pixel compares require zero differing channel values. Byte compares require identical bytes. Gzip SVG is compared after decompression.",
     results: [],
   };
 
   if (!inkscape) {
-    report.error = "Desktop Inkscape was not found. Set INKSCAPE_BIN.";
+    report.error = "The pinned Inkscape 1.5-dev baseline was not found. Set INKSCAPE_BIN to " + harness.BASELINE.version + ".";
+  } else {
+    console.log("Baseline " + version);
   }
 
   const server = await harness.startStaticServer();
@@ -198,7 +202,7 @@ async function main() {
       }
 
       if (!inkscape) {
-        row.reason = "Desktop Inkscape was not found, so this row was not compared.";
+        row.reason = "The pinned Inkscape 1.5-dev baseline was not found, so this row was not compared.";
       } else {
         const desk = desktopExport(inkscape, caseSample, deskFile, item.desktop || {});
         if (!desk.ok) {
@@ -235,7 +239,9 @@ async function main() {
     matched: matched.length,
     differed: compared.length - matched.length,
     notCompared: report.results.length - compared.length,
+    baselineVersion: harness.BASELINE.version,
   };
+  if (!inkscape) process.exitCode = 1;
   const reportPath = path.join(outDir, "export-parity.json");
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
   console.log("Wrote " + reportPath);

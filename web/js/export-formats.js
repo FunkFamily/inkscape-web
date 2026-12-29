@@ -1435,8 +1435,20 @@
     return String(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
   }
 
-  function writePdf(scene, options) {
+  function pagePoints(scene, options) {
     const box = pageSize(scene, options);
+    const scale = 72 / 96;
+    return {
+      x: box.x,
+      y: box.y,
+      width: box.width * scale,
+      height: box.height * scale,
+      scale,
+    };
+  }
+
+  function writePdf(scene, options) {
+    const box = pagePoints(scene, options);
     let version = String(options.pdfVersion || "1.5").replace("PDF-", "");
     if (version === "11" || version === "12" || version === "13") version = "1.3";
     if (version === "14") version = "1.4";
@@ -1444,8 +1456,8 @@
     if (version !== "1.3" && version !== "1.4" && version !== "1.5" && version !== "2.0") version = "1.5";
     const pageH = box.height;
     const lines = [];
-    const yflip = (y) => pageH - (y - box.y);
-    const xoff = (x) => x - box.x;
+    const yflip = (y) => pageH - (y - box.y) * box.scale;
+    const xoff = (x) => (x - box.x) * box.scale;
     if (options.background) {
       const c = parseColor(options.background, { r: 1, g: 1, b: 1, a: 1 });
       lines.push(`${c.r} ${c.g} ${c.b} rg`, `0 0 ${box.width} ${box.height} re f`);
@@ -1454,7 +1466,7 @@
       if (item.type === "text") {
         if (options.textToPath === "LaTeX") continue;
         const c = item.fill || { r: 0, g: 0, b: 0 };
-        lines.push("BT", `/F1 ${item.fontSize} Tf`, `${c.r} ${c.g} ${c.b} rg`, `${xoff(item.x)} ${yflip(item.y)} Td`, `(${pdfEscape(item.text)}) Tj`, "ET");
+        lines.push("BT", `/F1 ${item.fontSize * box.scale} Tf`, `${c.r} ${c.g} ${c.b} rg`, `${xoff(item.x)} ${yflip(item.y)} Td`, `(${pdfEscape(item.text)}) Tj`, "ET");
         continue;
       }
       const path = [];
@@ -1467,7 +1479,7 @@
       if (!path.length) continue;
       lines.push("q");
       if (item.fill) lines.push(`${item.fill.r} ${item.fill.g} ${item.fill.b} rg`);
-      if (item.stroke) lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} RG`, `${item.strokeWidth || 1} w`);
+      if (item.stroke) lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} RG`, `${(item.strokeWidth || 1) * box.scale} w`);
       lines.push(path.join("\n"));
       if (item.fill && item.stroke) lines.push("B");
       else if (item.fill) lines.push("f");
@@ -1499,15 +1511,15 @@
   }
 
   function writePs(scene, options, eps) {
-    const box = pageSize(scene, options);
+    const box = pagePoints(scene, options);
     const level = String(options.psLevel || "3").replace("PS", "");
     const lines = [];
     lines.push(eps ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0");
     lines.push(`%%BoundingBox: 0 0 ${Math.ceil(box.width)} ${Math.ceil(box.height)}`);
     lines.push(`%%LanguageLevel: ${level === "2" ? 2 : 3}`);
     lines.push("%%EndComments");
-    const yflip = (y) => box.height - (y - box.y);
-    const xoff = (x) => x - box.x;
+    const yflip = (y) => box.height - (y - box.y) * box.scale;
+    const xoff = (x) => (x - box.x) * box.scale;
     if (options.background) {
       const c = parseColor(options.background, { r: 1, g: 1, b: 1 });
       lines.push(`${c.r} ${c.g} ${c.b} setrgbcolor`, `0 0 ${box.width} ${box.height} rectfill`);
@@ -1516,7 +1528,7 @@
       if (item.type === "text") {
         if (options.textToPath === "LaTeX") continue;
         const c = item.fill || { r: 0, g: 0, b: 0 };
-        lines.push("/Helvetica findfont", `${item.fontSize} scalefont setfont`, `${c.r} ${c.g} ${c.b} setrgbcolor`);
+        lines.push("/Helvetica findfont", `${item.fontSize * box.scale} scalefont setfont`, `${c.r} ${c.g} ${c.b} setrgbcolor`);
         lines.push(`${xoff(item.x)} ${yflip(item.y)} moveto (${String(item.text).replace(/[()\\]/g, "\\$&")}) show`);
         continue;
       }
@@ -1532,7 +1544,7 @@
         lines.push(item.stroke ? "gsave fill grestore" : "fill");
       }
       if (item.stroke) {
-        lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} setrgbcolor`, `${item.strokeWidth || 1} setlinewidth`, "stroke");
+        lines.push(`${item.stroke.r} ${item.stroke.g} ${item.stroke.b} setrgbcolor`, `${(item.strokeWidth || 1) * box.scale} setlinewidth`, "stroke");
       }
     }
     lines.push("showpage", "%%EOF");
