@@ -26,8 +26,8 @@ These counts are for this menus-and-shortcuts build, started from the tools-and-
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
 | Menu items | 226 | 22 | 204 | 103 | 101 |
-| Actions | 349 | 22 | 327 | 79 | 248 |
-| Shortcuts | 280 | 20 | 260 | 132 | 128 |
+| Actions | 349 | 23 | 326 | 78 | 248 |
+| Shortcuts | 280 | 21 | 259 | 131 | 128 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
 Honest notes:
@@ -37,7 +37,7 @@ Honest notes:
 - Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - Every Inkscape menu item, action name, and default shortcut row is now listed. Gray menu items are present, but their commands are not implemented yet.
-- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, and Create Clone save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
+- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, Create Clone, and Hide selection save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
 - The drawing check keeps group mode and labels. Page settings and XML formatting stay out of that check.
 - The saved file still differs in document chrome such as namedview and XML formatting. The drawing objects, ids, styles, and path data match for the commands marked parity.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
@@ -633,7 +633,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `selection-group` |  | <primary>g, <primary><shift>u | parity | Group wraps the selection. The saved drawing matches desktop Inkscape 1.5. |
 | `selection-group-enter` | Enter Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-group-exit` | Exit Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `selection-hide` | Hide selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
+| `selection-hide` | Hide selection |  | parity | Hide selection hides the selected objects. The saved drawing matches desktop Inkscape 1.5. |
 | `selection-link` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-lock` | Lock selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `selection-lower` | Lower | Page_Down, KP_Page_Down | parity | Lower moves the selection down one step. The saved drawing matches desktop Inkscape 1.5. |
@@ -901,7 +901,7 @@ Action count: 349.
 |  | `app.selection-ungroup-pop` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `app.selection-lock` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
 |  | `app.unlock-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
-|  | `app.selection-hide` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
+|  | `app.selection-hide` | parity | Hide selection hides the selected objects. The saved drawing matches desktop Inkscape 1.5. |
 |  | `app.unhide-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
 | <primary>m | `app.object-set-clip` | not started | Shortcut is bound. The command is not implemented yet. |
 | <primary><alt>m | `app.object-set-inverse-clip` | not started | Shortcut is bound. The command is not implemented yet. |

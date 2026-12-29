@@ -966,6 +966,13 @@ Object Engine::load_object(XmlNode const &node)
     o.transform = parse_transform(node.attr("transform"));
     read_style(o.style, node);
     o.visible = node.attr("display") != "none" && node.attr("visibility") != "hidden";
+    if (node.has_attr("style")) {
+        std::string css = node.attr("style");
+        css.erase(std::remove(css.begin(), css.end(), ' '), css.end());
+        if (css.find("display:none") != std::string::npos || css.find("visibility:hidden") != std::string::npos) {
+            o.visible = false;
+        }
+    }
     o.locked = node.attr("sodipodi:insensitive") == "true";
     if (node.has_attr("inkscape:label")) o.label = node.attr("inkscape:label");
 
@@ -1096,7 +1103,7 @@ XmlNode Engine::save_object(Object const &o) const
             n.set_attr("inkscape:groupmode", "layer");
             n.set_attr("inkscape:label", o.label.empty() ? o.id : o.label);
         }
-        if (!o.visible) n.set_attr("display", "none");
+        if (!o.visible) n.set_attr("style", "display:none");
         if (o.locked) n.set_attr("sodipodi:insensitive", "true");
         std::string tf = affine_to_svg(o.transform);
         if (!tf.empty()) n.set_attr("transform", tf);
@@ -1144,7 +1151,7 @@ XmlNode Engine::save_object(Object const &o) const
         n.set_attr("id", o.id);
         std::string tf = affine_to_svg(o.transform);
         if (!tf.empty()) n.set_attr("transform", tf);
-        if (!o.visible) n.set_attr("display", "none");
+        if (!o.visible) n.set_attr("style", "display:none");
         if (o.locked) n.set_attr("sodipodi:insensitive", "true");
         return n;
     } else if (o.type == "text") {
@@ -1163,10 +1170,11 @@ XmlNode Engine::save_object(Object const &o) const
         n.set_attr("d", o.d);
     }
     n.set_attr("id", o.id);
-    n.set_attr("style", style_to_css(o.style));
+    std::string css = style_to_css(o.style);
+    if (!o.visible) css = "display:none;" + css;
+    n.set_attr("style", css);
     std::string tf = affine_to_svg(o.transform);
     if (!tf.empty()) n.set_attr("transform", tf);
-    if (!o.visible) n.set_attr("display", "none");
     if (o.locked) n.set_attr("sodipodi:insensitive", "true");
     for (auto const &kv : o.extra) {
         if (!n.has_attr(kv.first)) n.set_attr(kv.first, kv.second);
