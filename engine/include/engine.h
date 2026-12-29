@@ -68,6 +68,15 @@ const char *ink_engine_changes_json(void *engine);
 int ink_engine_undo_depth(void *engine);
 int ink_engine_undo_bytes(void *engine);
 
+/* Extra document commands used by tools, dialogs, guides, and grids.
+ * op names are stable strings such as "duplicate", "group", "setNamedview".
+ * Unused string args may be null. Unused numbers may be 0.
+ * Returns a string result (id, json, or empty) owned by the engine.
+ */
+const char *ink_engine_run(void *engine, const char *op, const char *a, const char *b,
+                           double n1, double n2, double n3, double n4);
+const char *ink_engine_query(void *engine, const char *op, const char *a);
+
 #ifdef __cplusplus
 }
 #endif

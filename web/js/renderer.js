@@ -75,6 +75,71 @@
       this.scene.dirtyIds.clear();
     }
 
+    paintFor(ctx, value, item) {
+      if (!value || value === "none") return "none";
+      const m = /^url\(#([^)]+)\)$/.exec(value);
+      if (!m) return value;
+      const defs = this.scene.defs || "";
+      const id = m[1];
+      let block = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"(?:[\\s\\S]*?</linearGradient>|[^>]*/>)"));
+      if (!block) return "#4f8cc9";
+      let tag = block[0];
+      const href = /(?:xlink:)?href=\"#([^\"]+)\"/.exec(tag);
+      if (href && !/<stop\b/.test(tag)) {
+        const parent = defs.match(new RegExp("<linearGradient[^>]*id=\"" + href[1] + "\"[\\s\\S]*?</linearGradient>"));
+        if (parent) {
+          const parentTag = parent[0];
+          tag = parentTag.replace(/gradientTransform=\"[^\"]*\"/, "");
+          const gtClone = /gradientTransform=\"([^\"]+)\"/.exec(block[0]);
+          if (gtClone) tag = tag.replace(/<linearGradient\b/, "<linearGradient gradientTransform=\"" + gtClone[1] + "\"");
+          block = [tag];
+        }
+      }
+      const stops = [];
+      const stopRe = /<stop\b[^>]*>/g;
+      let sm;
+      while ((sm = stopRe.exec(tag))) {
+        const stop = sm[0];
+        const off = /offset="([^"]+)"/.exec(stop);
+        const col = /stop-color="([^"]+)"/.exec(stop) || /stop-color:\s*([^;"]+)/.exec(stop);
+        stops.push({ o: Number(off ? off[1] : 0), c: col ? col[1] : "#000" });
+      }
+      const x1 = /x1="([^"]+)"/.exec(tag);
+      const y1 = /y1="([^"]+)"/.exec(tag);
+      const x2 = /x2="([^"]+)"/.exec(tag);
+      const y2 = /y2="([^"]+)"/.exec(tag);
+      const gt = /gradientTransform="([^"]+)"/.exec(tag);
+      const box = item.box;
+      let gx1 = x1 ? Number(x1[1]) : box.x0;
+      let gy1 = y1 ? Number(y1[1]) : box.y0;
+      let gx2 = x2 ? Number(x2[1]) : box.x1;
+      let gy2 = y2 ? Number(y2[1]) : box.y1;
+      if (gt) {
+        let m = [1, 0, 0, 1, 0, 0];
+        const re = /translate\(\s*([-\d.]+)(?:[ ,]+([-\d.]+))?\s*\)|matrix\(\s*([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)\s*\)/g;
+        const ops = [];
+        let hit;
+        while ((hit = re.exec(gt[1]))) {
+          if (hit[1] != null) ops.push([1, 0, 0, 1, Number(hit[1]), Number(hit[2] || 0)]);
+          else ops.push([Number(hit[3]), Number(hit[4]), Number(hit[5]), Number(hit[6]), Number(hit[7]), Number(hit[8])]);
+        }
+        const mul = (a, b) => [
+          a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
+          a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+          a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5],
+        ];
+        for (let i = ops.length - 1; i >= 0; i--) m = mul(m, ops[i]);
+        const apply = (x, y) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+        const p1 = apply(gx1, gy1), p2 = apply(gx2, gy2);
+        gx1 = p1.x; gy1 = p1.y; gx2 = p2.x; gy2 = p2.y;
+      }
+      const g = ctx.createLinearGradient(gx1, gy1, gx2, gy2);
+      (stops.length ? stops : [{ o: 0, c: "#4f8cc9" }, { o: 1, c: "#1b1b1b" }]).forEach((s) => {
+        try { g.addColorStop(Math.min(1, Math.max(0, s.o > 1 ? s.o / 100 : s.o)), s.c); } catch (err) { /* ignore bad stop */ }
+      });
+      return g;
+    }
+
     drawObject(ctx, item, lod) {
       const obj = item.obj;
       const m = obj._world || [1, 0, 0, 1, 0, 0];
@@ -84,7 +149,7 @@
       if (lod <= 0.25) {
         ctx.restore();
         ctx.save();
-        ctx.fillStyle = obj.fill && obj.fill !== "none" ? obj.fill : (obj.stroke || "#888");
+        ctx.fillStyle = obj.fill && obj.fill !== "none" ? (String(obj.fill).startsWith("url(") ? "#4f8cc9" : obj.fill) : (obj.stroke || "#888");
         ctx.fillRect(item.box.x0, item.box.y0, Math.max(1, item.box.x1 - item.box.x0), Math.max(1, item.box.y1 - item.box.y0));
         ctx.restore();
         return;
@@ -92,7 +157,7 @@
       if (obj.type === "text") {
         ctx.font = (obj.fontSize || 24) + "px " + (obj.fontFamily || "sans-serif");
         if (obj.fill && obj.fill !== "none") {
-          ctx.fillStyle = obj.fill;
+          ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
           ctx.fillText(obj.text || "", obj.x, obj.y);
         }
         ctx.restore();
@@ -100,11 +165,11 @@
       }
       const path = this.pathFor(obj);
       if (obj.fill && obj.fill !== "none") {
-        ctx.fillStyle = obj.fill;
+        ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
         ctx.fill(path);
       }
       if (obj.stroke && obj.stroke !== "none" && lod > 0.25) {
-        ctx.strokeStyle = obj.stroke;
+        ctx.strokeStyle = this.paintFor(ctx, obj.stroke, item);
         ctx.lineWidth = obj.strokeWidth || 1;
         ctx.stroke(path);
       }
