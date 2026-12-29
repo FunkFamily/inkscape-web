@@ -3,6 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
+- Desktop comparison baseline for Fill and Stroke, Align and Distribute, Transform, and Layers and Objects: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`, the same build as the shared harness on PR #14. Earlier Inkscape 1.2.2 results are not counted.
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -77,10 +78,10 @@ Tool count: 26.
 
 | Key | Inkscape label | Category | Status | Notes |
 |---|---|---|---|---|
-| `FillStroke` | Fill and Stroke | Basic | simplified | Fill, Stroke paint, Stroke style, and Advanced tabs follow Inkscape. Flat colour, no paint, fill rule, stroke width, join, opacity, and gradients change the drawing. Mesh, pattern, swatch, and the full colour-managed picker are still limited. Tested against desktop Inkscape in `tests/parity-main-dialogs.mjs`. |
-| `Objects` | Layers and Objects | Basic | simplified | Tree with search, hide, lock, rename, add layer, raise, lower, delete, opacity, and blend. Not the GTK tree. Tested against desktop Inkscape in `tests/parity-main-dialogs.mjs`. |
-| `AlignDistribute` | Align and Distribute | Basic | simplified | Relative-to list, align, distribute, rearrange, and remove overlaps follow Inkscape. Align and distribute positions match desktop Inkscape in the parity tests. On-canvas handles and connector graph layout are still limited. |
-| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs, with Duplicate, Apply, and Reset. Move, scale, rotate, and matrix translate match desktop Inkscape in the parity tests. Not the GTK dialog. |
+| `FillStroke` | Fill and Stroke | Basic | simplified | Fill, Stroke paint, Stroke style, and Advanced tabs follow Inkscape. RGB, HSL, HSV, CMYK, wheel, and CMS plates, mesh node colours, the stock pattern library, and linearRGB interpolation are in place. Compared with desktop Inkscape 1.5-dev in `tests/parity-main-dialogs.mjs`. Still short of full parity: ICC conversion is not Little CMS, mesh and pattern drawing on the canvas is approximate, and interpolation is stored as an attribute rather than a style property. |
+| `Objects` | Layers and Objects | Basic | simplified | Tree with search, hide, lock, rename, add layer, raise, lower, delete, opacity, blend, highlight colour, fade, and a context menu. Hide, lock, and add layer match desktop Inkscape 1.5-dev. Not the GTK tree, and Alt-hover highlight is missing. |
+| `AlignDistribute` | Align and Distribute | Basic | simplified | Relative-to list, align, distribute, rearrange, unclump, and remove overlaps follow Inkscape. Those positions match desktop Inkscape 1.5-dev in the parity tests. On-canvas handles appear and can align. Connector graph layout moves the nodes, but the positions do not match Inkscape's libcola layout. |
+| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs, with Duplicate, Apply, and Reset. Move, scale, rotate, skew, and matrix translate match desktop Inkscape 1.5-dev geometry in the parity tests. Not the GTK dialog. |
 | `ObjectProperties` | Object Properties | Basic | simplified | Label, hide, and lock can be set. Interactivity fields are missing. |
 | `Export` | Export | Basic | simplified | Export dialog can save SVG or PNG. Batch export and other formats are missing. |
 | `Swatches` | Swatches | Basic | simplified | Swatch grid sets fill or stroke. Not Inkscape swatch palettes. |

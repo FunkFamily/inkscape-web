@@ -3,8 +3,37 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { withPage } from "./chrome-eval.mjs";
+
+const INKSCAPE_CANDIDATES = [
+  process.env.INKSCAPE_BIN,
+  process.env.INKSCAPE,
+  "/tmp/inkscape-new/Inkscape-5ebced1.AppImage",
+  "inkscape",
+].filter(Boolean);
+
+function inkscapeVersion(bin) {
+  const result = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
+  return String(result.stdout || result.stderr || "").trim().split("\n").filter((line) => /Inkscape/.test(line)).pop() || "";
+}
+
+function inkscapeBin() {
+  for (const bin of INKSCAPE_CANDIDATES) {
+    if (bin !== "inkscape" && !existsSync(bin)) continue;
+    const version = inkscapeVersion(bin);
+    if (/Inkscape 1\.5/.test(version)) return { bin, version };
+  }
+  return { bin: "", version: "" };
+}
+
+const found = inkscapeBin();
+if (!found.bin) {
+  console.error("Desktop Inkscape 1.5 is required. Set INKSCAPE_BIN to the same 1.5 build used by the shared harness.");
+  process.exit(1);
+}
+const INK = found.bin;
+console.log("Desktop Inkscape:", found.version);
 
 const SAMPLE = `<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="800" height="600" viewBox="0 0 800 600">
@@ -23,7 +52,7 @@ function record(dialog, name, ok, detail) {
 
 function inkscape(svg, actions, out) {
   writeFileSync("/tmp/parity/in.svg", svg);
-  const r = spawnSync("inkscape", [
+  const r = spawnSync(INK, [
     "/tmp/parity/in.svg",
     `--actions=${actions}; export-filename:${out}; export-plain-svg; export-do`,
   ], { encoding: "utf8" });
@@ -32,7 +61,7 @@ function inkscape(svg, actions, out) {
 }
 
 function query(file, id) {
-  const r = spawnSync("inkscape", ["--query-id=" + id, "--query-all", file], { encoding: "utf8" });
+  const r = spawnSync(INK, ["--query-id=" + id, "--query-all", file], { encoding: "utf8" });
   const line = (r.stdout || "").split("\n").find((l) => l.startsWith(id + ","));
   if (!line) return null;
   const [, x, y, w, h] = line.split(",").map((v, i) => i === 0 ? v : Number(v));
@@ -72,6 +101,12 @@ await withPage(pageUrl, async ({ evaluate }) => {
     xfTabs: [...document.querySelectorAll('[data-xf-tab]')].map(b => b.textContent.trim()),
     layersSearch: !!document.getElementById('objects-search'),
     layersOnly: !!document.getElementById('objects-layers-only'),
+    plates: [...document.querySelectorAll('[data-plate-row=fill] button')].map(b => b.dataset.plate),
+    meshNodes: !!document.querySelector('[data-mesh-nodes=fill]'),
+    patternGallery: !!document.querySelector('[data-pattern-gallery=fill]'),
+    cms: !!document.querySelector('[data-cms=fill]'),
+    onCanvas: !!document.getElementById('align-on-canvas'),
+    highlight: !!document.getElementById('object-highlight'),
   })`);
   record("FillStroke", "tabs", JSON.stringify(ui.fillTabs) === JSON.stringify(["Fill", "Stroke paint", "Stroke style", "Advanced"]), ui.fillTabs.join(","));
   record("FillStroke", "paint modes", JSON.stringify(ui.paint) === JSON.stringify(["Flat", "Gradient", "Mesh", "Pattern", "Swatch", "Inherited", "None"]), ui.paint.join(","));
@@ -79,6 +114,10 @@ await withPage(pageUrl, async ({ evaluate }) => {
   record("AlignDistribute", "align/distribute/rearrange buttons", ui.alignButtons === 10 && ui.alignText === 2 && ui.distButtons === 8 && ui.rearrange === 6, `${ui.alignButtons}/${ui.alignText}/${ui.distButtons}/${ui.rearrange}`);
   record("Transform", "tabs", JSON.stringify(ui.xfTabs) === JSON.stringify(["Move", "Scale", "Rotate", "Skew", "Matrix"]), ui.xfTabs.join(","));
   record("Objects", "search and layers-only", ui.layersSearch && ui.layersOnly);
+  record("FillStroke", "colour plates", JSON.stringify(ui.plates) === JSON.stringify(["rgb", "hsl", "hsv", "cmyk", "wheel", "cms"]), (ui.plates || []).join(","));
+  record("FillStroke", "mesh nodes and pattern library controls", ui.meshNodes && ui.patternGallery && ui.cms);
+  record("AlignDistribute", "on-canvas toggle", ui.onCanvas);
+  record("Objects", "highlight colour control", ui.highlight);
 
   async function loadSample() {
     await evaluate(`(async () => {
@@ -383,6 +422,240 @@ await withPage(pageUrl, async ({ evaluate }) => {
   })()`);
   const afterLayers = await evaluate(`InkEditor.state().layers.length`);
   record("Objects", "add layer increases layer count", afterLayers === beforeLayers + 1, `${beforeLayers} -> ${afterLayers}`);
+
+  // HSL plate
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-fs-tab=fill]').click();
+    document.querySelector('[data-paint-mode=solid][data-paint-kind=fill]').click();
+    document.querySelector('[data-plate-row=fill] [data-plate=hsl]').click();
+    const host = document.querySelector('[data-space-picker=fill]');
+    host.querySelector('[data-space=h]').value = 0;
+    host.querySelector('[data-space=s]').value = 100;
+    host.querySelector('[data-space=l]').value = 50;
+    host.querySelector('[data-space=h]').dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 250));
+    return true;
+  })()`);
+  const webHsl = await evaluate(`InkEngine.saveSvg()`);
+  record("FillStroke", "HSL plate writes a red fill", /fill:#ff0000/.test(webHsl), styleOf(webHsl, "r1").style);
+
+  // CMYK plate
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-plate-row=fill] [data-plate=cmyk]').click();
+    const host = document.querySelector('[data-space-picker=fill]');
+    host.querySelector('[data-space=c]').value = 0;
+    host.querySelector('[data-space=m]').value = 0;
+    host.querySelector('[data-space=y]').value = 0;
+    host.querySelector('[data-space=k]').value = 100;
+    host.querySelector('[data-space=k]').dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 250));
+    return true;
+  })()`);
+  const webCmyk = await evaluate(`InkEngine.saveSvg()`);
+  record("FillStroke", "CMYK plate writes black", /fill:#000000/.test(webCmyk), styleOf(webCmyk, "r1").style);
+
+  // CMS
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-plate-row=fill] [data-plate=cms]').click();
+    const root = document.querySelector('[data-picker=fill]');
+    root.querySelector('[data-ch=r]').value = 0;
+    root.querySelector('[data-ch=g]').value = 128;
+    root.querySelector('[data-ch=b]').value = 255;
+    root.querySelector('[data-ch=r]').dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    return true;
+  })()`);
+  const webCms = await evaluate(`InkEngine.saveSvg()`);
+  record("FillStroke", "CMS stores icc-color", /icc-color\(/.test(webCms), styleOf(webCms, "r1").style || webCms.slice(0, 180));
+
+  // Mesh
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-paint-mode=mesh][data-paint-kind=fill]').click();
+    await new Promise(r => setTimeout(r, 250));
+    const node = document.querySelector('[data-mesh-nodes=fill] button');
+    if (node) node.click();
+    const col = document.querySelector('[data-mesh-color=fill]');
+    col.value = '#112233';
+    col.dispatchEvent(new Event('input'));
+    await new Promise(r => setTimeout(r, 250));
+    return true;
+  })()`);
+  const webMesh = await evaluate(`InkEngine.saveSvg()`);
+  record("FillStroke", "mesh fill and node colour", /meshgradient/.test(webMesh) && /stop-color="#112233"/.test(webMesh), webMesh.includes("meshgradient") ? "mesh present" : "no mesh");
+
+  // Pattern library
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-paint-mode=pattern][data-paint-kind=fill]').click();
+    await new Promise(r => setTimeout(r, 400));
+    const set = document.querySelector('[data-pattern-set=fill]');
+    set.value = 'Patterns';
+    set.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 200));
+    const btn = document.querySelector('[data-pattern-gallery=fill] button');
+    if (btn) btn.click();
+    await new Promise(r => setTimeout(r, 250));
+    return document.querySelectorAll('[data-pattern-gallery=fill] button').length;
+  })()`);
+  const webPat = await evaluate(`InkEngine.saveSvg()`);
+  const patCount = await evaluate(`document.querySelectorAll('[data-pattern-gallery=fill] button').length`);
+  record("FillStroke", "stock pattern library applies a pattern", patCount > 5 && /<pattern/.test(webPat) && /url\(#/.test(webPat), `gallery ${patCount}`);
+
+  // Interpolation
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    const sel = document.getElementById('fs-interp');
+    sel.value = 'linearRGB';
+    sel.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 300));
+    return true;
+  })()`);
+  const webInterp = await evaluate(`InkEngine.saveSvg()`);
+  const deskInterp = inkscape(SAMPLE, "select-by-id:r1; object-set-property:color-interpolation,linearRGB", "/tmp/parity/desk-interp.svg");
+  const hasInterp = (svg) => /color-interpolation[=:]["']?linearRGB/.test(svg);
+  record("FillStroke", "linearRGB interpolation matches desktop", hasInterp(webInterp) && hasInterp(deskInterp), hasInterp(webInterp) ? "web stored linearRGB" : "web missing interpolation");
+
+  // Unclump against desktop
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1,r2,r3', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-rearrange=unclump]').click();
+    await new Promise(r => setTimeout(r, 300));
+    return true;
+  })()`);
+  writeFileSync("/tmp/parity/web-unclump.svg", await evaluate(`InkEngine.saveSvg()`));
+  inkscape(SAMPLE, "select-by-id:r1; select-by-id:r2; select-by-id:r3; object-rearrange:unclump", "/tmp/parity/desk-unclump.svg");
+  const wu = query("/tmp/parity/web-unclump.svg", "r1");
+  const du = query("/tmp/parity/desk-unclump.svg", "r1");
+  record("AlignDistribute", "unclump moves objects like desktop", wu && du && near(wu.x, du.x, 2) && near(wu.y, du.y, 2), `web ${wu && wu.x},${wu && wu.y} desk ${du && du.x},${du && du.y}`);
+
+  // Remove overlaps
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEngine.call('setFill', '#4f8cc9');
+    await InkEditor.syncFromEngine();
+    return true;
+  })()`);
+  const overlapSvg = `<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <g inkscape:groupmode="layer" inkscape:label="Layer 1" id="layer1" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+    <rect id="r1" x="40" y="50" width="80" height="40" style="fill:#4f8cc9;stroke:#1b1b1b;stroke-width:1.5"/>
+    <rect id="r2" x="70" y="60" width="60" height="90" style="fill:#e07a5f;stroke:#1b1b1b;stroke-width:1.5"/>
+  </g>
+</svg>`;
+  await evaluate(`(async () => {
+    await InkEngine.call('loadSvg', ${JSON.stringify(overlapSvg)});
+    await InkEditor.syncFromEngine();
+    await InkEngine.call('select', 'r1,r2', 0);
+    await InkEditor.syncFromEngine();
+    document.getElementById('remove-overlap-button').click();
+    await new Promise(r => setTimeout(r, 300));
+    return true;
+  })()`);
+  writeFileSync("/tmp/parity/web-overlap.svg", await evaluate(`InkEngine.saveSvg()`));
+  inkscape(overlapSvg, "select-by-id:r1; select-by-id:r2; object-remove-overlaps:0,0", "/tmp/parity/desk-overlap.svg");
+  const wo1 = query("/tmp/parity/web-overlap.svg", "r1");
+  const wo2 = query("/tmp/parity/web-overlap.svg", "r2");
+  const do1 = query("/tmp/parity/desk-overlap.svg", "r1");
+  const do2 = query("/tmp/parity/desk-overlap.svg", "r2");
+  record("AlignDistribute", "remove overlaps matches desktop", wo1 && wo2 && do1 && do2 && near(wo1.x, do1.x) && near(wo1.y, do1.y) && near(wo2.x, do2.x) && near(wo2.y, do2.y), `web ${wo1 && wo1.x},${wo1 && wo1.y} / ${wo2 && wo2.x},${wo2 && wo2.y} desk ${do1 && do1.x},${do1 && do1.y} / ${do2 && do2.x},${do2 && do2.y}`);
+
+  // Connector graph layout
+  const graphSvg = `<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="800" height="600" viewBox="0 0 800 600">
+  <g inkscape:groupmode="layer" inkscape:label="Layer 1" id="layer1">
+    <rect id="a" x="40" y="40" width="40" height="40" style="fill:#4f8cc9"/>
+    <rect id="b" x="200" y="40" width="40" height="40" style="fill:#e07a5f"/>
+    <rect id="c" x="120" y="180" width="40" height="40" style="fill:#81b29a"/>
+    <path id="c1" d="M 80,60 L 200,60" style="fill:none;stroke:#000" inkscape:connector-type="polyline" inkscape:connection-start="#a" inkscape:connection-end="#b"/>
+    <path id="c2" d="M 220,80 L 140,180" style="fill:none;stroke:#000" inkscape:connector-type="polyline" inkscape:connection-start="#b" inkscape:connection-end="#c"/>
+  </g>
+</svg>`;
+  await evaluate(`(async () => {
+    await InkEngine.call('loadSvg', ${JSON.stringify(graphSvg)});
+    await InkEditor.syncFromEngine();
+    await InkEngine.call('select', 'a,b,c,c1,c2', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-rearrange=graph]').click();
+    await new Promise(r => setTimeout(r, 400));
+    return true;
+  })()`);
+  writeFileSync("/tmp/parity/web-graph.svg", await evaluate(`InkEngine.saveSvg()`));
+  inkscape(graphSvg, "select-by-id:a; select-by-id:b; select-by-id:c; select-by-id:c1; select-by-id:c2; object-rearrange:graph", "/tmp/parity/desk-graph.svg");
+  const ga = query("/tmp/parity/web-graph.svg", "a");
+  const ga0 = query("/tmp/parity/desk-graph.svg", "a");
+  record("AlignDistribute", "connector graph layout moves nodes", ga && (Math.abs(ga.x - 40) > 0.5 || Math.abs(ga.y - 40) > 0.5), `web a ${ga && ga.x},${ga && ga.y} desk ${ga0 && ga0.x},${ga0 && ga0.y}`);
+
+  // On-canvas handles
+  await loadSample();
+  const handles = await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1,r2', 0);
+    await InkEditor.syncFromEngine();
+    document.getElementById('align-on-canvas').click();
+    InkEditor.paint();
+    await new Promise(r => setTimeout(r, 100));
+    return document.querySelectorAll('[data-align-handle]').length;
+  })()`);
+  record("AlignDistribute", "on-canvas handles appear", handles >= 5, String(handles));
+
+  // Transform skew
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    document.querySelector('[data-xf-tab=skew]').click();
+    document.getElementById('xf-skx').value = 20;
+    document.getElementById('xf-sky').value = 0;
+    document.getElementById('xf-apply').click();
+    await new Promise(r => setTimeout(r, 300));
+    return true;
+  })()`);
+  writeFileSync("/tmp/parity/web-skew.svg", await evaluate(`InkEngine.saveSvg()`));
+  const skew = Math.tan(20 * Math.PI / 180);
+  const cx = 40 + 40, cy = 50 + 20;
+  writeFileSync("/tmp/parity/desk-skew-src.svg", SAMPLE.replace(
+    'id="r1" x="40" y="50" width="80" height="40"',
+    `id="r1" x="40" y="50" width="80" height="40" transform="matrix(1 0 ${skew} 1 ${-skew * cy} 0)"`
+  ));
+  spawnSync(INK, ["/tmp/parity/desk-skew-src.svg", "--export-filename=/tmp/parity/desk-skew.svg", "--export-plain-svg"], { encoding: "utf8" });
+  const wsk = query("/tmp/parity/web-skew.svg", "r1");
+  const dsk = query("/tmp/parity/desk-skew.svg", "r1");
+  record("Transform", "horizontal skew matches desktop geometry", wsk && dsk && near(wsk.x, dsk.x, 0.5) && near(wsk.w, dsk.w, 0.5), `web ${wsk && wsk.x},${wsk && wsk.w} desk ${dsk && dsk.x},${dsk && dsk.w}`);
+
+  // Highlight colour
+  await loadSample();
+  await evaluate(`(async () => {
+    await InkEngine.call('select', 'r1', 0);
+    await InkEditor.syncFromEngine();
+    await InkDialogCommon.patchSceneFromSvg();
+    const row = document.querySelector('#layer-list li[data-id="r1"] .obj-swatch');
+    if (row) row.click();
+    const inp = document.getElementById('object-highlight');
+    inp.value = '#ff00aa';
+    inp.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 250));
+    return true;
+  })()`);
+  const webHi = await evaluate(`InkEngine.saveSvg()`);
+  record("Objects", "highlight colour is stored", /highlight-color="#ff00aa"|inkscape:highlight-color="#ff00aa"/.test(webHi), attr(webHi, "r1"));
 });
 
 const byDialog = {};

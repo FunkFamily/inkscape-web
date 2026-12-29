@@ -146,6 +146,7 @@
       obj.mixBlendMode = st["mix-blend-mode"] || node.getAttribute("mix-blend-mode") || "normal";
       obj.colorInterpolation = st["color-interpolation"] || node.getAttribute("color-interpolation") || "";
       obj.inkscapeLabel = node.getAttribute("inkscape:label") || obj.label || "";
+      obj.highlight = node.getAttribute("inkscape:highlight-color") || "";
     });
     if (ed.paint) ed.paint();
   }

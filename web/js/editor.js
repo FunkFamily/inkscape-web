@@ -220,6 +220,7 @@
       else drawNodes();
     } else if (window.InkSelect && (tool === "select" || tool === "picker")) window.InkSelect.draw(overlay, svgEl, view);
     else drawSelectionBox();
+    if (window.InkAlignHandles) window.InkAlignHandles.draw(overlay, svgEl, view);
     if (pen) drawPenPreview();
     if (pencil && pencil.points.length) {
       overlay.appendChild(svgEl("path", {
@@ -547,6 +548,7 @@
         return;
       }
       const data = overlayHandle(snapshot);
+      if (window.InkAlignHandles && await window.InkAlignHandles.onDown(p)) return;
       if ((tool === "select" || tool === "picker") && window.InkSelect) {
         await window.InkSelect.onDown({
           p, snapshot, data, preciseHit,

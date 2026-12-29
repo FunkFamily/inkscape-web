@@ -309,23 +309,175 @@
       await C.translateIds(moves);
       return;
     }
-    if (kind === "unclump" || kind === "graph") {
-      const box = C.unionBox(ids);
-      if (!box) return;
-      const cols = Math.ceil(Math.sqrt(items.length));
-      const rows = Math.ceil(items.length / cols);
-      const cw = (box.x1 - box.x0) / cols;
-      const ch = (box.y1 - box.y0) / rows;
-      const sorted = items.slice().sort((a, b) => centerOf(a).y - centerOf(b).y || centerOf(a).x - centerOf(b).x);
-      const moves = sorted.map((it, i) => {
-        const col = i % cols, row = Math.floor(i / cols);
-        const tx = box.x0 + cw * (col + 0.5);
-        const ty = box.y0 + ch * (row + 0.5);
-        const c = centerOf(it);
-        return { id: it.id, dx: tx - c.x, dy: ty - c.y };
-      });
-      await C.translateIds(moves);
+    if (kind === "unclump") {
+      await unclumpItems(items);
+      return;
     }
+    if (kind === "graph") {
+      await graphLayout(items);
+    }
+  }
+
+  function boxWH(item) {
+    return { w: Math.max(1, item.box.x1 - item.box.x0), h: Math.max(1, item.box.y1 - item.box.y0) };
+  }
+
+  function unclumpDist(a, b) {
+    const ca = centerOf(a), cb = centerOf(b);
+    const wa = boxWH(a), wb = boxWH(b);
+    let a1 = Math.abs(Math.atan2(cb.y - ca.y, (cb.x - ca.x) * wa.h / wa.w));
+    if (a1 > Math.PI / 2) a1 = Math.PI - a1;
+    let a2 = Math.abs(Math.atan2(ca.y - cb.y, (ca.x - cb.x) * wb.h / wb.w));
+    if (a2 > Math.PI / 2) a2 = Math.PI - a2;
+    const r1 = 0.5 * (wa.w + (wa.h - wa.w) * (a1 / (Math.PI / 2)));
+    const r2 = 0.5 * (wb.w + (wb.h - wb.w) * (a2 / (Math.PI / 2)));
+    return Math.hypot(cb.x - ca.x, cb.y - ca.y) - r1 - r2;
+  }
+
+  async function unclumpItems(items) {
+    const pos = items.map((it) => ({ id: it.id, box: { ...it.box } }));
+    const center = (it) => ({ x: (it.box.x0 + it.box.x1) / 2, y: (it.box.y0 + it.box.y1) / 2 });
+    for (const item of pos) {
+      let rest = pos.filter((o) => o.id !== item.id);
+      const nei = [];
+      while (rest.length) {
+        let closest = null, min = Infinity;
+        rest.forEach((o) => {
+          const d = unclumpDist(item, o);
+          if (d < min) { min = d; closest = o; }
+        });
+        if (!closest) break;
+        nei.push(closest);
+        const it = center(item), p1 = center(closest);
+        const perp = { x: -(it.y - p1.y), y: it.x - p1.x };
+        const p2 = { x: p1.x + perp.x, y: p1.y + perp.y };
+        const A = p1.y - p2.y, B = p2.x - p1.x, Cc = p2.y * p1.x - p1.y * p2.x;
+        const valItem = A * it.x + B * it.y + Cc;
+        rest = rest.filter((o) => {
+          if (o.id === closest.id) return false;
+          const oc = center(o);
+          return valItem * (A * oc.x + B * oc.y + Cc) > 1e-6;
+        });
+      }
+      if (nei.length < 2) continue;
+      const avg = nei.reduce((s, o) => s + unclumpDist(item, o), 0) / nei.length;
+      let closest = nei[0], farthest = nei[0];
+      nei.forEach((o) => {
+        if (unclumpDist(item, o) < unclumpDist(item, closest)) closest = o;
+        if (unclumpDist(item, o) > unclumpDist(item, farthest)) farthest = o;
+      });
+      const push = 0.3 * (avg - unclumpDist(closest, item));
+      const pull = 0.35 * (unclumpDist(farthest, item) - avg);
+      const ic = center(item), cc = center(closest), fc = center(farthest);
+      const away = Math.hypot(ic.x - cc.x, ic.y - cc.y) || 1;
+      const toward = Math.hypot(fc.x - ic.x, fc.y - ic.y) || 1;
+      const dx = push * (ic.x - cc.x) / away + pull * (fc.x - ic.x) / toward;
+      const dy = push * (ic.y - cc.y) / away + pull * (fc.y - ic.y) / toward;
+      item.box.x0 += dx; item.box.x1 += dx; item.box.y0 += dy; item.box.y1 += dy;
+    }
+    const start = Object.fromEntries(items.map((it) => [it.id, centerOf(it)]));
+    await C.translateIds(pos.map((it) => ({
+      id: it.id,
+      dx: center(it).x - start[it.id].x,
+      dy: center(it).y - start[it.id].y,
+    })));
+  }
+
+  async function graphLayout(items) {
+    const svg = await InkEngine.saveSvg();
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    const selected = new Set(items.map((it) => it.id));
+    const nodes = items.filter((it) => {
+      const el = doc.getElementById(it.id);
+      return !(el && (el.getAttribute("inkscape:connector-type") || el.getAttribute("inkscape:connection-start")));
+    });
+    if (nodes.length < 2) return;
+    const edges = [];
+    doc.querySelectorAll("[inkscape\\:connector-type], [inkscape\\:connection-start]").forEach((el) => {
+      const a = (el.getAttribute("inkscape:connection-start") || "").replace(/^#/, "");
+      const b = (el.getAttribute("inkscape:connection-end") || "").replace(/^#/, "");
+      if (selected.has(a) && selected.has(b)) edges.push([a, b]);
+    });
+    const pos = Object.fromEntries(nodes.map((n) => [n.id, { ...centerOf(n), item: n }]));
+    const ids = nodes.map((n) => n.id);
+    const ideal = 100;
+    for (let iter = 0; iter < 80; iter++) {
+      const force = Object.fromEntries(ids.map((id) => [id, { x: 0, y: 0 }]));
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const a = pos[ids[i]], b = pos[ids[j]];
+          let dx = a.x - b.x, dy = a.y - b.y;
+          let dist = Math.hypot(dx, dy) || 0.01;
+          const rep = 800 / (dist * dist);
+          dx /= dist; dy /= dist;
+          force[ids[i]].x += dx * rep; force[ids[i]].y += dy * rep;
+          force[ids[j]].x -= dx * rep; force[ids[j]].y -= dy * rep;
+        }
+      }
+      edges.forEach(([a, b]) => {
+        if (!pos[a] || !pos[b]) return;
+        let dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        const pull = (dist - ideal) * 0.08;
+        dx /= dist; dy /= dist;
+        force[a].x += dx * pull; force[a].y += dy * pull;
+        force[b].x -= dx * pull; force[b].y -= dy * pull;
+      });
+      ids.forEach((id) => {
+        pos[id].x += Math.max(-20, Math.min(20, force[id].x));
+        pos[id].y += Math.max(-20, Math.min(20, force[id].y));
+      });
+    }
+    await C.translateIds(nodes.map((n) => ({
+      id: n.id,
+      dx: pos[n.id].x - centerOf(n).x,
+      dy: pos[n.id].y - centerOf(n).y,
+    })));
+  }
+
+  function drawAlignHandles(overlay, svgEl, view) {
+    if (!document.body.classList.contains("align-on-canvas")) return;
+    const box = C.unionBox(C.selectedIds());
+    if (!box) return;
+    const handles = [
+      { x: box.x0, y: (box.y0 + box.y1) / 2, align: "left" },
+      { x: box.x1, y: (box.y0 + box.y1) / 2, align: "right" },
+      { x: (box.x0 + box.x1) / 2, y: box.y0, align: "top" },
+      { x: (box.x0 + box.x1) / 2, y: box.y1, align: "bottom" },
+      { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, align: "hcenter" },
+      { x: box.x0, y: box.y0, align: "left" },
+      { x: box.x1, y: box.y0, align: "right" },
+      { x: box.x0, y: box.y1, align: "left" },
+      { x: box.x1, y: box.y1, align: "right" },
+    ];
+    handles.forEach((h) => {
+      overlay.appendChild(svgEl("rect", {
+        x: h.x - 4 / view.scale, y: h.y - 4 / view.scale,
+        width: 8 / view.scale, height: 8 / view.scale,
+        fill: "#f4d35e", stroke: "#1b1b1b", "stroke-width": 1 / view.scale,
+        "data-align-handle": h.align,
+      }));
+    });
+  }
+
+  async function onAlignHandle(p) {
+    if (!document.body.classList.contains("align-on-canvas")) return false;
+    const box = C.unionBox(C.selectedIds());
+    if (!box) return false;
+    const ed = C.editor();
+    const scale = (ed && ed.view && ed.view.scale) || 1;
+    const hit = 8 / scale;
+    const handles = [
+      { x: box.x0, y: (box.y0 + box.y1) / 2, align: "left" },
+      { x: box.x1, y: (box.y0 + box.y1) / 2, align: "right" },
+      { x: (box.x0 + box.x1) / 2, y: box.y0, align: "top" },
+      { x: (box.x0 + box.x1) / 2, y: box.y1, align: "bottom" },
+      { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, align: "hcenter" },
+    ];
+    const found = handles.find((h) => Math.abs(h.x - p.x) <= hit && Math.abs(h.y - p.y) <= hit);
+    if (!found) return false;
+    await alignObjects(found.align);
+    return true;
   }
 
   async function removeOverlaps() {
@@ -432,7 +584,9 @@
     document.getElementById("align-on-canvas").addEventListener("click", (e) => {
       e.currentTarget.classList.toggle("active");
       document.body.classList.toggle("align-on-canvas", e.currentTarget.classList.contains("active"));
+      if (C.editor() && C.editor().paint) C.editor().paint();
     });
+    window.InkAlignHandles = { draw: drawAlignHandles, onDown: onAlignHandle };
     document.querySelectorAll("[data-align]").forEach((btn) => btn.addEventListener("click", () => alignObjects(btn.dataset.align)));
     document.querySelectorAll("[data-align-text]").forEach((btn) => btn.addEventListener("click", () => alignText(btn.dataset.alignText)));
     document.querySelectorAll("[data-dist]").forEach((btn) => btn.addEventListener("click", () => distribute(btn.dataset.dist)));

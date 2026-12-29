@@ -28,6 +28,16 @@
       <p class="hint">Blend mode</p>
       <div id="object-blend-modes" class="btn-row"></div>
     </div>
+    <div id="object-color-pop" class="objects-settings" hidden>
+      <label>Highlight colour <input type="color" id="object-highlight" value="#4f8cc9"></label>
+    </div>
+    <div id="object-context" class="objects-settings" hidden>
+      <button type="button" data-obj-act="dup">Duplicate</button>
+      <button type="button" data-obj-act="del">Delete</button>
+      <button type="button" data-obj-act="hide">Hide/Show</button>
+      <button type="button" data-obj-act="lock">Lock/Unlock</button>
+      <button type="button" data-obj-act="rename">Rename</button>
+    </div>
     <ul id="layer-list" class="objects-tree"></ul>
     <button type="button" id="btn-layer-dup" hidden>Duplicate</button>
   `);
@@ -89,8 +99,14 @@
 
       const swatch = document.createElement("span");
       swatch.className = "obj-swatch";
-      swatch.style.background = obj.fill && obj.fill !== "none" && String(obj.fill)[0] === "#" ? obj.fill : "#888";
+      swatch.style.background = obj.highlight || (obj.fill && obj.fill !== "none" && String(obj.fill)[0] === "#" ? obj.fill : "#888");
       swatch.title = "Highlight colour";
+      swatch.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        popupId = obj.id;
+        document.getElementById("object-highlight").value = (obj.highlight || "#4f8cc9").slice(0, 7);
+        document.getElementById("object-color-pop").hidden = false;
+      });
 
       const name = document.createElement("span");
       name.className = "obj-name";
@@ -147,6 +163,12 @@
         else await InkEngine.call("select", obj.id, evt.shiftKey ? 1 : 0);
         await C.sync();
       });
+      li.addEventListener("contextmenu", (evt) => {
+        evt.preventDefault();
+        popupId = obj.id;
+        const menu = document.getElementById("object-context");
+        menu.hidden = false;
+      });
       li.addEventListener("dblclick", async () => {
         const next = prompt(obj.type === "layer" ? "Layer name" : "Object label", obj.label || obj.id);
         if (!next) return;
@@ -200,10 +222,17 @@
   function applyFade() {
     const ed = C.editor();
     if (!ed) return;
-    const canvas = document.getElementById("gpu-canvas");
-    if (!canvas) return;
-    canvas.style.opacity = "1";
     document.body.dataset.fadeMode = fadeMode;
+    window.InkLayersFade = (obj) => {
+      if (fadeMode === "never" || !obj) return 1;
+      const st = ed.state() || {};
+      const sel = st.selection || [];
+      if (!sel.length) return 1;
+      if (sel.includes(obj.id)) return 1;
+      if (fadeMode === "layer" && obj.type === "layer" && obj.id === st.currentLayer) return 1;
+      return 0.25;
+    };
+    if (ed.paint) ed.paint();
   }
 
   async function raise(toEnd) {
@@ -269,6 +298,29 @@
     document.getElementById("objects-expand").addEventListener("change", render);
     document.querySelectorAll('input[name="objects-fade"]').forEach((r) => {
       r.addEventListener("change", () => { if (r.checked) { fadeMode = r.value; applyFade(); } });
+    });
+    document.getElementById("object-highlight").addEventListener("change", async (e) => {
+      if (!popupId) return;
+      await InkEngine.call("select", popupId, 0);
+      await InkEngine.run("setAttr", "inkscape:highlight-color", e.target.value);
+      await C.sync();
+    });
+    document.querySelectorAll("[data-obj-act]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        document.getElementById("object-context").hidden = true;
+        if (!popupId) return;
+        await InkEngine.call("select", popupId, 0);
+        const act = btn.dataset.objAct;
+        if (act === "dup") await InkEngine.run("duplicate");
+        else if (act === "del") await InkEngine.call("deleteSelection");
+        else if (act === "hide") await InkEngine.run("setAttr", "display", "none");
+        else if (act === "lock") await InkEngine.run("setAttr", "locked", "true");
+        else if (act === "rename") {
+          const next = prompt("Object label", popupId);
+          if (next) await InkEngine.run("setAttr", "label", next);
+        }
+        await C.reloadFromSavedSvg();
+      });
     });
     document.getElementById("object-opacity-slider").addEventListener("change", async (e) => {
       if (!popupId) return;

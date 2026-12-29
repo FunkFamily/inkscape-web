@@ -100,13 +100,23 @@
       </label>
       <label>Color interpolation
         <select id="fs-interp">
+          <option value="auto">auto</option>
           <option value="sRGB">sRGB</option>
           <option value="linearRGB">linearRGB</option>
         </select>
       </label>
-      <details>
+      <label>Document profile
+        <select id="fs-doc-profile">
+          <option value="sRGB">sRGB</option>
+        </select>
+      </label>
+      <details open>
         <summary>Recolor Selection</summary>
-        <p class="hint">Shift the hue, saturation, and lightness of the selected objects.</p>
+        <p class="hint">Pick a colour used in the selection, then replace it. Hue, saturation, and lightness can also shift every colour.</p>
+        <div id="recolor-list" class="recolor-list"></div>
+        <label>Replace with <input type="color" id="recolor-to" value="#4f8cc9"></label>
+        <label class="check"><input type="checkbox" id="recolor-live" checked> Live preview</label>
+        <button type="button" id="recolor-replace">Replace colour</button>
         <label>Hue <input type="range" id="recolor-h" min="-180" max="180" value="0"></label>
         <label>Saturation <input type="range" id="recolor-s" min="-100" max="100" value="0"></label>
         <label>Lightness <input type="range" id="recolor-l" min="-100" max="100" value="0"></label>
@@ -125,6 +135,16 @@
           <option value="darken">Darken</option>
           <option value="lighten">Lighten</option>
           <option value="overlay">Overlay</option>
+          <option value="color-dodge">Color dodge</option>
+          <option value="color-burn">Color burn</option>
+          <option value="hard-light">Hard light</option>
+          <option value="soft-light">Soft light</option>
+          <option value="difference">Difference</option>
+          <option value="exclusion">Exclusion</option>
+          <option value="hue">Hue</option>
+          <option value="saturation">Saturation</option>
+          <option value="color">Color</option>
+          <option value="luminosity">Luminosity</option>
         </select>
       </label>
     </div>
@@ -160,12 +180,32 @@
         </label>
       </div>
       <div data-mode-page="solid">
+        <div class="btn-row" data-plate-row="${kind}">
+          <button type="button" data-plate="rgb" class="active" title="RGB sliders">RGB</button>
+          <button type="button" data-plate="hsl" title="HSL sliders">HSL</button>
+          <button type="button" data-plate="hsv" title="HSV sliders">HSV</button>
+          <button type="button" data-plate="cmyk" title="CMYK sliders">CMYK</button>
+          <button type="button" data-plate="wheel" title="Colour wheel">Wheel</button>
+          <button type="button" data-plate="cms" title="CMS / ICC">CMS</button>
+        </div>
+        <canvas class="color-wheel" data-wheel="${kind}" width="140" height="140" hidden></canvas>
         <div class="rgb-picker" data-picker="${kind}">
           <label>R <input type="range" min="0" max="255" data-ch="r" value="${kind === "fill" ? 79 : 27}"><input type="number" min="0" max="255" data-chn="r"></label>
           <label>G <input type="range" min="0" max="255" data-ch="g" value="${kind === "fill" ? 140 : 27}"><input type="number" min="0" max="255" data-chn="g"></label>
           <label>B <input type="range" min="0" max="255" data-ch="b" value="${kind === "fill" ? 201 : 27}"><input type="number" min="0" max="255" data-chn="b"></label>
           <label>A <input type="range" min="0" max="100" data-ch="a" value="100"><input type="number" min="0" max="100" data-chn="a"></label>
           <label>RGBA <input type="text" data-rgba maxlength="9"></label>
+        </div>
+        <div class="space-picker" data-space-picker="${kind}" hidden></div>
+        <div class="cms-picker" data-cms="${kind}" hidden>
+          <label>Profile
+            <select data-cms-profile="${kind}">
+              <option value="sRGB">sRGB</option>
+              <option value="linearRGB">linearRGB</option>
+            </select>
+          </label>
+          <label>Load ICC <input type="file" data-cms-file="${kind}" accept=".icc,.icm"></label>
+          <p class="hint">CMS stores an ICC colour next to the screen colour, as Inkscape does.</p>
         </div>
       </div>
       <div data-mode-page="gradient" hidden>
@@ -196,13 +236,34 @@
         <label>Stop color <input type="color" data-stop-color="${kind}" value="#4f8cc9"></label>
       </div>
       <div data-mode-page="mesh" hidden>
-        <p class="hint">Create a mesh, or reuse a mesh already in this document.</p>
+        <p class="hint">Create a mesh, reuse a mesh, and edit mesh node colours.</p>
         <label>Mesh <select data-mesh-list="${kind}"></select></label>
-        <button type="button" data-mesh-new="${kind}">Create mesh</button>
+        <div class="btn-row">
+          <button type="button" data-mesh-new="${kind}">Create mesh</button>
+          <button type="button" data-mesh-row="${kind}">Add row</button>
+          <button type="button" data-mesh-col="${kind}">Add column</button>
+        </div>
+        <div class="mesh-nodes" data-mesh-nodes="${kind}"></div>
+        <label>Node colour <input type="color" data-mesh-color="${kind}" value="#4f8cc9"></label>
       </div>
       <div data-mode-page="pattern" hidden>
+        <label>Collection <select data-pattern-set="${kind}"></select></label>
+        <label>Search <input type="search" data-pattern-search="${kind}" placeholder="Search patterns"></label>
+        <div class="pattern-gallery" data-pattern-gallery="${kind}"></div>
         <label>Pattern <select data-pattern-list="${kind}"></select></label>
         <label>Pattern colour <input type="color" data-pattern-color="${kind}" value="#000000"></label>
+        <label>Offset X <input type="number" data-pat-ox="${kind}" value="0" step="0.1"></label>
+        <label>Offset Y <input type="number" data-pat-oy="${kind}" value="0" step="0.1"></label>
+        <label>Scale X <input type="number" data-pat-sx="${kind}" value="1" step="0.05"></label>
+        <label>Scale Y <input type="number" data-pat-sy="${kind}" value="1" step="0.05"></label>
+        <label>Angle <input type="number" data-pat-angle="${kind}" value="0" step="1"></label>
+        <label>Gap X <input type="number" data-pat-gx="${kind}" value="0" step="0.1"></label>
+        <label>Gap Y <input type="number" data-pat-gy="${kind}" value="0" step="0.1"></label>
+        <div data-hatch-controls="${kind}" hidden>
+          <label>Pitch <input type="number" data-hatch-pitch="${kind}" value="8" step="0.1"></label>
+          <label>Rotation <input type="number" data-hatch-rot="${kind}" value="45" step="1"></label>
+          <label>Thickness <input type="number" data-hatch-thick="${kind}" value="1" step="0.1"></label>
+        </div>
       </div>
       <div data-mode-page="swatch" hidden>
         <label>Swatch <select data-swatch-list="${kind}"></select></label>
@@ -264,13 +325,26 @@
       sel.appendChild(o);
     });
   });
+  window.InkPatternLibrary.load().then((items) => {
+    state.library = items;
+    fillPatternLists("fill");
+    fillPatternLists("stroke");
+  });
 
   const state = {
     fillMode: "solid",
     strokeMode: "solid",
     fillStop: 0,
     strokeStop: 0,
+    fillPlate: "rgb",
+    strokePlate: "rgb",
+    fillMeshNode: 0,
+    strokeMeshNode: 0,
+    fillPattern: "",
+    strokePattern: "",
     ignore: false,
+    library: [],
+    profiles: { sRGB: null },
   };
 
   function pane(kind) {
@@ -294,6 +368,7 @@
   }
 
   function setPicker(kind, hex, alpha) {
+    const S = window.InkColorSpaces;
     const rgb = C.hexToRgb(hex);
     const root = document.querySelector(`[data-picker="${kind}"]`);
     root.querySelector('[data-ch="r"]').value = rgb.r;
@@ -307,9 +382,78 @@
     root.querySelector('[data-chn="a"]').value = a;
     root.querySelector("[data-rgba]").value = C.rgbToHex(rgb.r, rgb.g, rgb.b).slice(1) + Math.round((alpha == null ? 1 : alpha) * 255).toString(16).padStart(2, "0");
     document.getElementById(kind === "fill" ? "fill-color" : "stroke-color").value = C.rgbToHex(rgb.r, rgb.g, rgb.b);
+    renderSpacePicker(kind, rgb, a);
+    drawWheel(kind, rgb);
+  }
+
+  function renderSpacePicker(kind, rgb, alpha) {
+    const S = window.InkColorSpaces;
+    const plate = state[kind + "Plate"];
+    const host = document.querySelector(`[data-space-picker="${kind}"]`);
+    const rgbRoot = document.querySelector(`[data-picker="${kind}"]`);
+    const wheel = document.querySelector(`[data-wheel="${kind}"]`);
+    const cms = document.querySelector(`[data-cms="${kind}"]`);
+    rgbRoot.hidden = plate !== "rgb";
+    host.hidden = plate === "rgb" || plate === "wheel" || plate === "cms";
+    wheel.hidden = plate !== "wheel";
+    cms.hidden = plate !== "cms";
+    if (plate === "rgb" || plate === "wheel" || plate === "cms") {
+      if (plate === "cms") {
+        host.hidden = true;
+        rgbRoot.hidden = false;
+      }
+      return;
+    }
+    let rows = [];
+    if (plate === "hsl") {
+      const v = S.rgbToHsl(rgb.r, rgb.g, rgb.b);
+      rows = [["h", "H", 0, 360, v.h], ["s", "S", 0, 100, v.s], ["l", "L", 0, 100, v.l], ["a", "A", 0, 100, alpha]];
+    } else if (plate === "hsv") {
+      const v = S.rgbToHsv(rgb.r, rgb.g, rgb.b);
+      rows = [["h", "H", 0, 360, v.h], ["s", "S", 0, 100, v.s], ["v", "V", 0, 100, v.v], ["a", "A", 0, 100, alpha]];
+    } else if (plate === "cmyk") {
+      const v = S.rgbToCmyk(rgb.r, rgb.g, rgb.b);
+      rows = [["c", "C", 0, 100, v.c], ["m", "M", 0, 100, v.m], ["y", "Y", 0, 100, v.y], ["k", "K", 0, 100, v.k], ["a", "A", 0, 100, alpha]];
+    }
+    host.innerHTML = rows.map(([ch, label, min, max, val]) =>
+      `<label>${label} <input type="range" min="${min}" max="${max}" data-space="${ch}" value="${Math.round(val)}"><input type="number" min="${min}" max="${max}" data-spacen="${ch}" value="${Math.round(val)}"></label>`
+    ).join("");
+  }
+
+  function drawWheel(kind, rgb) {
+    const canvas = document.querySelector(`[data-wheel="${kind}"]`);
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const cx = canvas.width / 2, cy = canvas.height / 2, r = 62;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let a = 0; a < 360; a++) {
+      const col = window.InkColorSpaces.hsvToRgb(a, 100, 100);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, (a - 90) * Math.PI / 180, (a - 88) * Math.PI / 180);
+      ctx.fillStyle = window.InkColorSpaces.rgbToHex(col.r, col.g, col.b);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.fillStyle = window.InkColorSpaces.rgbToHex(rgb.r, rgb.g, rgb.b);
+    ctx.fill();
+  }
+
+  function spaceToRgb(kind) {
+    const S = window.InkColorSpaces;
+    const plate = state[kind + "Plate"];
+    const host = document.querySelector(`[data-space-picker="${kind}"]`);
+    const val = (ch) => Number((host.querySelector(`[data-space="${ch}"]`) || {}).value || 0);
+    if (plate === "hsl") return { ...S.hslToRgb(val("h"), val("s"), val("l")), alpha: val("a") / 100 };
+    if (plate === "hsv") return { ...S.hsvToRgb(val("h"), val("s"), val("v")), alpha: val("a") / 100 };
+    if (plate === "cmyk") return { ...S.cmykToRgb(val("c"), val("m"), val("y"), val("k")), alpha: val("a") / 100 };
+    return null;
   }
 
   function pickerColor(kind) {
+    const space = spaceToRgb(kind);
+    if (space) return { hex: C.rgbToHex(space.r, space.g, space.b), alpha: space.alpha };
     const root = document.querySelector(`[data-picker="${kind}"]`);
     return {
       hex: C.rgbToHex(root.querySelector('[data-ch="r"]').value, root.querySelector('[data-ch="g"]').value, root.querySelector('[data-ch="b"]').value),
@@ -358,9 +502,29 @@
   async function applyFlat(kind) {
     const { hex, alpha } = pickerColor(kind);
     const props = {};
-    props[kind] = hex;
+    let paint = hex;
+    if (state[kind + "Plate"] === "cms") {
+      const profile = document.querySelector(`[data-cms-profile="${kind}"]`).value;
+      const rgb = C.hexToRgb(hex);
+      const cmyk = window.InkColorSpaces.rgbToCmyk(rgb.r, rgb.g, rgb.b);
+      paint = window.InkColorSpaces.cmsPaint(hex, profile, cmyk);
+      await ensureProfile(profile);
+    }
+    props[kind] = paint;
     props[kind === "fill" ? "fill-opacity" : "stroke-opacity"] = String(alpha);
     await C.setStyle(props);
+  }
+
+  async function ensureProfile(name) {
+    const doc = parseDefs();
+    const defs = ensureDefs(doc);
+    if (![...defs.querySelectorAll("color-profile")].some((n) => n.getAttribute("name") === name || n.id === name)) {
+      const profile = doc.createElementNS("http://www.w3.org/2000/svg", "color-profile");
+      profile.setAttribute("id", name);
+      profile.setAttribute("name", name);
+      defs.appendChild(profile);
+      await writeDefs(doc);
+    }
   }
 
   async function applyNone(kind) {
@@ -450,32 +614,165 @@
   }
 
   async function makeMesh(kind) {
-    const box = C.unionBox(C.selectedIds()) || { x0: 0, y0: 0, x1: 100, y1: 0 };
+    const box = C.unionBox(C.selectedIds()) || { x0: 0, y0: 0, x1: 100, y1: 100 };
     const id = "mesh" + Date.now();
     const x = box.x0, y = box.y0, w = Math.max(1, box.x1 - box.x0), h = Math.max(1, box.y1 - box.y0);
     const { hex } = pickerColor(kind);
-    const xml = `<meshgradient id="${id}" x="${x}" y="${y}" gradientUnits="userSpaceOnUse"><meshrow><meshpatch><stop path="c ${w},0 ${w},${h} 0,${h}" stop-color="${hex}"/><stop path="l 0,${-h}" stop-color="#ffffff"/></meshpatch></meshrow></meshgradient>`;
+    const xml = `<meshgradient id="${id}" x="${x}" y="${y}" gradientUnits="userSpaceOnUse">` +
+      `<meshrow>` +
+      `<meshpatch><stop path="c ${w / 2},0 ${w / 2},0 ${w / 2},0" stop-color="${hex}"/><stop path="c 0,${h / 2} 0,${h / 2} 0,${h / 2}" stop-color="#ffffff"/><stop path="c ${-w / 2},0 ${-w / 2},0 ${-w / 2},0" stop-color="#e07a5f"/><stop path="c 0,${-h / 2} 0,${-h / 2} 0,${-h / 2}" stop-color="#81b29a"/></meshpatch>` +
+      `<meshpatch><stop path="c ${w / 2},0 ${w / 2},0 ${w / 2},0" stop-color="#ffffff"/><stop path="c 0,${h / 2} 0,${h / 2} 0,${h / 2}" stop-color="#1b1b1b"/><stop path="c ${-w / 2},0 ${-w / 2},0 ${-w / 2},0" stop-color="#4f8cc9"/></meshpatch>` +
+      `</meshrow>` +
+      `<meshrow>` +
+      `<meshpatch><stop path="c ${w / 2},0 ${w / 2},0 ${w / 2},0" stop-color="#81b29a"/><stop path="c 0,${h / 2} 0,${h / 2} 0,${h / 2}" stop-color="#e07a5f"/><stop path="c ${-w / 2},0 ${-w / 2},0 ${-w / 2},0" stop-color="#ffffff"/></meshpatch>` +
+      `<meshpatch><stop path="c ${w / 2},0 ${w / 2},0 ${w / 2},0" stop-color="#1b1b1b"/><stop path="c 0,${h / 2} 0,${h / 2} 0,${h / 2}" stop-color="#4f8cc9"/><stop path="c ${-w / 2},0 ${-w / 2},0 ${-w / 2},0" stop-color="#e07a5f"/></meshpatch>` +
+      `</meshrow></meshgradient>`;
+    const doc = parseDefs();
+    ensureDefs(doc).insertAdjacentHTML("beforeend", xml);
+    await writeDefs(doc);
+    await C.setStyle({ [kind]: "url(#" + id + ")" });
+    renderMeshNodes(kind);
+  }
+
+  function currentMesh(kind) {
+    const obj = C.selectedObjects()[0];
+    if (!obj) return null;
+    const id = gradientIdFromPaint(currentPaint(obj, kind));
+    if (!id) return null;
+    const doc = parseDefs();
+    const node = doc.getElementById(id);
+    if (!node || node.tagName.toLowerCase() !== "meshgradient") return null;
+    return { id, node, doc };
+  }
+
+  function meshStops(mesh) {
+    return mesh ? [...mesh.node.querySelectorAll("stop")] : [];
+  }
+
+  function renderMeshNodes(kind) {
+    const host = document.querySelector(`[data-mesh-nodes="${kind}"]`);
+    if (!host) return;
+    host.replaceChildren();
+    const mesh = currentMesh(kind);
+    meshStops(mesh).forEach((stop, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = String(i + 1);
+      b.style.background = stop.getAttribute("stop-color") || "#888";
+      b.classList.toggle("active", i === state[kind + "MeshNode"]);
+      b.addEventListener("click", () => {
+        state[kind + "MeshNode"] = i;
+        document.querySelector(`[data-mesh-color="${kind}"]`).value = (stop.getAttribute("stop-color") || "#000000").slice(0, 7);
+        renderMeshNodes(kind);
+      });
+      host.appendChild(b);
+    });
+  }
+
+  async function editMesh(kind, fn) {
+    const mesh = currentMesh(kind);
+    if (!mesh) return;
+    fn(mesh.node, mesh.doc);
+    await writeDefs(mesh.doc);
+    await C.sync();
+    renderMeshNodes(kind);
+  }
+
+  function patternTransform(kind) {
+    const ox = Number(document.querySelector(`[data-pat-ox="${kind}"]`).value) || 0;
+    const oy = Number(document.querySelector(`[data-pat-oy="${kind}"]`).value) || 0;
+    const sx = Number(document.querySelector(`[data-pat-sx="${kind}"]`).value) || 1;
+    const sy = Number(document.querySelector(`[data-pat-sy="${kind}"]`).value) || 1;
+    const angle = Number(document.querySelector(`[data-pat-angle="${kind}"]`).value) || 0;
+    return `translate(${ox} ${oy}) rotate(${angle}) scale(${sx} ${sy})`;
+  }
+
+  async function applyPattern(kind) {
+    const list = document.querySelector(`[data-pattern-list="${kind}"]`);
+    const idBase = list.value || state[kind + "Pattern"];
+    const color = document.querySelector(`[data-pattern-color="${kind}"]`).value;
+    const stock = state.library.find((p) => p.id === idBase);
+    const spec = PATTERNS.find((p) => p.id === idBase);
+    const id = "pat" + Date.now();
+    const gx = Number(document.querySelector(`[data-pat-gx="${kind}"]`).value) || 0;
+    const gy = Number(document.querySelector(`[data-pat-gy="${kind}"]`).value) || 0;
+    let xml = "";
+    if (stock && stock.kind === "hatch") {
+      const pitch = Number(document.querySelector(`[data-hatch-pitch="${kind}"]`).value) || stock.width || 8;
+      const rot = Number(document.querySelector(`[data-hatch-rot="${kind}"]`).value) || 45;
+      const thick = Number(document.querySelector(`[data-hatch-thick="${kind}"]`).value) || 1;
+      xml = stock.xml
+        .replace(/id="[^"]+"/, `id="${id}"`)
+        .replace(/pitch="[^"]*"/, `pitch="${pitch}"`)
+        .replace(/rotate="[^"]*"/, `rotate="${rot}"`)
+        .replace(/stroke-width:[^;"]+/g, `stroke-width:${thick}`)
+        .replace(/stroke="[^"]*"/g, `stroke="${color}"`);
+      if (!/id="/.test(xml)) xml = xml.replace("<hatch", `<hatch id="${id}"`);
+    } else if (stock) {
+      const w = (stock.width || 8) + gx;
+      const h = (stock.height || 8) + gy;
+      xml = stock.xml.replace(/id="[^"]+"/, `id="${id}"`);
+      xml = xml.replace(/<pattern\b/, `<pattern patternTransform="${patternTransform(kind)}" width="${w}" height="${h}"`);
+      xml = xml.replace(/fill="#[0-9a-fA-F]{3,8}"/g, `fill="${color}"`).replace(/stroke="#[0-9a-fA-F]{3,8}"/g, `stroke="${color}"`);
+    } else {
+      const pitch = (spec && spec.pitch) || 8;
+      let inner = "";
+      if (spec && spec.id === "Dots") inner = `<circle cx="${pitch / 2}" cy="${pitch / 2}" r="${pitch / 5}" fill="${color}"/>`;
+      else if (spec && spec.id === "Checks") inner = `<rect width="${pitch / 2}" height="${pitch / 2}" fill="${color}"/><rect x="${pitch / 2}" y="${pitch / 2}" width="${pitch / 2}" height="${pitch / 2}" fill="${color}"/>`;
+      else inner = `<path d="M 0 ${pitch} L ${pitch} 0" stroke="${color}" stroke-width="2" fill="none"/>`;
+      xml = `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${pitch + gx}" height="${pitch + gy}" patternTransform="${patternTransform(kind)}">${inner}</pattern>`;
+    }
     const doc = parseDefs();
     ensureDefs(doc).insertAdjacentHTML("beforeend", xml);
     await writeDefs(doc);
     await C.setStyle({ [kind]: "url(#" + id + ")" });
   }
 
-  async function applyPattern(kind) {
-    const idBase = document.querySelector(`[data-pattern-list="${kind}"]`).value;
-    const color = document.querySelector(`[data-pattern-color="${kind}"]`).value;
-    const spec = PATTERNS.find((p) => p.id === idBase) || PATTERNS[0];
-    const id = "pat" + Date.now();
-    const pitch = spec.pitch;
-    let inner = "";
-    if (spec.id === "Dots") inner = `<circle cx="${pitch / 2}" cy="${pitch / 2}" r="${pitch / 5}" fill="${color}"/>`;
-    else if (spec.id === "Checks") inner = `<rect width="${pitch / 2}" height="${pitch / 2}" fill="${color}"/><rect x="${pitch / 2}" y="${pitch / 2}" width="${pitch / 2}" height="${pitch / 2}" fill="${color}"/>`;
-    else inner = `<path d="M 0 ${pitch} L ${pitch} 0" stroke="${color}" stroke-width="2" fill="none"/>`;
-    const xml = `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${pitch}" height="${pitch}" patternTransform="rotate(${spec.angle})">${inner}</pattern>`;
-    const doc = parseDefs();
-    ensureDefs(doc).insertAdjacentHTML("beforeend", xml);
-    await writeDefs(doc);
-    await C.setStyle({ [kind]: "url(#" + id + ")" });
+  function fillPatternLists(kind) {
+    const setSel = document.querySelector(`[data-pattern-set="${kind}"]`);
+    const list = document.querySelector(`[data-pattern-list="${kind}"]`);
+    const gallery = document.querySelector(`[data-pattern-gallery="${kind}"]`);
+    const search = (document.querySelector(`[data-pattern-search="${kind}"]`).value || "").toLowerCase();
+    if (!setSel.options.length) {
+      ["Document", ...window.InkPatternLibrary.SETS.map((s) => s.replace(/\.svg$/, ""))].forEach((name) => {
+        const o = document.createElement("option");
+        o.value = name;
+        o.textContent = name;
+        setSel.appendChild(o);
+      });
+      setSel.value = "Patterns";
+    }
+    const setName = setSel.value || "Patterns";
+    let items = state.library.filter((p) => p.set === setName);
+    if (setName === "Document") {
+      const doc = parseDefs();
+      items = [...doc.querySelectorAll("pattern, hatch")].map((el) => ({
+        id: el.id, label: el.getAttribute("inkscape:label") || el.id, kind: el.tagName.toLowerCase(), set: "Document", xml: el.outerHTML,
+      }));
+    }
+    if (search) items = items.filter((p) => (p.label + " " + p.id).toLowerCase().includes(search));
+    list.replaceChildren();
+    gallery.replaceChildren();
+    items.forEach((p) => {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.label;
+      list.appendChild(o);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = p.label;
+      b.textContent = p.label;
+      b.classList.toggle("active", p.id === (list.value || state[kind + "Pattern"]));
+      b.addEventListener("click", async () => {
+        list.value = p.id;
+        state[kind + "Pattern"] = p.id;
+        document.querySelector(`[data-hatch-controls="${kind}"]`).hidden = p.kind !== "hatch";
+        await applyPattern(kind);
+        fillPatternLists(kind);
+      });
+      gallery.appendChild(b);
+    });
+    if (!list.value && items[0]) list.value = items[0].id;
   }
 
   async function applySwatch(kind, existingId) {
@@ -576,6 +873,50 @@
     };
   }
 
+  function selectionColors() {
+    const colors = new Set();
+    C.selectedObjects().forEach((obj) => {
+      [obj.fill, obj.stroke].forEach((paint) => {
+        if (paint && paint[0] === "#") colors.add(paint.slice(0, 7).toLowerCase());
+      });
+    });
+    return [...colors];
+  }
+
+  function renderRecolorList() {
+    const host = document.getElementById("recolor-list");
+    if (!host) return;
+    host.replaceChildren();
+    selectionColors().forEach((hex) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.style.background = hex;
+      b.title = hex;
+      b.dataset.recolorFrom = hex;
+      b.addEventListener("click", () => {
+        host.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+      });
+      host.appendChild(b);
+    });
+  }
+
+  async function replaceColor() {
+    const active = document.querySelector("#recolor-list button.active");
+    if (!active) return;
+    const from = active.dataset.recolorFrom;
+    const to = document.getElementById("recolor-to").value;
+    const objs = C.selectedObjects();
+    await InkEngine.call("beginUndo");
+    for (const obj of objs) {
+      await C.selectOnly(obj.id);
+      if (obj.fill && obj.fill.slice(0, 7).toLowerCase() === from) await InkEngine.call("setFill", to);
+      if (obj.stroke && obj.stroke.slice(0, 7).toLowerCase() === from) await InkEngine.call("setStroke", to);
+    }
+    await C.restoreSelection(objs.map((o) => o.id));
+    await InkEngine.call("endUndo");
+    await C.sync();
+  }
+
   async function recolor() {
     const dh = Number(document.getElementById("recolor-h").value) || 0;
     const ds = Number(document.getElementById("recolor-s").value) || 0;
@@ -658,6 +999,11 @@
     refreshLists();
     renderStops("fill");
     renderStops("stroke");
+    renderMeshNodes("fill");
+    renderMeshNodes("stroke");
+    renderRecolorList();
+    fillPatternLists("fill");
+    fillPatternLists("stroke");
   }
 
   C.ready(() => {
@@ -769,12 +1115,91 @@
         const stop = node.querySelectorAll("stop")[state[kind + "Stop"]];
         if (stop) stop.setAttribute("stop-color", e.target.value);
       }));
+      document.querySelectorAll(`[data-plate-row="${kind}"] button`).forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          state[kind + "Plate"] = btn.dataset.plate;
+          document.querySelectorAll(`[data-plate-row="${kind}"] button`).forEach((b) => b.classList.toggle("active", b === btn));
+          const { hex, alpha } = pickerColor(kind);
+          setPicker(kind, hex, alpha);
+          if (btn.dataset.plate === "cms") await applyFlat(kind);
+        });
+      });
+      document.querySelector(`[data-space-picker="${kind}"]`).addEventListener("input", async (e) => {
+        if (!e.target.dataset.space && !e.target.dataset.spacen) return;
+        const ch = e.target.dataset.space || e.target.dataset.spacen;
+        const host = document.querySelector(`[data-space-picker="${kind}"]`);
+        host.querySelector(`[data-space="${ch}"]`).value = e.target.value;
+        host.querySelector(`[data-spacen="${ch}"]`).value = e.target.value;
+        const rgb = spaceToRgb(kind);
+        if (rgb) setPicker(kind, C.rgbToHex(rgb.r, rgb.g, rgb.b), rgb.alpha);
+        await applyFlat(kind);
+      });
+      document.querySelector(`[data-wheel="${kind}"]`).addEventListener("pointerdown", async (e) => {
+        const canvas = e.currentTarget;
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * canvas.width / rect.width - canvas.width / 2;
+        const y = (e.clientY - rect.top) * canvas.height / rect.height - canvas.height / 2;
+        const hue = (Math.atan2(y, x) * 180 / Math.PI + 90 + 360) % 360;
+        const sat = Math.min(100, Math.hypot(x, y) / 62 * 100);
+        const rgb = window.InkColorSpaces.hsvToRgb(hue, sat, 100);
+        setPicker(kind, C.rgbToHex(rgb.r, rgb.g, rgb.b), pickerColor(kind).alpha);
+        await applyFlat(kind);
+      });
+      document.querySelector(`[data-cms-profile="${kind}"]`).addEventListener("change", () => applyFlat(kind));
+      document.querySelector(`[data-cms-file="${kind}"]`).addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const name = file.name.replace(/\.(icc|icm)$/i, "");
+        state.profiles[name] = await file.arrayBuffer();
+        const sel = document.querySelector(`[data-cms-profile="${kind}"]`);
+        if (![...sel.options].some((o) => o.value === name)) {
+          const o = document.createElement("option");
+          o.value = name;
+          o.textContent = name;
+          sel.appendChild(o);
+        }
+        sel.value = name;
+        const docSel = document.getElementById("fs-doc-profile");
+        if (![...docSel.options].some((o) => o.value === name)) {
+          const o = document.createElement("option");
+          o.value = name;
+          o.textContent = name;
+          docSel.appendChild(o);
+        }
+        await applyFlat(kind);
+      });
       document.querySelector(`[data-mesh-new="${kind}"]`).addEventListener("click", () => makeMesh(kind));
       document.querySelector(`[data-mesh-list="${kind}"]`).addEventListener("change", async (e) => {
-        if (e.target.value) await C.setStyle({ [kind]: "url(#" + e.target.value + ")" });
+        if (e.target.value) {
+          await C.setStyle({ [kind]: "url(#" + e.target.value + ")" });
+          renderMeshNodes(kind);
+        }
       });
+      document.querySelector(`[data-mesh-color="${kind}"]`).addEventListener("input", (e) => editMesh(kind, (node) => {
+        const stop = node.querySelectorAll("stop")[state[kind + "MeshNode"]];
+        if (stop) stop.setAttribute("stop-color", e.target.value);
+      }));
+      document.querySelector(`[data-mesh-row="${kind}"]`).addEventListener("click", () => editMesh(kind, (node) => {
+        const rows = node.querySelectorAll("meshrow");
+        if (!rows.length) return;
+        node.appendChild(rows[rows.length - 1].cloneNode(true));
+      }));
+      document.querySelector(`[data-mesh-col="${kind}"]`).addEventListener("click", () => editMesh(kind, (node) => {
+        node.querySelectorAll("meshrow").forEach((row) => {
+          const patches = row.querySelectorAll("meshpatch");
+          if (patches.length) row.appendChild(patches[patches.length - 1].cloneNode(true));
+        });
+      }));
+      document.querySelector(`[data-pattern-set="${kind}"]`).addEventListener("change", () => fillPatternLists(kind));
+      document.querySelector(`[data-pattern-search="${kind}"]`).addEventListener("input", () => fillPatternLists(kind));
       document.querySelector(`[data-pattern-list="${kind}"]`).addEventListener("change", () => applyPattern(kind));
       document.querySelector(`[data-pattern-color="${kind}"]`).addEventListener("change", () => applyPattern(kind));
+      ["ox", "oy", "sx", "sy", "angle", "gx", "gy"].forEach((key) => {
+        document.querySelector(`[data-pat-${key}="${kind}"]`).addEventListener("change", () => applyPattern(kind));
+      });
+      ["pitch", "rot", "thick"].forEach((key) => {
+        document.querySelector(`[data-hatch-${key}="${kind}"]`).addEventListener("change", () => applyPattern(kind));
+      });
       document.querySelector(`[data-swatch-new="${kind}"]`).addEventListener("click", () => applySwatch(kind));
       document.querySelector(`[data-swatch-list="${kind}"]`).addEventListener("change", (e) => applySwatch(kind, e.target.value));
     });
@@ -812,7 +1237,22 @@
       });
     });
     document.getElementById("fs-interp").addEventListener("change", async (e) => C.setStyle({ "color-interpolation": e.target.value }));
+    document.getElementById("fs-format").addEventListener("change", (e) => {
+      const map = { RGB: "rgb", HSL: "hsl", CMYK: "cmyk", HSV: "hsv", CMS: "cms" };
+      const plate = map[e.target.value] || "rgb";
+      ["fill", "stroke"].forEach((kind) => {
+        state[kind + "Plate"] = plate;
+        const btn = document.querySelector(`[data-plate-row="${kind}"] [data-plate="${plate}"]`);
+        if (btn) btn.click();
+      });
+    });
     document.getElementById("recolor-apply").addEventListener("click", recolor);
+    document.getElementById("recolor-replace").addEventListener("click", replaceColor);
+    ["recolor-h", "recolor-s", "recolor-l"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => {
+        if (document.getElementById("recolor-live").checked) recolor();
+      });
+    });
     document.getElementById("fs-blur").addEventListener("change", applyBlurOpacity);
     document.getElementById("opacity").addEventListener("change", applyBlurOpacity);
     document.getElementById("fs-blend").addEventListener("change", applyBlurOpacity);

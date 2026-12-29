@@ -77,25 +77,87 @@
 
     paintFor(ctx, value, item) {
       if (!value || value === "none") return "none";
+      const icc = /^(#[0-9a-fA-F]{3,8})\s+icc-color\(/.exec(value);
+      if (icc) return icc[1];
       const m = /^url\(#([^)]+)\)$/.exec(value);
       if (!m) return value;
       const defs = this.scene.defs || "";
       const id = m[1];
+      const pattern = this.patternPaint(ctx, id, defs);
+      if (pattern) return pattern;
+      const mesh = this.meshPaint(ctx, id, defs, item);
+      if (mesh) return mesh;
+      const radial = defs.match(new RegExp("<radialGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</radialGradient>"));
+      if (radial) return this.gradientPaint(ctx, radial[0], item, true);
       const block = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
       if (!block) return "#4f8cc9";
+      return this.gradientPaint(ctx, block[0], item, false);
+    }
+
+    gradientPaint(ctx, xml, item, radial) {
       const stops = [];
       const stopRe = /<stop\b[^>]*>/g;
       let sm;
-      while ((sm = stopRe.exec(block[0]))) {
+      while ((sm = stopRe.exec(xml))) {
         const tag = sm[0];
         const off = /offset="([^"]+)"/.exec(tag);
         const col = /stop-color="([^"]+)"/.exec(tag) || /stop-color:\s*([^;"]+)/.exec(tag);
         stops.push({ o: Number(off ? off[1] : 0), c: col ? col[1] : "#000" });
       }
       const box = item.box;
-      const g = ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+      const g = radial
+        ? ctx.createRadialGradient((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, 0, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2)
+        : ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
       (stops.length ? stops : [{ o: 0, c: "#4f8cc9" }, { o: 1, c: "#1b1b1b" }]).forEach((s) => {
         try { g.addColorStop(Math.min(1, Math.max(0, s.o > 1 ? s.o / 100 : s.o)), s.c); } catch (err) { /* ignore bad stop */ }
+      });
+      return g;
+    }
+
+    patternPaint(ctx, id, defs) {
+      const block = defs.match(new RegExp("<(?:pattern|hatch)[^>]*id=\"" + id + "\"[\\s\\S]*?</(?:pattern|hatch)>"));
+      if (!block) return null;
+      this.patternCache = this.patternCache || new Map();
+      let tile = this.patternCache.get(block[0]);
+      if (!tile) {
+        const w = Math.max(2, Number((/width="([^"]+)"/.exec(block[0]) || /pitch="([^"]+)"/.exec(block[0]) || [])[1] || 8));
+        const h = Math.max(2, Number((/height="([^"]+)"/.exec(block[0]) || [])[1] || w));
+        tile = document.createElement("canvas");
+        tile.width = Math.ceil(w);
+        tile.height = Math.ceil(h);
+        const tctx = tile.getContext("2d");
+        tctx.fillStyle = "#0000";
+        tctx.clearRect(0, 0, tile.width, tile.height);
+        const color = (/fill="([^"]+)"/.exec(block[0]) || /stroke="([^"]+)"/.exec(block[0]) || [])[1] || "#000";
+        tctx.fillStyle = color;
+        tctx.strokeStyle = color;
+        if (/<circle\b/.test(block[0])) {
+          tctx.beginPath();
+          tctx.arc(w / 2, h / 2, Math.min(w, h) / 5, 0, Math.PI * 2);
+          tctx.fill();
+        } else if (/hatch/.test(block[0]) || /<path\b/.test(block[0])) {
+          tctx.lineWidth = Number((/stroke-width="([^"]+)"/.exec(block[0]) || /stroke-width:([^;"]+)/.exec(block[0]) || [])[1] || 1);
+          tctx.beginPath();
+          tctx.moveTo(0, h);
+          tctx.lineTo(w, 0);
+          tctx.stroke();
+        } else {
+          tctx.fillRect(0, 0, w / 2, h / 2);
+          tctx.fillRect(w / 2, h / 2, w / 2, h / 2);
+        }
+        this.patternCache.set(block[0], tile);
+      }
+      return ctx.createPattern(tile, "repeat");
+    }
+
+    meshPaint(ctx, id, defs, item) {
+      const block = defs.match(new RegExp("<meshgradient[^>]*id=\"" + id + "\"[\\s\\S]*?</meshgradient>"));
+      if (!block) return null;
+      const colors = [...block[0].matchAll(/stop-color="([^"]+)"/g)].map((m) => m[1]);
+      const box = item.box;
+      const g = ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+      (colors.length ? colors : ["#4f8cc9", "#e07a5f"]).forEach((c, i, arr) => {
+        try { g.addColorStop(arr.length === 1 ? 0 : i / (arr.length - 1), c); } catch (err) { /* ignore */ }
       });
       return g;
     }
@@ -106,6 +168,8 @@
       ctx.save();
       ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
       ctx.globalAlpha = obj.opacity == null ? 1 : obj.opacity;
+      if (window.InkLayersFade) ctx.globalAlpha *= window.InkLayersFade(obj);
+      if (obj.mixBlendMode && obj.mixBlendMode !== "normal") ctx.globalCompositeOperation = obj.mixBlendMode;
       if (lod <= 0.25) {
         ctx.restore();
         ctx.save();

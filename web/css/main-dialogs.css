@@ -107,3 +107,10 @@
   min-width: 1.1rem;
 }
 .ink-main-dialog .fs-fill-rule { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.ink-main-dialog .color-wheel { display: block; margin: 6px 0; background: #222; border: 1px solid #111; }
+.ink-main-dialog .pattern-gallery, .ink-main-dialog .mesh-nodes, .ink-main-dialog .recolor-list {
+  display: flex; flex-wrap: wrap; gap: 4px; max-height: 9rem; overflow: auto; margin: 6px 0;
+}
+.ink-main-dialog .pattern-gallery button { font-size: 11px; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
+.ink-main-dialog .mesh-nodes button, .ink-main-dialog .recolor-list button { width: 1.4rem; height: 1.4rem; color: #111; }
+.ink-main-dialog .space-picker label { display: block; margin: 4px 0; }
