@@ -86,10 +86,16 @@
       const mesh = defs.match(new RegExp("<meshgradient[^>]*id=\"" + id + "\"[\\s\\S]*?</meshgradient>"));
       const block = lin || rad || mesh;
       if (!block) return "#4f8cc9";
+      let stopSrc = block[0];
+      const href = /(?:xlink:)?href="#([^"]+)"/.exec(stopSrc);
+      if (href && !/<stop\b/.test(stopSrc)) {
+        const linked = defs.match(new RegExp("<(?:linear|radial)Gradient[^>]*id=\"" + href[1] + "\"[\\s\\S]*?</(?:linear|radial)Gradient>"));
+        if (linked) stopSrc = linked[0];
+      }
       const stops = [];
       const stopRe = /<stop\b[^>]*>/g;
       let sm;
-      while ((sm = stopRe.exec(block[0]))) {
+      while ((sm = stopRe.exec(stopSrc))) {
         const tag = sm[0];
         const off = /offset="([^"]+)"/.exec(tag);
         const col = /stop-color="([^"]+)"/.exec(tag) || /stop-color:\s*([^;"]+)/.exec(tag);

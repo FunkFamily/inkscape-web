@@ -241,7 +241,13 @@
       h.setStatus("Fill reached the page edge.");
     }
     filled = morph(filled, offset());
-    const d = simplifyPath(traceMask(filled));
+    let d = "";
+    try {
+      d = await InkPotrace.traceMask(filled.mask, filled.w, filled.h, filled);
+    } catch (err) {
+      d = "";
+    }
+    if (!d) d = simplifyPath(traceMask(filled));
     if (!d) return;
     const oldSel = (h.state().selection || []).slice();
     const id = await InkEngine.run("addFilledPath", d, T.fillColor());

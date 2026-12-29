@@ -32,6 +32,7 @@ CMakeCache.txt
 *.so
 *.wasm
 !web/engine/*.wasm
+!web/potrace/*.wasm
 *.js.map
 emsdk/
 .emscripten_cache/

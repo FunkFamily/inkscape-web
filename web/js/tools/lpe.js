@@ -75,6 +75,11 @@
     return "";
   }
 
+  function originalPath(points) {
+    if (points.length < 2) return "";
+    return "M " + points[0].x + " " + points[0].y + " L " + points[1].x + " " + points[1].y;
+  }
+
   async function addPath(d, lpe, kind, points) {
     const id = await InkEngine.call("addPath", d);
     await InkEngine.call("setFill", "none");
@@ -82,6 +87,7 @@
     if (lpe) await InkEngine.run("setAttr", "inkscape:path-effect", lpe);
     await InkEngine.run("setAttr", "data-lpe-kind", kind);
     await InkEngine.run("setAttr", "data-lpe-points", points.map((p) => p.x + "," + p.y).join(" "));
+    await InkEngine.run("setAttr", "inkscape:original-d", originalPath(points));
     await T.api().syncFromEngine();
     live = { id, kind, points: points.map((p) => ({ ...p })) };
     return id;
@@ -92,8 +98,9 @@
     const d = pathFor(live.kind, live.points);
     if (!d) return;
     await InkEngine.call("select", live.id, 0);
-    await InkEngine.run("setPath", d);
+    await InkEngine.run("setAttr", "inkscape:original-d", originalPath(live.points));
     await InkEngine.run("setAttr", "data-lpe-points", live.points.map((p) => p.x + "," + p.y).join(" "));
+    await InkEngine.run("setPath", d);
     await T.api().syncFromEngine();
   }
 

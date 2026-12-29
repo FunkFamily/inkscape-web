@@ -145,7 +145,13 @@
     const mesh = src.match(new RegExp("<meshgradient[^>]*id=\"" + id + "\"[\\s\\S]*?</meshgradient>"));
     const block = lin || rad || mesh;
     if (!block) return "#4f8cc9";
-    const stops = parseStops(block[0]);
+    let stopSrc = block[0];
+    const href = /(?:xlink:)?href="#([^"]+)"/.exec(stopSrc);
+    if (href && !/<stop\b/.test(stopSrc)) {
+      const linked = src.match(new RegExp("<(?:linear|radial)Gradient[^>]*id=\"" + href[1] + "\"[\\s\\S]*?</(?:linear|radial)Gradient>"));
+      if (linked) stopSrc = linked[0];
+    }
+    const stops = parseStops(stopSrc);
     const attr = (name, fallback) => {
       const m2 = new RegExp(name + "=\"([^\"]+)\"").exec(block[0]);
       return m2 ? Number(m2[1]) : fallback;

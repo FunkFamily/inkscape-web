@@ -8,6 +8,8 @@
   let start = null;
   let current = null;
   let fromId = null;
+  let rerouting = false;
+  let lastEnds = "";
 
   function orthogonal() { return T.checked("connector-ortho", true); }
   function curvature() { return T.num("connector-curvature", 0); }
@@ -165,5 +167,46 @@
       }));
     },
     route,
+    async rerouteAll() {
+      if (rerouting) return;
+      rerouting = true;
+      try {
+        const svg = await InkEngine.saveSvg();
+        const paths = [...svg.matchAll(/<path\b[^>]*>/g)].map((m) => m[0]);
+        const ends = paths.map((tag) => {
+          const startId = /inkscape:connection-start="#([^"]+)"/.exec(tag);
+          const endId = /inkscape:connection-end="#([^"]+)"/.exec(tag);
+          if (!startId || !endId) return "";
+          const a = bboxCenter(startId[1]);
+          const b = bboxCenter(endId[1]);
+          if (!a || !b) return "";
+          return [startId[1], endId[1], a.box.x0, a.box.y0, a.box.x1, a.box.y1, b.box.x0, b.box.y0, b.box.x1, b.box.y1].join(",");
+        }).join("|");
+        if (ends === lastEnds) return;
+        lastEnds = ends;
+        let changed = false;
+        for (const tag of paths) {
+          const id = /\bid="([^"]+)"/.exec(tag);
+          const startId = /inkscape:connection-start="#([^"]+)"/.exec(tag);
+          const endId = /inkscape:connection-end="#([^"]+)"/.exec(tag);
+          if (!id || !startId || !endId) continue;
+          const a = bboxCenter(startId[1]);
+          const b = bboxCenter(endId[1]);
+          if (!a || !b) continue;
+          const ortho = /inkscape:connector-type="orthogonal"/.test(tag);
+          const startPt = edgePoint(a.box, b);
+          const endPt = edgePoint(b.box, a);
+          const d = route(startPt, endPt, ortho, [startId[1], endId[1]]);
+          const current = /\bd="([^"]+)"/.exec(tag);
+          if (current && current[1] === d) continue;
+          await InkEngine.call("select", id[1], 0);
+          await InkEngine.run("setPath", d);
+          changed = true;
+        }
+        if (changed) await T.api().syncFromEngine();
+      } finally {
+        rerouting = false;
+      }
+    },
   });
 })();

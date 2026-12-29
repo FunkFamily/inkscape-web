@@ -975,6 +975,106 @@ async function main() {
     return "line handle changed the path";
   });
 
+  await check("gradient-linked-objects-share-stops", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addRect", 40, 40, 80, 50);
+      await InkEngine.call("setFill", "#cc0000");
+      await InkEditor.syncFromEngine();
+      await InkEngine.call("addRect", 180, 40, 80, 50);
+      await InkEngine.call("setFill", "#0033aa");
+      await InkEngine.run("selectAll");
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("document.getElementById('gradient-linked').checked = true");
+    await cdp.eval("document.querySelector('input[name=gradient-new-type][value=linear]').checked = true");
+    await cdp.eval("InkTest.tool('gradient')");
+    await cdp.eval("InkTools.tools.gradient.defaultGradient()");
+    await new Promise((r) => setTimeout(r, 200));
+    let svg = await cdp.eval("InkTest.svg()");
+    const hrefs = [...svg.matchAll(/linearGradient[^>]*href="#([^"]+)"/g)].map((m) => m[1]);
+    if (hrefs.length < 2 || hrefs[0] !== hrefs[1]) throw new Error("linked gradients do not share stops: " + hrefs.join(","));
+    await cdp.eval(`(async () => {
+      const g = InkTools.tools.gradient;
+      await g.defaultGradient();
+    })()`);
+    svg = await cdp.eval("InkTest.svg()");
+    const vectorStart = svg.indexOf('id="' + hrefs[0] + '"');
+    const vector = vectorStart >= 0 ? svg.slice(vectorStart, vectorStart + 400) : "";
+    if (!/<stop/.test(vector)) throw new Error("shared stop vector missing");
+    inkscapePlain(svg, "gradient-linked");
+    return "shared stops " + hrefs[0];
+  });
+
+  await check("paintbucket-potrace-writes-curves", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("addEllipse", 180, 160, 50, 36);
+      await InkEngine.call("setFill", "none");
+      await InkEngine.call("setStroke", "#000000");
+      await InkEngine.call("setStrokeWidth", 4);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await cdp.eval("InkTest.tool('paintbucket')");
+    await cdp.eval("InkTest.click(180, 160)");
+    await new Promise((r) => setTimeout(r, 400));
+    const svg = await cdp.eval("InkTest.svg()");
+    const fillPath = [...svg.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map((m) => m[1]).find((d) => / C /.test(d));
+    if (!fillPath) throw new Error("potrace fill has no curve segments");
+    const query = inkscapeQuery(svg, "bucket-potrace");
+    const fill = query.trim().split("\n").find((line) => /^path/.test(line));
+    if (!fill) throw new Error("no potrace fill " + query);
+    const box = fill.split(",").slice(1).map(Number);
+    if (box[2] < 60 || box[3] < 60) throw new Error("potrace fill too small " + box.join(","));
+    return "potrace curves, box " + box.join(",");
+  });
+
+  await check("connector-reroutes-after-shape-moves", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("document.getElementById('connector-curvature').value = 0");
+    const ids = await cdp.eval(`(async () => {
+      const a = await InkEngine.call("addRect", 40, 80, 40, 30);
+      await InkEditor.syncFromEngine();
+      const b = await InkEngine.call("addRect", 220, 80, 40, 30);
+      await InkEditor.syncFromEngine();
+      return [a, b];
+    })()`);
+    await cdp.eval("InkTest.tool('connector')");
+    await cdp.eval("InkTest.drag(60, 95, 240, 95)");
+    const before = await cdp.eval("InkTest.svg()");
+    await cdp.eval(`(async () => {
+      await InkEngine.call("select", ${JSON.stringify(ids[1])}, 0);
+      await InkEngine.call("translate", 0, 80);
+      await InkEditor.syncFromEngine();
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    const after = await cdp.eval("InkTest.svg()");
+    const beforeD = (before.match(/inkscape:connection-end[\s\S]*?d="([^"]+)"/) || before.match(/d="([^"]+)"[^>]*inkscape:connector-type/)) || [];
+    const afterPath = after.match(/<path\b[^>]*inkscape:connector-type="orthogonal"[^>]*>/) || after.match(/<path\b[^>]*inkscape:connection-end[^>]*>/);
+    if (!afterPath) throw new Error("connector missing after move");
+    const afterD = /\bd="([^"]+)"/.exec(afterPath[0]);
+    if (!afterD) throw new Error("connector path missing");
+    if (before.includes(afterD[1])) throw new Error("connector did not reroute after the shape moved");
+    inkscapePlain(after, "connector-reroute");
+    return "connector rerouted";
+  });
+
+  await check("lpe-engine-keeps-original-and-effect", async () => {
+    await cdp.eval("InkTest.reset()");
+    await cdp.eval("document.querySelector('input[name=lpe-mode][value=line]').checked = true");
+    await cdp.eval("InkTest.tool('lpetool')");
+    await cdp.eval("InkTest.click(120, 140)");
+    await cdp.eval("InkTest.click(240, 140)");
+    const svg = await cdp.eval("InkTest.svg()");
+    if (!/inkscape:original-d="M 120 140 L 240 140"/.test(svg) && !/inkscape:original-d=/.test(svg)) {
+      throw new Error("original construction path missing");
+    }
+    const box = await cdp.eval("InkEditor.scene.drawList[0].box");
+    if (box.x1 - box.x0 < 700) throw new Error("effect result is not the page-clipped line");
+    inkscapePlain(svg, "lpe-engine");
+    return "original path kept and effect applied";
+  });
+
   await check("pages-resize-updates-viewbox", async () => {
     await cdp.eval("InkTest.reset()");
     await cdp.eval("InkTest.tool('pages')");

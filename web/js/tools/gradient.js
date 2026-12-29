@@ -86,7 +86,8 @@
   }
 
   function gradientBlock(g) {
-    const stops = stopXml(g.stops || defaultStops(g.c1, g.c2));
+    const stops = g.vectorId ? "" : stopXml(g.stops || defaultStops(g.c1, g.c2));
+    const href = g.vectorId ? ' href="#' + g.vectorId + '" xlink:href="#' + g.vectorId + '"' : "";
     const spreadAttr = g.spread && g.spread !== "pad" ? ' spreadMethod="' + g.spread + '"' : "";
     if (g.type === "radial") {
       const r = g.r || Math.hypot(g.x2 - g.x1, g.y2 - g.y1) || 1;
@@ -94,24 +95,35 @@
       const fy = g.fy == null ? g.y1 : g.fy;
       const xf = g.transform ? ' gradientTransform="' + g.transform + '"' : "";
       return '<radialGradient id="' + g.id + '" gradientUnits="userSpaceOnUse" cx="' + g.x1 +
-        '" cy="' + g.y1 + '" r="' + r + '" fx="' + fx + '" fy="' + fy + '"' + spreadAttr + xf + ">" +
+        '" cy="' + g.y1 + '" r="' + r + '" fx="' + fx + '" fy="' + fy + '"' + spreadAttr + xf + href + ">" +
         stops + "</radialGradient>";
     }
     return '<linearGradient id="' + g.id + '" gradientUnits="userSpaceOnUse" x1="' + g.x1 +
-      '" y1="' + g.y1 + '" x2="' + g.x2 + '" y2="' + g.y2 + '"' + spreadAttr + ">" +
+      '" y1="' + g.y1 + '" x2="' + g.x2 + '" y2="' + g.y2 + '"' + spreadAttr + href + ">" +
       stops + "</linearGradient>";
+  }
+
+  function vectorBlock(g) {
+    const tag = g.type === "radial" ? "radialGradient" : "linearGradient";
+    return "<" + tag + ' id="' + g.vectorId + '">' + stopXml(g.stops || defaultStops(g.c1, g.c2)) + "</" + tag + ">";
+  }
+
+  function replaceDef(defs, id, block) {
+    const re = new RegExp("<(linear|radial)Gradient[^>]*id=\"" + id + "\"[\\s\\S]*?</\\1Gradient>");
+    defs = defs.replace(re, "");
+    if (!/<\/defs>/.test(defs)) defs = "<defs id=\"defs1\">" + defs + "</defs>";
+    return defs.replace(/<\/defs>/, block + "</defs>");
   }
 
   async function writeOne(g) {
     const id = g.id || ("gradient" + Date.now() + Math.random().toString(16).slice(2, 6));
     g.id = id;
+    if (!g.vectorId) g.vectorId = g.id + "v";
     if (!g.stops || !g.stops.length) g.stops = defaultStops(g.c1, g.c2);
     g.spread = g.spread || spread();
-    const block = gradientBlock(g);
     let defs = (await InkEngine.query("defs")) || "<defs id=\"defs1\"></defs>";
-    defs = defs.replace(new RegExp("<(linear|radial)Gradient[^>]*id=\"" + id + "\"[\\s\\S]*?</\\1Gradient>"), "");
-    if (!/<\/defs>/.test(defs)) defs = "<defs id=\"defs1\">" + defs + "</defs>";
-    defs = defs.replace(/<\/defs>/, block + "</defs>");
+    defs = replaceDef(defs, g.vectorId, vectorBlock(g));
+    defs = replaceDef(defs, id, gradientBlock(g));
     await InkEngine.run("setDefs", defs);
     if (target() === "stroke") await InkEngine.call("setStroke", "url(#" + id + ")");
     else await InkEngine.call("setFill", "url(#" + id + ")");
@@ -126,17 +138,21 @@
     }
     const ids = objs.map((o) => o.id);
     if (!g.stops || !g.stops.length) g.stops = defaultStops(g.c1 || currentFill(objs[0]), g.c2);
-    if (!linked() && ids.length > 1 && !g.id) {
+    if (!g.id && (linked() || ids.length > 1)) {
+      const shared = linked() ? ("gradient" + Date.now() + "shared") : null;
       let last = null;
       for (let i = 0; i < objs.length; i++) {
         await InkEngine.call("select", objs[i].id, 0);
+        await h.syncFromEngine();
+        const box = h.bboxOfSelection() || { x: g.x1, y: g.y1, w: (g.x2 - g.x1) || 1, h: 1 };
+        const placed = bboxGradient(box, g.type || type(), currentFill(objs[i]));
         const copy = {
-          ...g,
+          ...placed,
           id: "gradient" + Date.now() + i,
-          stops: g.stops.map((s) => ({ ...s })),
-          c1: currentFill(objs[i]),
+          vectorId: shared || ("gradient" + Date.now() + i + "v"),
+          stops: (shared ? g.stops : defaultStops(currentFill(objs[i]), "#000000")).map((s) => ({ ...s })),
+          spread: g.spread || spread(),
         };
-        if (copy.stops[0]) copy.stops[0].c = copy.c1;
         await writeOne(copy);
         last = copy;
       }
@@ -162,7 +178,13 @@
       const m = new RegExp(name + "=\"([^\"]+)\"").exec(block[0]);
       return m ? m[1] : fallback;
     };
-    const stops = T.parseStops(block[0]);
+    let stops = T.parseStops(block[0]);
+    const href = /(?:xlink:)?href="#([^"]+)"/.exec(block[0]);
+    if ((!stops || !stops.length) && href) {
+      const linkedBlock = defs.match(new RegExp("<(?:linear|radial)Gradient[^>]*id=\"" + href[1] + "\"[\\s\\S]*?</(?:linear|radial)Gradient>"));
+      if (linkedBlock) stops = T.parseStops(linkedBlock[0]);
+    }
+    const vectorId = href ? href[1] : null;
     if (rad) {
       const cx = Number(attr("cx", 0));
       const cy = Number(attr("cy", 0));
@@ -172,6 +194,7 @@
         fx: Number(attr("fx", cx)), fy: Number(attr("fy", cy)),
         transform: attr("gradientTransform", ""),
         spread: attr("spreadMethod", "pad"),
+        vectorId,
         stops,
       };
     }
@@ -180,6 +203,7 @@
       x1: Number(attr("x1", 0)), y1: Number(attr("y1", 0)),
       x2: Number(attr("x2", 1)), y2: Number(attr("y2", 0)),
       spread: attr("spreadMethod", "pad"),
+      vectorId,
       stops,
     };
   }

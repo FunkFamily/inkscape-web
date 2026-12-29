@@ -240,6 +240,10 @@
     paint();
     persistSoon();
     window.dispatchEvent(new CustomEvent("ink-sync"));
+    if (window.InkTools && InkTools.tools.connector && InkTools.tools.connector.rerouteAll) {
+      await InkTools.tools.connector.rerouteAll();
+    }
+    if (window.InkLpe && InkLpe.reapply) await InkLpe.reapply();
   }
 
   function drawOverlay() {

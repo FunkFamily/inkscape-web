@@ -59,17 +59,17 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 | Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
 | Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |
 | Text | `TOOLS_TEXT` | simplified | Click, type, and place text. Flowed text and on-canvas editing are missing. |
-| Gradient | `TOOLS_GRADIENT` | simplified | Drag, double-click default bbox gradient, stops, reverse, and radial transform were checked against Inkscape 1.5-dev. Unlinked objects now get separate gradients, matching the default fork setting. The Link button and the full GTK gradient editor are still incomplete. |
+| Gradient | `TOOLS_GRADIENT` | simplified | Drag, double-click default bbox gradient, stops, reverse, and radial transform were checked against Inkscape 1.5-dev. Unlinked objects get separate gradients. With Link on, objects share one stop vector through href. The full GTK gradient editor is still missing. |
 | Mesh | `TOOLS_MESH` | simplified | Creates a mesh or conical mesh that Inkscape 1.5-dev can open. Node editing is still simpler than the desktop mesh tool. |
 | Zoom | `TOOLS_ZOOM` | simplified | Click zoom uses sqrt(2), Shift zooms out, right-click zooms out, Escape cancels the box, and the toolbar has 1:1, 1:2, 2:1, selection, drawing, page, width, centre, previous, and next. Not every desktop zoom gesture. |
 | Measure | `TOOLS_MEASURE` | simplified | Length, angle, deltas, units, reverse, and rectangle intersections work. Phantom measures, full path measuring, and the GTK measure toolbar are still incomplete. |
 | Dropper | `TOOLS_DROPPER` | simplified | Click picks fill, Shift-click picks stroke, Alt inverts, and drag averages an area. Visible versus actual colour and the desktop cursor are still not one-for-one. |
 | Tweak | `TOOLS_TWEAK` | simplified | Toolbar modes include push, shrink, attract, and colour. Shift reverses shrink and attract. Not Inkscape's full tweak engine. |
 | Spray | `TOOLS_SPRAY` | simplified | Copy, clone, single-path, and erase modes spray the selection. Not every Inkscape spray option. |
-| Connector | `TOOLS_CONNECTOR` | simplified | Writes Inkscape connector attributes, attaches to shape edges, and routes an orthogonal connector around a shape marked to avoid. Not libavoid routing. |
-| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click flood-fills a bounded area and the fill stays inside the stroke. Channels, threshold, grow/shrink, and close-gaps are on the toolbar. The outline is simplified, not Inkscape's potrace fill. |
+| Connector | `TOOLS_CONNECTOR` | simplified | Writes Inkscape connector attributes, attaches to shape edges, routes around a shape marked to avoid, and reroutes when a connected shape moves. Not libavoid routing. |
+| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click flood-fills a bounded area and traces the fill with Potrace, the same library Inkscape uses. Channels, threshold, grow/shrink, and close-gaps are on the toolbar. Grow and shrink still use a pixel mask, not Livarot offset. |
 | Eraser | `TOOLS_ERASER` | simplified | Delete, cut, and clip modes work. Cut uses a simplified stroke boolean. |
-| LPETool | `TOOLS_LPETOOL` | simplified | Geometry subtools draw a line, circle, and bisector. A line segment is clipped to the page, and dragging a construction handle changes the path. Not the full live path-effect engine. |
+| LPETool | `TOOLS_LPETOOL` | simplified | Geometry subtools draw a line, circle, and bisector. The line effect keeps `inkscape:original-d` and writes the page-clipped result, and dragging a handle updates both. Other desktop path effects are not applied. |
 | Pages | `TOOLS_PAGES` | simplified | Drag, New page, move, and resize write SVG views that Inkscape 1.5-dev can open. Not full page management. |
 | Picker | `TOOLS_PICKER` | simplified | Hover shows the object id and click picks the object. Not every picker callback. |
 
