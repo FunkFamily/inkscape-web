@@ -29,3 +29,13 @@ complete Inkscape binaries are GPL-3.0-or-later.
 
 `engine/shims/` is original glue so livarot can compile without GLib/glibmm.
 It is GPL-3.0-or-later like the rest of this repository.
+
+## Inkscape preset filters
+
+Taken from Inkscape commit `4c39eccb3adaa568a8b535c4a522058c57405a65`:
+
+- `share/filters/filters.svg` — the built-in SVG filter presets
+- `share/filters/README` — notes for that filter collection
+
+The same `filters.svg` file is copied to `web/filters/filters.svg` so the
+browser editor can load the presets. These files stay under Inkscape's GPL.

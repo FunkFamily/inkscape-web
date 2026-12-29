@@ -3,7 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
-- Desktop comparison baseline for Select, Node, snapping, guides, and grids: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Checks against 1.2.2, 1.4.2, or 1.4.4 do not count.
+- Desktop comparison baseline: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. This is the same build as the shared harness on PR #14. Checks against 1.2.2, 1.4.2, or 1.4.4 do not count.
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -16,7 +16,7 @@ Status values:
 
 - `not started` — not in the web app yet
 - `simplified` — a stand-in exists, but it is not one-for-one Inkscape
-- `parity` — matches desktop Inkscape. Nothing is in this state yet.
+- `parity` — matches desktop Inkscape. A row is marked parity only when the matching desktop check passes.
 
 ## Current counts
 
@@ -26,8 +26,8 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 |---|---:|---:|---:|---:|---:|
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
-| Menu items | 226 | 0 | 226 | 50 | 176 |
-| Actions | 349 | 0 | 349 | 32 | 317 |
+| Menu items | 226 | 1 | 225 | 51 | 174 |
+| Actions | 349 | 1 | 348 | 32 | 316 |
 | Shortcuts | 280 | 0 | 280 | 51 | 229 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
@@ -93,8 +93,8 @@ Tool count: 26.
 | `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
 | `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
 | `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
-| `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
-| `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
+| `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists Inkscape's 213 preset filters and copies the chosen preset onto the selection. Inkscape 1.5-dev rendered our Inset SVG and its own Inset SVG to identical PNG pixels. The saved browser Inset PNG matches the desktop PNG as stored, including empty pixels kept as transparent white. The raw comparison found 0 of 40000 pixels different. The Apparition gallery filter also matches as stored: 0 of 40000 raw pixels differ from the Inkscape 1.5-dev PNG. Most other gallery filters still use the browser SVG renderer. This is still a browser dialog, not the GTK gallery. |
+| `FilterEffects` | Filter Editor | EffectsActions | simplified | Can create filters, add Inkscape filter primitives, edit parameters, reorder effects, and set the automatic filter region. A Gaussian blur of size 2 matched Inkscape 1.5-dev region numbers, primitive attributes, and PNG pixels when Inkscape rendered the saved SVG. The saved browser blur PNG matches the desktop PNG as stored, including empty pixels kept as transparent white. The raw comparison found 0 of 40000 pixels different. This is still a browser dialog, not the GTK Filter Editor. |
 | `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Dialog opens. Python extensions do not run. |
 | `CloneTiler` | Tiled Clones | EffectsActions | simplified | Creates a simple grid of duplicates. Not full tiled clones. |
 | `Symbols` | Symbols | Assets | simplified | Can store the selection and stamp copies. |
@@ -313,9 +313,9 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Text | Remove Manual Kerns | `app.text-unkern` | not started |
 | Text | Text to Glyphs | `app.text-convert-to-glyphs` | not started |
 | Text | Check Spelling... | `win.dialog-open` | not started |
-| Filters | Filter Gallery... | `win.dialog-open` | not started |
+| Filters | Filter Gallery... | `win.dialog-open` | simplified | Opens Filter Gallery with Inkscape's preset filters. |
 | Filters | Filter Editor... | `win.dialog-open` | simplified | Opens Filter Editor. |
-| Filters | Remove Filters | `app.edit-remove-filter` | not started |
+| Filters | Remove Filters | `app.edit-remove-filter` | parity | Removes the filter from the selection. The saved object has no filter property and no empty `filter=""`. Inkscape 1.5-dev Remove Filters on the same file leaves the same unfiltered picture. |
 | Extensions | Previous Extension | `app.last-effect` | not started |
 | Extensions | Previous Extension Settings... | `app.last-effect-pref` | not started |
 | Extensions | Extension Gallery... | `win.dialog-open` | not started |
@@ -419,7 +419,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `document-save-template` | Save Template |  | not started |
 | `duplicate` | Duplicate | <primary>d | simplified | Ctrl+D duplicates the selection. |
 | `duplicate-transform` | Duplicate and Transform | <primary><alt>d | not started |
-| `edit-remove-filter` | Remove Filters |  | not started |
+| `edit-remove-filter` | Remove Filters |  | parity | Filters → Remove Filters takes the filter off the selection. Checked against Inkscape 1.5-dev: the filter property is gone, and the desktop PNG of the saved file matches. |
 | `element-a-open-link` | Open link |  | not started |
 | `element-image-crop` | Crop image to clip |  | not started |
 | `element-image-edit` | Edit externally |  | not started |

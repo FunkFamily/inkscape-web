@@ -102,6 +102,7 @@ struct Style {
     double stroke_width = 1.5;
     double opacity = 1.0;
     std::string fill_rule = "nonzero";
+    std::string filter;
 };
 
 struct PathNode {
@@ -426,6 +427,7 @@ void parse_style_attr(Style &style, const std::string &css)
         else if (key == "stroke-width") style.stroke_width = parse_double(val, style.stroke_width);
         else if (key == "opacity") style.opacity = parse_double(val, style.opacity);
         else if (key == "fill-rule") style.fill_rule = val;
+        else if (key == "filter") style.filter = val;
     }
 }
 
@@ -439,6 +441,7 @@ void read_style(Style &style, XmlNode const &node)
     if (node.has_attr("stroke-width")) style.stroke_width = parse_double(node.attr("stroke-width"), style.stroke_width);
     if (node.has_attr("opacity")) style.opacity = parse_double(node.attr("opacity"), style.opacity);
     if (node.has_attr("fill-rule")) style.fill_rule = node.attr("fill-rule");
+    if (node.has_attr("filter")) style.filter = node.attr("filter");
     if (node.has_attr("style")) parse_style_attr(style, node.attr("style"));
 }
 
@@ -448,6 +451,7 @@ std::string style_to_css(Style const &s)
     os << "fill:" << s.fill << ";stroke:" << s.stroke << ";stroke-width:" << fmt_num(s.stroke_width)
        << ";opacity:" << fmt_num(s.opacity);
     if (s.fill_rule != "nonzero") os << ";fill-rule:" << s.fill_rule;
+    if (!s.filter.empty() && s.filter != "none") os << ";filter:" << s.filter;
     return os.str();
 }
 
@@ -788,7 +792,7 @@ void Engine::commit_undo()
         if (a.type != b.type || a.label != b.label || a.visible != b.visible || a.locked != b.locked) return true;
         if (a.style.fill != b.style.fill || a.style.stroke != b.style.stroke) return true;
         if (a.style.stroke_width != b.style.stroke_width || a.style.opacity != b.style.opacity) return true;
-        if (a.style.fill_rule != b.style.fill_rule) return true;
+        if (a.style.fill_rule != b.style.fill_rule || a.style.filter != b.style.filter) return true;
         for (int i = 0; i < 6; ++i) {
             if (a.transform[i] != b.transform[i]) return true;
         }
@@ -946,7 +950,7 @@ Object Engine::load_object(XmlNode const &node)
         if (kv.first == "id" || kv.first == "style" || kv.first == "transform" || kv.first == "d" ||
             kv.first == "x" || kv.first == "y" || kv.first == "width" || kv.first == "height" ||
             kv.first == "cx" || kv.first == "cy" || kv.first == "rx" || kv.first == "ry" ||
-            kv.first == "r" || kv.first == "fill" || kv.first == "stroke") {
+            kv.first == "r" || kv.first == "fill" || kv.first == "stroke" || kv.first == "filter") {
             continue;
         }
         o.extra[kv.first] = kv.second;
@@ -1033,6 +1037,7 @@ XmlNode Engine::save_object(Object const &o) const
     if (!o.visible) n.set_attr("display", "none");
     if (o.locked) n.set_attr("sodipodi:insensitive", "true");
     for (auto const &kv : o.extra) {
+        if (kv.second.empty()) continue;
         if (!n.has_attr(kv.first)) n.set_attr(kv.first, kv.second);
     }
     return n;
@@ -1073,6 +1078,7 @@ static void json_object(std::ostringstream &os, Object const &o)
        << "\",\"label\":\"" << json_escape(o.label) << "\",\"visible\":" << (o.visible ? "true" : "false")
        << ",\"fill\":\"" << json_escape(o.style.fill) << "\",\"stroke\":\"" << json_escape(o.style.stroke)
        << "\",\"strokeWidth\":" << fmt_num(o.style.stroke_width) << ",\"opacity\":" << fmt_num(o.style.opacity)
+       << ",\"filter\":\"" << json_escape(o.style.filter) << "\""
        << ",\"transform\":\"" << json_escape(affine_to_svg(o.transform)) << "\""
        << ",\"d\":\"" << json_escape(object_path_d(o)) << "\""
        << ",\"x\":" << fmt_num(o.x) << ",\"y\":" << fmt_num(o.y)
@@ -2315,8 +2321,12 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
                 o->style.stroke = sb;
             } else if (sa == "fill-rule") {
                 o->style.fill_rule = sb;
+            } else if (sa == "filter") {
+                o->style.filter = (sb.empty() || sb == "none") ? "" : sb;
+                o->extra.erase("filter");
             } else if (!sa.empty()) {
-                o->extra[sa] = sb;
+                if (sb.empty()) o->extra.erase(sa);
+                else o->extra[sa] = sb;
             }
         }
         e->end_change();

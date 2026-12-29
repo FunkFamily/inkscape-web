@@ -154,6 +154,16 @@
         ctx.restore();
         return;
       }
+      if (obj.filter && lod > 0.25 && global.InkFilterRender) {
+        const drawn = global.InkFilterRender.draw(ctx, item, this.scene, () => {
+          this.invalidateBox(item.box);
+          if (global.InkEditor) global.InkEditor.paint();
+        });
+        if (drawn) {
+          ctx.restore();
+          return;
+        }
+      }
       if (obj.type === "text") {
         ctx.font = (obj.fontSize || 24) + "px " + (obj.fontFamily || "sans-serif");
         if (obj.fill && obj.fill !== "none") {
