@@ -213,8 +213,7 @@
   `);
 
   body("trace", `
-    <p class="hint">Trace Bitmap needs a bitmap on the page. This browser editor cannot trace photos yet.</p>
-    <button type="button" id="trace-go" disabled>OK</button>
+    <p class="hint">Trace Bitmap is loading.</p>
   `);
 
   body("gallery", `
@@ -262,7 +261,7 @@
   `);
 
   body("extensions", `
-    <p class="hint">Python extensions are not running in this browser editor yet.</p>
+    <p class="hint">Extension Gallery is loading.</p>
   `);
 
   body("clonetiler", `

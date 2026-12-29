@@ -34,7 +34,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 Honest notes:
 
 - All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
-- All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
+- All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap can trace a picture into paths. Extension Gallery can run some Python extensions in the browser. Neither dialog matches desktop Inkscape one-for-one.
 - Snapping, guides, and grids were rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). They are closer, including intersection snap, grid-guide intersection snap, cubic path snap, snap marks, and status text. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
@@ -92,10 +92,10 @@ Tool count: 26.
 | `Find` | Find/Replace | Typography | simplified | Find and replace work on text and ids. |
 | `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
 | `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
-| `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
+| `Trace` | Trace Bitmap | EffectsActions | simplified | Traces a picture with Potrace and Inkscape's brightness, edge, and colour filters. A multi-scan colour trace of the sample picture matched desktop Inkscape 1.4.2 path geometry. The dialog is not the GTK dialog. Autotrace, pixel-art, and SIOX are missing. |
 | `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
 | `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
-| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Dialog opens. Python extensions do not run. |
+| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Runs some Inkscape Python extensions in the browser with Pyodide. Brighter, Darker, Greyscale, DXF R14, DXF R12, HPGL, GIMP Palette, and Optimized SVG matched the same current extension scripts on this machine. The gallery is not the GTK dialog. Some extensions still cannot run. |
 | `CloneTiler` | Tiled Clones | EffectsActions | simplified | Creates a simple grid of duplicates. Not full tiled clones. |
 | `Symbols` | Symbols | Assets | simplified | Can store the selection and stamp copies. |
 | `DocumentResources` | Document Resources | Assets | simplified | Shows document defs. |

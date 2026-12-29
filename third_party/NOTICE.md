@@ -29,3 +29,37 @@ complete Inkscape binaries are GPL-3.0-or-later.
 
 `engine/shims/` is original glue so livarot can compile without GLib/glibmm.
 It is GPL-3.0-or-later like the rest of this repository.
+
+## Potrace
+
+- Origin: Potrace 1.16 by Peter Selinger
+- Upstream: https://potrace.sourceforge.net/
+- License: GPL-2.0-or-later (`third_party/potrace/COPYING`)
+- Vendored library sources only: curve, trace, decompose, potracelib, and the
+  headers those files need.
+
+## Inkscape Trace Bitmap filters
+
+Taken from Inkscape commit `4c39eccb3adaa568a8b535c4a522058c57405a65`:
+
+- `src/trace/imagemap.*`, `quantize.*`, `filterset.*`, `pool.h`
+
+`engine/src/inkscape-filterset.cpp` is that filterset file with the GdkPixbuf
+include replaced so it can compile for the browser. The filter math is unchanged.
+
+## Inkscape extensions and inkex
+
+Taken from the Inkscape extensions submodule commit
+`59fbb7bb7e2abd824339bda3e203a0bfcb06e5c8`:
+
+- `web/extensions/inkex/`
+- selected export and effect scripts listed in the Extension Gallery
+
+License: GPL-2.0-or-later (`web/extensions/LICENSE.txt`).
+
+## Pyodide, tinycss2, webencodings, and Scour
+
+- Pyodide 314.0.8 runtime and the wheels needed by inkex are in `web/pyodide/`.
+  Pyodide is Mozilla Public License 2.0.
+- tinycss2 and webencodings are BSD-licensed and live under `web/extensions/`.
+- Scour is Apache License 2.0 and lives under `web/extensions/scour/`.
