@@ -91,7 +91,7 @@ Tool count: 26.
 | `Spellcheck` | Check Spelling | Typography | simplified | Checks selected text with a simple pass. Not libspelling. |
 | `Find` | Find/Replace | Typography | simplified | Find and replace work on text and ids. |
 | `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
-| `LivePathEffect` | Path Effects | EffectsActions | simplified | Live Path Effects dialog can add, hide, reorder, edit, and flatten effects. It is not the GTK dialog, and on-canvas effect handles are missing. |
+| `LivePathEffect` | Path Effects | EffectsActions | simplified | The dialog can add and edit live effects, but it does not match desktop Inkscape. On-canvas effect handles are missing. |
 | `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
 | `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
 | `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
