@@ -1,27 +1,26 @@
 # Inkscape Web + Vector MCP
 
-This project will become a vector drawing editor that runs in a web browser, plus a matching MCP server so other tools can make the same drawings.
+This project is meant to become desktop Inkscape running in a web browser, plus an MCP server for agents that cannot open a browser.
 
 It is based on [Inkscape](https://inkscape.org/), the free desktop vector editor. Inkscape is a trademark of its owners. This project is not the official Inkscape application.
 
 ## What is in this repository right now
 
-This is phase 1 only:
+This pull request is the plan only:
 
-- A written plan in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- The GPL license that Inkscape-derived work must use
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the browser app and MCP server should be built
+- [`docs/PARITY.md`](docs/PARITY.md) — the checklist of Inkscape tools, dialogs, menus, shortcuts, actions, and export formats
+- The GPL license Inkscape-derived work must use
 - Credit to Inkscape
 
-The editor and the MCP server are **not built yet**.
+The full Inkscape-in-the-browser app is **not built yet**. A separate open pull request has a simplified drawing page. That page is not the finished product.
 
 ## How to read the plan
 
-Open [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). It explains, in ordinary language first and then in technical detail:
+1. Open [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the approach and the order of later work.
+2. Open [`docs/PARITY.md`](docs/PARITY.md) to see each Inkscape feature and whether it is done.
 
-- How Inkscape is put together
-- What can be compiled to run in a browser
-- What has to be rewritten
-- The order of later work
+There is nothing to install from this pull request.
 
 ## License
 
