@@ -1,0 +1,1869 @@
+{
+  "source": "share/keys/inkscape.xml",
+  "commit": "4c39eccb3adaa568a8b535c4a522058c57405a65",
+  "bindCount": 280,
+  "binds": [
+    {
+      "gaction": "tool.all.quick-preview",
+      "keys": [
+        "f"
+      ],
+      "keysRaw": "f"
+    },
+    {
+      "gaction": "tool.all.quick-zoom",
+      "keys": [
+        "q"
+      ],
+      "keysRaw": "q"
+    },
+    {
+      "gaction": "tool.all.quick-pan",
+      "keys": [
+        "space"
+      ],
+      "keysRaw": "space"
+    },
+    {
+      "gaction": "tool.pen.to-line",
+      "keys": [
+        "<shift>l"
+      ],
+      "keysRaw": "<shift>l"
+    },
+    {
+      "gaction": "tool.pen.to-curve",
+      "keys": [
+        "<shift>u"
+      ],
+      "keysRaw": "<shift>u"
+    },
+    {
+      "gaction": "tool.pen.to-guides",
+      "keys": [
+        "<shift>g"
+      ],
+      "keysRaw": "<shift>g"
+    },
+    {
+      "gaction": "tool.all.focus-first-widget",
+      "keys": [
+        "<alt>x",
+        "<alt>X"
+      ],
+      "keysRaw": "<alt>x, <alt>X"
+    },
+    {
+      "gaction": "app.inkscape-version",
+      "keys": [
+        "<Shift>v"
+      ],
+      "keysRaw": "<Shift>v"
+    },
+    {
+      "gaction": "win.dialog-open('AlignDistribute')",
+      "keys": [
+        "<primary><shift>a"
+      ],
+      "keysRaw": "<primary><shift>a"
+    },
+    {
+      "gaction": "win.dialog-open('Clonetiler')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('DocumentProperties')",
+      "keys": [
+        "<primary><shift>d"
+      ],
+      "keysRaw": "<primary><shift>d"
+    },
+    {
+      "gaction": "win.dialog-open('Export')",
+      "keys": [
+        "<primary><shift>e"
+      ],
+      "keysRaw": "<primary><shift>e"
+    },
+    {
+      "gaction": "win.dialog-open('FillStroke')",
+      "keys": [
+        "<primary><shift>f"
+      ],
+      "keysRaw": "<primary><shift>f"
+    },
+    {
+      "gaction": "win.dialog-open('FilterEffects')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('Find')",
+      "keys": [
+        "<primary>f"
+      ],
+      "keysRaw": "<primary>f"
+    },
+    {
+      "gaction": "win.dialog-open('IconPreview')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('Input')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('LivePathEffect')",
+      "keys": [
+        "<primary>ampersand",
+        "<primary><shift>7"
+      ],
+      "keysRaw": "<primary>ampersand, <primary><shift>7"
+    },
+    {
+      "gaction": "win.dialog-open('Memory')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('Messages')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('ObjectAttributes')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('ObjectProperties')",
+      "keys": [
+        "<primary><shift>o"
+      ],
+      "keysRaw": "<primary><shift>o"
+    },
+    {
+      "gaction": "win.dialog-open('Objects')",
+      "keys": [
+        "<primary><shift>l"
+      ],
+      "keysRaw": "<primary><shift>l"
+    },
+    {
+      "gaction": "app.preferences",
+      "keys": [
+        "<primary><shift>p",
+        "<Meta>comma"
+      ],
+      "keysRaw": "<primary><shift>p, <Meta>comma"
+    },
+    {
+      "gaction": "win.dialog-open('Selectors')",
+      "keys": [
+        "<primary><shift>q"
+      ],
+      "keysRaw": "<primary><shift>q"
+    },
+    {
+      "gaction": "win.dialog-open('Spellcheck')",
+      "keys": [
+        "<primary><alt>k"
+      ],
+      "keysRaw": "<primary><alt>k"
+    },
+    {
+      "gaction": "win.dialog-open('SVGFonts')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.dialog-open('Swatches')",
+      "keys": [
+        "<primary><shift>w"
+      ],
+      "keysRaw": "<primary><shift>w"
+    },
+    {
+      "gaction": "win.dialog-open('Symbols')",
+      "keys": [
+        "<primary><shift>y"
+      ],
+      "keysRaw": "<primary><shift>y"
+    },
+    {
+      "gaction": "win.dialog-open('Text')",
+      "keys": [
+        "<primary><shift>t"
+      ],
+      "keysRaw": "<primary><shift>t"
+    },
+    {
+      "gaction": "win.dialog-open('Trace')",
+      "keys": [
+        "<alt><shift>b"
+      ],
+      "keysRaw": "<alt><shift>b"
+    },
+    {
+      "gaction": "win.dialog-open('Transform')",
+      "keys": [
+        "<primary><shift>m"
+      ],
+      "keysRaw": "<primary><shift>m"
+    },
+    {
+      "gaction": "win.dialog-open('UndoHistory')",
+      "keys": [
+        "<primary><shift>h"
+      ],
+      "keysRaw": "<primary><shift>h"
+    },
+    {
+      "gaction": "win.dialog-open('XMLEditor')",
+      "keys": [
+        "<primary><shift>x"
+      ],
+      "keysRaw": "<primary><shift>x"
+    },
+    {
+      "gaction": "win.dialog-toggle",
+      "keys": [
+        "F12"
+      ],
+      "keysRaw": "F12"
+    },
+    {
+      "gaction": "win.tool-switch('Select')",
+      "keys": [
+        "s",
+        "F1"
+      ],
+      "keysRaw": "s,   F1"
+    },
+    {
+      "gaction": "win.tool-toggle('Select')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.tool-switch('Node')",
+      "keys": [
+        "n",
+        "F2"
+      ],
+      "keysRaw": "n,   F2"
+    },
+    {
+      "gaction": "win.tool-switch('Booleans')",
+      "keys": [
+        "x"
+      ],
+      "keysRaw": "x"
+    },
+    {
+      "gaction": "win.tool-switch('Rect')",
+      "keys": [
+        "r",
+        "F4"
+      ],
+      "keysRaw": "r,   F4"
+    },
+    {
+      "gaction": "win.tool-switch('Arc')",
+      "keys": [
+        "e",
+        "F5"
+      ],
+      "keysRaw": "e,   F5"
+    },
+    {
+      "gaction": "win.tool-switch('Star')",
+      "keys": [
+        "asterisk",
+        "<shift>F9",
+        "KP_Multiply"
+      ],
+      "keysRaw": "asterisk, <shift>F9, KP_Multiply"
+    },
+    {
+      "gaction": "win.tool-switch('3DBox')",
+      "keys": [
+        "<shift>F4"
+      ],
+      "keysRaw": "<shift>F4"
+    },
+    {
+      "gaction": "win.tool-switch('Spiral')",
+      "keys": [
+        "i",
+        "F9"
+      ],
+      "keysRaw": "i,   F9"
+    },
+    {
+      "gaction": "win.tool-switch('Pencil')",
+      "keys": [
+        "p",
+        "F6"
+      ],
+      "keysRaw": "p,   F6"
+    },
+    {
+      "gaction": "win.tool-switch('Pen')",
+      "keys": [
+        "b",
+        "<shift>F6"
+      ],
+      "keysRaw": "b,   <shift>F6"
+    },
+    {
+      "gaction": "win.tool-switch('Calligraphic')",
+      "keys": [
+        "c",
+        "<primary>F6"
+      ],
+      "keysRaw": "c,   <primary>F6"
+    },
+    {
+      "gaction": "win.tool-switch('Text')",
+      "keys": [
+        "t",
+        "F8"
+      ],
+      "keysRaw": "t,   F8"
+    },
+    {
+      "gaction": "win.tool-switch('Gradient')",
+      "keys": [
+        "g",
+        "<primary>F1"
+      ],
+      "keysRaw": "g,   <primary>F1"
+    },
+    {
+      "gaction": "win.tool-switch('Mesh')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.tool-switch('Dropper')",
+      "keys": [
+        "d",
+        "F7"
+      ],
+      "keysRaw": "d,   F7"
+    },
+    {
+      "gaction": "win.tool-switch('PaintBucket')",
+      "keys": [
+        "u",
+        "<shift>F7"
+      ],
+      "keysRaw": "u,   <shift>F7"
+    },
+    {
+      "gaction": "win.tool-switch('Tweak')",
+      "keys": [
+        "w",
+        "<shift>F2"
+      ],
+      "keysRaw": "w,   <shift>F2"
+    },
+    {
+      "gaction": "win.tool-switch('Spray')",
+      "keys": [
+        "a",
+        "<shift>F3"
+      ],
+      "keysRaw": "a,   <shift>F3"
+    },
+    {
+      "gaction": "win.tool-switch('Eraser')",
+      "keys": [
+        "<shift>e"
+      ],
+      "keysRaw": "     <shift>e"
+    },
+    {
+      "gaction": "win.tool-switch('Connector')",
+      "keys": [
+        "o",
+        "<primary>F2"
+      ],
+      "keysRaw": "o,   <primary>F2"
+    },
+    {
+      "gaction": "win.tool-switch('LPETool')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.tool-switch('Zoom')",
+      "keys": [
+        "z",
+        "F3"
+      ],
+      "keysRaw": "z,   F3"
+    },
+    {
+      "gaction": "win.tool-switch('Measure')",
+      "keys": [
+        "m"
+      ],
+      "keysRaw": "m"
+    },
+    {
+      "gaction": "win.tool-switch('Pages')",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.snap-global-toggle",
+      "keys": [
+        "percent"
+      ],
+      "keysRaw": "percent"
+    },
+    {
+      "gaction": "win.snap-grid",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.snap-node-category",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.document-new",
+      "keys": [
+        "<primary>n"
+      ],
+      "keysRaw": "<primary>n"
+    },
+    {
+      "gaction": "app.document-dialog-templates",
+      "keys": [
+        "<primary><alt>n"
+      ],
+      "keysRaw": "<primary><alt>n"
+    },
+    {
+      "gaction": "app.document-open",
+      "keys": [
+        "<primary>o"
+      ],
+      "keysRaw": "<primary>o"
+    },
+    {
+      "gaction": "win.document-revert",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.document-save",
+      "keys": [
+        "<primary>s"
+      ],
+      "keysRaw": "<primary>s"
+    },
+    {
+      "gaction": "win.document-save-as",
+      "keys": [
+        "<primary><shift>s"
+      ],
+      "keysRaw": "<primary><shift>s"
+    },
+    {
+      "gaction": "win.document-save-copy",
+      "keys": [
+        "<primary><shift><alt>s"
+      ],
+      "keysRaw": "<primary><shift><alt>s"
+    },
+    {
+      "gaction": "win.document-import",
+      "keys": [
+        "<primary>i"
+      ],
+      "keysRaw": "<primary>i"
+    },
+    {
+      "gaction": "win.document-print",
+      "keys": [
+        "<primary>p"
+      ],
+      "keysRaw": "<primary>p"
+    },
+    {
+      "gaction": "win.document-cleanup",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.document-close",
+      "keys": [
+        "<primary>w"
+      ],
+      "keysRaw": "<primary>w"
+    },
+    {
+      "gaction": "app.quit",
+      "keys": [
+        "<primary>q"
+      ],
+      "keysRaw": "<primary>q"
+    },
+    {
+      "gaction": "doc.undo",
+      "keys": [
+        "<primary>z"
+      ],
+      "keysRaw": "<primary>z"
+    },
+    {
+      "gaction": "doc.redo",
+      "keys": [
+        "<primary><shift>z",
+        "<primary>y"
+      ],
+      "keysRaw": "<primary><shift>z,  <primary>y"
+    },
+    {
+      "gaction": "app.cut",
+      "keys": [
+        "<primary>x",
+        "<shift>Delete"
+      ],
+      "keysRaw": "<primary>x,               <shift>Delete"
+    },
+    {
+      "gaction": "app.copy",
+      "keys": [
+        "<primary>c",
+        "<primary>Insert"
+      ],
+      "keysRaw": "<primary>c,               <primary>Insert"
+    },
+    {
+      "gaction": "win.paste",
+      "keys": [
+        "<primary>v",
+        "<shift>Insert"
+      ],
+      "keysRaw": "<primary>v,               <shift>Insert"
+    },
+    {
+      "gaction": "app.paste-style",
+      "keys": [
+        "<primary><shift>v"
+      ],
+      "keysRaw": "<primary><shift>v"
+    },
+    {
+      "gaction": "win.paste-in-place",
+      "keys": [
+        "<primary><alt>v"
+      ],
+      "keysRaw": "<primary><alt>v"
+    },
+    {
+      "gaction": "app.paste-size",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.paste-width",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.paste-height",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.paste-size-separately",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.paste-width-separately",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.paste-height-separately",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.duplicate",
+      "keys": [
+        "<primary>d"
+      ],
+      "keysRaw": "<primary>d"
+    },
+    {
+      "gaction": "app.duplicate-transform",
+      "keys": [
+        "<primary><alt>d"
+      ],
+      "keysRaw": "<primary><alt>d"
+    },
+    {
+      "gaction": "app.clone",
+      "keys": [
+        "<alt>d"
+      ],
+      "keysRaw": "<alt>d"
+    },
+    {
+      "gaction": "app.clone-unlink",
+      "keys": [
+        "<alt><shift>d"
+      ],
+      "keysRaw": "<alt><shift>d"
+    },
+    {
+      "gaction": "app.clone-unlink-recursively",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.clone-link",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.clone-link-lpe",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.select-original",
+      "keys": [
+        "<shift>d"
+      ],
+      "keysRaw": "<shift>d"
+    },
+    {
+      "gaction": "app.selection-make-bitmap-copy",
+      "keys": [
+        "<alt>b"
+      ],
+      "keysRaw": "<alt>b"
+    },
+    {
+      "gaction": "app.delete",
+      "keys": [
+        "Delete",
+        "KP_Delete",
+        "BackSpace"
+      ],
+      "keysRaw": "Delete, KP_Delete, BackSpace"
+    },
+    {
+      "gaction": "app.page-fit-to-selection",
+      "keys": [
+        "<primary><shift>r"
+      ],
+      "keysRaw": "<primary><shift>r"
+    },
+    {
+      "gaction": "app.swap-fill-and-stroke",
+      "keys": [
+        "<Shift>x"
+      ],
+      "keysRaw": "<Shift>x"
+    },
+    {
+      "gaction": "win.select-all",
+      "keys": [
+        "<primary>a"
+      ],
+      "keysRaw": "<primary>a"
+    },
+    {
+      "gaction": "win.select-all-layers",
+      "keys": [
+        "<primary><alt>a"
+      ],
+      "keysRaw": "<primary><alt>a"
+    },
+    {
+      "gaction": "win.select-same-fill-and-stroke",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.select-same-fill",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.select-same-stroke-style",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.select-same-object-type",
+      "keys": [
+        "<shift><alt>a"
+      ],
+      "keysRaw": "<shift><alt>a"
+    },
+    {
+      "gaction": "win.select-invert",
+      "keys": [
+        "exclam",
+        "<shift>exclam"
+      ],
+      "keysRaw": "exclam, <shift>exclam"
+    },
+    {
+      "gaction": "win.select-invert-all",
+      "keys": [
+        "<alt>exclam",
+        "<shift><alt>exclam"
+      ],
+      "keysRaw": "<alt>exclam, <shift><alt>exclam"
+    },
+    {
+      "gaction": "win.select-none",
+      "keys": [
+        "Escape"
+      ],
+      "keysRaw": "Escape"
+    },
+    {
+      "gaction": "win.canvas-zoom-in",
+      "keys": [
+        "plus",
+        "equal",
+        "KP_Add"
+      ],
+      "keysRaw": "plus,  equal,        KP_Add"
+    },
+    {
+      "gaction": "win.canvas-zoom-out",
+      "keys": [
+        "minus",
+        "underscore",
+        "KP_Subtract"
+      ],
+      "keysRaw": "minus, underscore,   KP_Subtract"
+    },
+    {
+      "gaction": "win.canvas-zoom-1-1",
+      "keys": [
+        "1",
+        "KP_1"
+      ],
+      "keysRaw": "1,                   KP_1"
+    },
+    {
+      "gaction": "win.canvas-zoom-1-2",
+      "keys": [
+        "2",
+        "KP_2"
+      ],
+      "keysRaw": "2,                   KP_2"
+    },
+    {
+      "gaction": "win.canvas-zoom-2-1",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-zoom-selection",
+      "keys": [
+        "3",
+        "KP_3"
+      ],
+      "keysRaw": "3,                   KP_3"
+    },
+    {
+      "gaction": "win.canvas-zoom-drawing",
+      "keys": [
+        "4",
+        "KP_4"
+      ],
+      "keysRaw": "4,                   KP_4"
+    },
+    {
+      "gaction": "win.canvas-zoom-page",
+      "keys": [
+        "5",
+        "KP_5"
+      ],
+      "keysRaw": "5,                   KP_5"
+    },
+    {
+      "gaction": "win.canvas-zoom-page-width",
+      "keys": [
+        "6",
+        "<primary>e",
+        "KP_6"
+      ],
+      "keysRaw": "6, <primary>e, KP_6"
+    },
+    {
+      "gaction": "win.canvas-transform-toggle",
+      "keys": [
+        "7",
+        "KP_7"
+      ],
+      "keysRaw": "7,                   KP_7"
+    },
+    {
+      "gaction": "win.canvas-transform-save",
+      "keys": [
+        "<alt>7",
+        "<alt>KP_7"
+      ],
+      "keysRaw": "<alt>7,        <alt>KP_7"
+    },
+    {
+      "gaction": "win.canvas-zoom-center-page",
+      "keys": [
+        "<primary>4",
+        "<primary>KP_4"
+      ],
+      "keysRaw": "<primary>4,    <primary>KP_4"
+    },
+    {
+      "gaction": "win.canvas-zoom-prev",
+      "keys": [
+        "grave",
+        "KP_8"
+      ],
+      "keysRaw": "grave,               KP_8"
+    },
+    {
+      "gaction": "win.canvas-zoom-next",
+      "keys": [
+        "asciitilde",
+        "KP_9"
+      ],
+      "keysRaw": "asciitilde,          KP_9"
+    },
+    {
+      "gaction": "win.canvas-rotate-cw",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-rotate-ccw",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-rotate-reset",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-rotate-lock",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-flip-horizontal",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-flip-vertical",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-flip-reset",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-display-mode(0)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-display-mode(1)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-display-mode(2)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-display-mode(3)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-display-mode(4)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-display-mode-cycle",
+      "keys": [
+        "<primary>5",
+        "<primary>KP_5"
+      ],
+      "keysRaw": "<primary>5,    <primary>KP_5"
+    },
+    {
+      "gaction": "win.canvas-display-mode-toggle",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-split-mode(0)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-split-mode(1)",
+      "keys": [
+        "<primary>6",
+        "<primary>KP_6"
+      ],
+      "keysRaw": "<primary>6,    <primary>KP_6"
+    },
+    {
+      "gaction": "win.canvas-split-mode(2)",
+      "keys": [
+        "<alt>6",
+        "<alt>KP_6"
+      ],
+      "keysRaw": "<alt>6,        <alt>KP_6"
+    },
+    {
+      "gaction": "win.canvas-color-mode",
+      "keys": [
+        "<alt>5",
+        "<alt>KP_5"
+      ],
+      "keysRaw": "<alt>5,        <alt>KP_5"
+    },
+    {
+      "gaction": "win.canvas-color-manage",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "doc.show-grids",
+      "keys": [
+        "<shift>numbersign",
+        "numbersign"
+      ],
+      "keysRaw": "<shift>numbersign, numbersign"
+    },
+    {
+      "gaction": "doc.show-all-guides",
+      "keys": [
+        "<shift>bar",
+        "bar"
+      ],
+      "keysRaw": "<shift>bar,        bar"
+    },
+    {
+      "gaction": "doc.lock-all-guides",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-commands-bar",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-snap-controls-bar",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-tool-control-bar",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-toolbox",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-rulers",
+      "keys": [
+        "<primary>r"
+      ],
+      "keysRaw": "<primary>r"
+    },
+    {
+      "gaction": "win.canvas-scroll-bars",
+      "keys": [
+        "<primary>b"
+      ],
+      "keysRaw": "<primary>b"
+    },
+    {
+      "gaction": "win.canvas-palette",
+      "keys": [
+        "<shift><alt>p"
+      ],
+      "keysRaw": "<shift><alt>p"
+    },
+    {
+      "gaction": "win.canvas-statusbar",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.canvas-command-palette",
+      "keys": [
+        "question"
+      ],
+      "keysRaw": "question"
+    },
+    {
+      "gaction": "win.window-previous",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.window-next",
+      "keys": [
+        "<meta>grave"
+      ],
+      "keysRaw": "<meta>grave"
+    },
+    {
+      "gaction": "win.tab-previous",
+      "keys": [
+        "<ctrl><shift>Tab"
+      ],
+      "keysRaw": "<ctrl><shift>Tab"
+    },
+    {
+      "gaction": "win.tab-next",
+      "keys": [
+        "<ctrl>Tab"
+      ],
+      "keysRaw": "<ctrl>Tab"
+    },
+    {
+      "gaction": "win.window-new",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.view-fullscreen",
+      "keys": [
+        "F11",
+        "<ctrl><meta>f"
+      ],
+      "keysRaw": "F11, <ctrl><meta>f"
+    },
+    {
+      "gaction": "win.view-full-screen-focus",
+      "keys": [
+        "<primary>F11"
+      ],
+      "keysRaw": "<primary>F11"
+    },
+    {
+      "gaction": "win.view-focus-toggle",
+      "keys": [
+        "<shift>F11"
+      ],
+      "keysRaw": "<shift>F11"
+    },
+    {
+      "gaction": "win.layer-new",
+      "keys": [
+        "<primary><shift>n"
+      ],
+      "keysRaw": "<primary><shift>n"
+    },
+    {
+      "gaction": "win.layer-new-above",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-rename",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-hide-toggle",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-lock-toggle",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-previous",
+      "keys": [
+        "<primary>Page_Up",
+        "<primary>KP_Page_Up"
+      ],
+      "keysRaw": "<primary>Page_Up,                <primary>KP_Page_Up"
+    },
+    {
+      "gaction": "win.layer-next",
+      "keys": [
+        "<primary>Page_Down",
+        "<primary>KP_Page_Down"
+      ],
+      "keysRaw": "<primary>Page_Down,              <primary>KP_Page_Down"
+    },
+    {
+      "gaction": "win.selection-move-to-layer-above",
+      "keys": [
+        "<shift>Page_Up",
+        "<shift>KP_Page_Up"
+      ],
+      "keysRaw": "<shift>Page_Up,                  <shift>KP_Page_Up"
+    },
+    {
+      "gaction": "win.selection-move-to-layer-below",
+      "keys": [
+        "<shift>Page_Down",
+        "<shift>KP_Page_Down"
+      ],
+      "keysRaw": "<shift>Page_Down,                <shift>KP_Page_Down"
+    },
+    {
+      "gaction": "win.selection-move-to-layer",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-top",
+      "keys": [
+        "<primary><shift>Home",
+        "<primary><shift>KP_Home"
+      ],
+      "keysRaw": "<primary><shift>Home,      <primary><shift>KP_Home"
+    },
+    {
+      "gaction": "win.layer-raise",
+      "keys": [
+        "<primary><shift>Page_Up",
+        "<primary><shift>KP_Page_Up"
+      ],
+      "keysRaw": "<primary><shift>Page_Up,   <primary><shift>KP_Page_Up"
+    },
+    {
+      "gaction": "win.layer-lower",
+      "keys": [
+        "<primary><shift>Page_Down",
+        "<primary><shift>KP_Page_Down"
+      ],
+      "keysRaw": "<primary><shift>Page_Down, <primary><shift>KP_Page_Down"
+    },
+    {
+      "gaction": "win.layer-bottom",
+      "keys": [
+        "<primary><shift>End",
+        "<primary><shift>KP_End"
+      ],
+      "keysRaw": "<primary><shift>End,       <primary><shift>KP_End"
+    },
+    {
+      "gaction": "win.layer-duplicate",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-delete",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-hide-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-unhide-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-hide-toggle",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-hide-toggle-others",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-lock-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-unlock-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-lock-toggle",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.layer-lock-toggle-others",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.selection-group",
+      "keys": [
+        "<primary>g",
+        "<primary><shift>u"
+      ],
+      "keysRaw": "<primary>g,              <primary><shift>u"
+    },
+    {
+      "gaction": "app.selection-ungroup",
+      "keys": [
+        "<primary><shift>g",
+        "<primary>u"
+      ],
+      "keysRaw": "<primary><shift>g, <primary>u"
+    },
+    {
+      "gaction": "app.selection-ungroup-pop",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.selection-lock",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.unlock-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.selection-hide",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.unhide-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.object-set-clip",
+      "keys": [
+        "<primary>m"
+      ],
+      "keysRaw": "<primary>m"
+    },
+    {
+      "gaction": "app.object-set-inverse-clip",
+      "keys": [
+        "<primary><alt>m"
+      ],
+      "keysRaw": "<primary><alt>m"
+    },
+    {
+      "gaction": "app.object-release-clip",
+      "keys": [
+        "<alt>m"
+      ],
+      "keysRaw": "<alt>m"
+    },
+    {
+      "gaction": "app.object-set-mask",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.object-set-inverse-mask",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.object-release-mask",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.object-to-pattern",
+      "keys": [
+        "<alt>i"
+      ],
+      "keysRaw": "<alt>i"
+    },
+    {
+      "gaction": "app.pattern-to-object",
+      "keys": [
+        "<alt><shift>i"
+      ],
+      "keysRaw": "<alt><shift>i"
+    },
+    {
+      "gaction": "app.object-to-marker",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.object-to-guides",
+      "keys": [
+        "<shift>g"
+      ],
+      "keysRaw": "<shift>g"
+    },
+    {
+      "gaction": "app.selection-top",
+      "keys": [
+        "Home",
+        "KP_Home"
+      ],
+      "keysRaw": "Home,       KP_Home"
+    },
+    {
+      "gaction": "app.selection-raise",
+      "keys": [
+        "Page_Up",
+        "KP_Page_Up"
+      ],
+      "keysRaw": "Page_Up,    KP_Page_Up"
+    },
+    {
+      "gaction": "app.selection-lower",
+      "keys": [
+        "Page_Down",
+        "KP_Page_Down"
+      ],
+      "keysRaw": "Page_Down,  KP_Page_Down"
+    },
+    {
+      "gaction": "app.selection-bottom",
+      "keys": [
+        "End",
+        "KP_End"
+      ],
+      "keysRaw": "End,        KP_End"
+    },
+    {
+      "gaction": "app.object-flip-horizontal",
+      "keys": [
+        "h"
+      ],
+      "keysRaw": "h"
+    },
+    {
+      "gaction": "app.object-flip-vertical",
+      "keys": [
+        "v"
+      ],
+      "keysRaw": "v"
+    },
+    {
+      "gaction": "app.object-align('vcenter pref')",
+      "keys": [
+        "<primary><alt>1",
+        "<primary><alt>KP_1"
+      ],
+      "keysRaw": "<primary><alt>1, <primary><alt>KP_1"
+    },
+    {
+      "gaction": "app.object-align('bottom pref')",
+      "keys": [
+        "<primary><alt>2",
+        "<primary><alt>KP_2"
+      ],
+      "keysRaw": "<primary><alt>2, <primary><alt>KP_2"
+    },
+    {
+      "gaction": "app.object-align('left pref')",
+      "keys": [
+        "<primary><alt>4",
+        "<primary><alt>KP_4"
+      ],
+      "keysRaw": "<primary><alt>4, <primary><alt>KP_4"
+    },
+    {
+      "gaction": "app.object-align('hcenter vcenter pref')",
+      "keys": [
+        "<primary><alt>5",
+        "<primary><alt>KP_5"
+      ],
+      "keysRaw": "<primary><alt>5, <primary><alt>KP_5"
+    },
+    {
+      "gaction": "app.object-align('right pref')",
+      "keys": [
+        "<primary><alt>6",
+        "<primary><alt>KP_6"
+      ],
+      "keysRaw": "<primary><alt>6, <primary><alt>KP_6"
+    },
+    {
+      "gaction": "app.object-align('hcenter pref')",
+      "keys": [
+        "<primary><alt>7",
+        "<primary><alt>KP_7"
+      ],
+      "keysRaw": "<primary><alt>7, <primary><alt>KP_7"
+    },
+    {
+      "gaction": "app.object-align('top pref')",
+      "keys": [
+        "<primary><alt>8",
+        "<primary><alt>KP_8"
+      ],
+      "keysRaw": "<primary><alt>8, <primary><alt>KP_8"
+    },
+    {
+      "gaction": "app.transform-remove",
+      "keys": [
+        "<shift><alt>t"
+      ],
+      "keysRaw": "<shift><alt>t"
+    },
+    {
+      "gaction": "app.transform-reapply",
+      "keys": [
+        "<primary><alt>t"
+      ],
+      "keysRaw": "<primary><alt>t"
+    },
+    {
+      "gaction": "app.transform-scale(2.0)",
+      "keys": [
+        "<primary>period",
+        "<primary>greater"
+      ],
+      "keysRaw": "<primary>period, <primary>greater"
+    },
+    {
+      "gaction": "app.transform-scale(0.5)",
+      "keys": [
+        "<primary>comma",
+        "<primary>less"
+      ],
+      "keysRaw": "<primary>comma,  <primary>less"
+    },
+    {
+      "gaction": "app.transform-grow-step(1.0)",
+      "keys": [
+        "period",
+        "greater"
+      ],
+      "keysRaw": "               period,                greater"
+    },
+    {
+      "gaction": "app.transform-grow-step(-1.0)",
+      "keys": [
+        "comma",
+        "less"
+      ],
+      "keysRaw": "               comma,                 less"
+    },
+    {
+      "gaction": "win.transform-grow-screen(2.0)",
+      "keys": [
+        "<alt>period",
+        "<alt>greater"
+      ],
+      "keysRaw": "    <alt>period,     <alt>greater"
+    },
+    {
+      "gaction": "win.transform-grow-screen(-2.0)",
+      "keys": [
+        "<alt>comma",
+        "<alt>less"
+      ],
+      "keysRaw": "    <alt>comma,      <alt>less"
+    },
+    {
+      "gaction": "app.transform-grow-screen(2.0)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.transform-grow-screen(-2.0)",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.transform-rotate(90.0)",
+      "keys": [
+        "<primary>bracketright"
+      ],
+      "keysRaw": "<primary>bracketright"
+    },
+    {
+      "gaction": "app.transform-rotate(-90.0)",
+      "keys": [
+        "<primary>bracketleft"
+      ],
+      "keysRaw": "<primary>bracketleft"
+    },
+    {
+      "gaction": "app.transform-rotate-step(180.0)",
+      "keys": [
+        "bracketright"
+      ],
+      "keysRaw": "               bracketright"
+    },
+    {
+      "gaction": "app.transform-rotate-step(-180.0)",
+      "keys": [
+        "bracketleft"
+      ],
+      "keysRaw": "               bracketleft"
+    },
+    {
+      "gaction": "win.transform-rotate-screen(1.0)",
+      "keys": [
+        "<alt>bracketright"
+      ],
+      "keysRaw": "    <alt>bracketright"
+    },
+    {
+      "gaction": "win.transform-rotate-screen(-1.0)",
+      "keys": [
+        "<alt>bracketleft"
+      ],
+      "keysRaw": "    <alt>bracketleft"
+    },
+    {
+      "gaction": "win.unhide-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.unlock-all",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.object-to-path",
+      "keys": [
+        "<primary><shift>c"
+      ],
+      "keysRaw": "<primary><shift>c"
+    },
+    {
+      "gaction": "app.object-stroke-to-path",
+      "keys": [
+        "<primary><alt>c"
+      ],
+      "keysRaw": "<primary><alt>c"
+    },
+    {
+      "gaction": "app.path-union",
+      "keys": [
+        "<primary>plus",
+        "<primary><shift>plus",
+        "<primary>KP_Add"
+      ],
+      "keysRaw": "<primary>plus,                                                                <primary><shift>plus,                                                                <primary>KP_Add"
+    },
+    {
+      "gaction": "app.path-difference",
+      "keys": [
+        "<primary>minus",
+        "<primary><shift>minus",
+        "<primary>underscore",
+        "<primary><shift>underscore",
+        "<primary>KP_Subtract"
+      ],
+      "keysRaw": "<primary>minus,                                                                <primary><shift>minus,                                                                <primary>underscore,                                                                <primary><shift>underscore,                                                                <primary>KP_Subtract"
+    },
+    {
+      "gaction": "app.path-intersection",
+      "keys": [
+        "<primary>asterisk",
+        "<primary><shift>asterisk",
+        "<primary>KP_Multiply"
+      ],
+      "keysRaw": "<primary>asterisk,                                                                <primary><shift>asterisk,                                                                <primary>KP_Multiply"
+    },
+    {
+      "gaction": "app.path-exclusion",
+      "keys": [
+        "<primary>asciicircum",
+        "<primary><shift>asciicircum"
+      ],
+      "keysRaw": "<primary>asciicircum,                                                                <primary><shift>asciicircum"
+    },
+    {
+      "gaction": "app.path-division",
+      "keys": [
+        "<primary>slash",
+        "<primary><shift>slash",
+        "<primary>KP_Divide"
+      ],
+      "keysRaw": "<primary>slash,                                                                <primary><shift>slash,                                                                <primary>KP_Divide"
+    },
+    {
+      "gaction": "app.path-cut",
+      "keys": [
+        "<primary><alt>slash",
+        "<primary><alt><shift>slash"
+      ],
+      "keysRaw": "<primary><alt>slash,                                                                <primary><alt><shift>slash"
+    },
+    {
+      "gaction": "app.path-combine",
+      "keys": [
+        "<primary>k"
+      ],
+      "keysRaw": "<primary>k"
+    },
+    {
+      "gaction": "app.path-break-apart",
+      "keys": [
+        "<primary><shift>k"
+      ],
+      "keysRaw": "<primary><shift>k"
+    },
+    {
+      "gaction": "app.path-split",
+      "keys": [
+        "<primary><shift><alt>k"
+      ],
+      "keysRaw": "<primary><shift><alt>k"
+    },
+    {
+      "gaction": "app.path-fracture",
+      "keys": [
+        "<shift><alt>f"
+      ],
+      "keysRaw": "<shift><alt>f"
+    },
+    {
+      "gaction": "app.path-flatten",
+      "keys": [
+        "<shift>f"
+      ],
+      "keysRaw": "<shift>f"
+    },
+    {
+      "gaction": "app.path-inset",
+      "keys": [
+        "<primary>parenleft",
+        "<primary><shift>parenleft",
+        "<primary>9",
+        "<primary><shift>9"
+      ],
+      "keysRaw": "<primary>parenleft,                                                                <primary><shift>parenleft,                                                                <primary>9,                                                                <primary><shift>9"
+    },
+    {
+      "gaction": "app.path-offset",
+      "keys": [
+        "<primary>parenright",
+        "<primary><shift>parenright",
+        "<primary>0",
+        "<primary><shift>0"
+      ],
+      "keysRaw": "<primary>parenright,                                                                <primary><shift>parenright,                                                                <primary>0,                                                                <primary><shift>0"
+    },
+    {
+      "gaction": "win.path-inset-screen( 1.0)",
+      "keys": [
+        "<alt>parenleft"
+      ],
+      "keysRaw": "               <alt>parenleft"
+    },
+    {
+      "gaction": "win.path-offset-screen( 1.0)",
+      "keys": [
+        "<alt>parenright"
+      ],
+      "keysRaw": "               <alt>parenright"
+    },
+    {
+      "gaction": "win.path-inset-screen(10.0)",
+      "keys": [
+        "<primary><alt>parenleft"
+      ],
+      "keysRaw": "<primary><alt>parenleft"
+    },
+    {
+      "gaction": "win.path-offset-screen(10.0)",
+      "keys": [
+        "<primary><alt>parenright"
+      ],
+      "keysRaw": "<primary><alt>parenright"
+    },
+    {
+      "gaction": "win.path-offset-dynamic",
+      "keys": [
+        "<primary>j"
+      ],
+      "keysRaw": "<primary>j"
+    },
+    {
+      "gaction": "win.path-offset-linked",
+      "keys": [
+        "<primary><alt>j"
+      ],
+      "keysRaw": "<primary><alt>j"
+    },
+    {
+      "gaction": "app.path-simplify",
+      "keys": [
+        "<primary>l"
+      ],
+      "keysRaw": "<primary>l"
+    },
+    {
+      "gaction": "win.path-reverse",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.paste-path-effect",
+      "keys": [
+        "ampersand",
+        "<primary>7"
+      ],
+      "keysRaw": "ampersand, <primary>7"
+    },
+    {
+      "gaction": "app.remove-path-effect",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.path-effect-parameter-next",
+      "keys": [
+        "<alt><shift>7"
+      ],
+      "keysRaw": "<alt><shift>7"
+    },
+    {
+      "gaction": "app.text-flow-into-frame",
+      "keys": [
+        "<alt>w"
+      ],
+      "keysRaw": "<alt>w"
+    },
+    {
+      "gaction": "app.text-unflow",
+      "keys": [
+        "<alt><shift>w"
+      ],
+      "keysRaw": "<alt><shift>w"
+    },
+    {
+      "gaction": "app.text-put-on-path",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.text-remove-from-path",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.text-convert-to-regular",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.text-unkern",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.inkscape.text.uppercase",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.inkscape.text.lowercase",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.inkscape.text.title_case",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.ekips.filter.interp.ekips",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.ekips.filter.interp.noprefs",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.ekips.filter.perspective.ekips",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "org.ekips.filter.motion.ekips",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "app.last-effect",
+      "keys": [
+        "<alt>q"
+      ],
+      "keysRaw": "<alt>q"
+    },
+    {
+      "gaction": "app.last-effect-pref",
+      "keys": [
+        "<shift><alt>q"
+      ],
+      "keysRaw": "<shift><alt>q"
+    },
+    {
+      "gaction": "app.about",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.help-url-manual",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.help-url-beginners-guide",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.help-url-keys",
+      "keys": [],
+      "keysRaw": ""
+    },
+    {
+      "gaction": "win.help-url-inkex",
+      "keys": [],
+      "keysRaw": ""
+    }
+  ]
+}

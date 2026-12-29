@@ -1,0 +1,1712 @@
+{
+  "source": "share/ui/menus.ui",
+  "commit": "4c39eccb3adaa568a8b535c4a522058c57405a65",
+  "itemCount": 226,
+  "menus": [
+    {
+      "id": "file",
+      "label": "File",
+      "children": [
+        {
+          "type": "item",
+          "label": "New",
+          "action": "app.document-new",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "New from Template...",
+          "action": "app.document-dialog-templates",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Open...",
+          "action": "app.document-open",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "submenu",
+          "id": "recent-files",
+          "label": "Open Recent",
+          "children": []
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Save",
+          "action": "win.document-save",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Save As...",
+          "action": "win.document-save-as",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Save a Copy...",
+          "action": "win.document-save-copy",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Save Template...",
+          "action": "win.document-save-template",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Revert",
+          "action": "win.document-revert",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Import...",
+          "action": "win.document-import",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Import Web Image...",
+          "action": "app.org.inkscape.import-web-image",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Export...",
+          "action": "win.dialog-open",
+          "target": "Export"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Print...",
+          "action": "win.document-print",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Clean Up Document",
+          "action": "win.document-cleanup",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Document Resources",
+          "action": "win.dialog-open",
+          "target": "DocumentResources"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Document Properties...",
+          "action": "win.dialog-open",
+          "target": "DocumentProperties"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Close Document",
+          "action": "win.document-close",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Close All Documents",
+          "action": "app.document-close-all",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Close Window",
+          "action": "window.close",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Quit Inkscape",
+          "action": "app.quit",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "edit",
+      "label": "Edit",
+      "children": [
+        {
+          "type": "item",
+          "label": "Undo",
+          "action": "doc.undo",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Redo",
+          "action": "doc.redo",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Undo History...",
+          "action": "win.dialog-open",
+          "target": "UndoHistory"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Cut",
+          "action": "app.cut",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Copy",
+          "action": "app.copy",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Paste",
+          "action": "win.paste",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "submenu",
+          "id": "paste-size",
+          "label": "Paste Options",
+          "children": [
+            {
+              "type": "item",
+              "label": "Paste in Place",
+              "action": "win.paste-in-place",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Paste on Page",
+              "action": "win.paste-on-page",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Paste Style",
+              "action": "app.paste-style",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Paste Size Onto Selection",
+              "action": "app.paste-size",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Paste Width Onto Selection",
+              "action": "app.paste-width",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Paste Height Onto Selection",
+              "action": "app.paste-height",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Paste Size Onto Selection Separately",
+              "action": "app.paste-size-separately",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Paste Width Onto Selection Separately",
+              "action": "app.paste-width-separately",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Paste Height Onto Selection Separately",
+              "action": "app.paste-height-separately",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Find/Replace...",
+          "action": "win.dialog-open",
+          "target": "Find"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Duplicate",
+          "action": "app.duplicate",
+          "target": null
+        },
+        {
+          "type": "submenu",
+          "id": "paste-size",
+          "label": "Clone",
+          "children": [
+            {
+              "type": "item",
+              "label": "Create Clone",
+              "action": "app.clone",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Create Tiled Clones...",
+              "action": "win.dialog-open",
+              "target": "CloneTiler"
+            },
+            {
+              "type": "item",
+              "label": "Unlink Clone",
+              "action": "app.clone-unlink",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Unlink Clones recursively",
+              "action": "app.clone-unlink-recursively",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Relink to Copied",
+              "action": "app.clone-link",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Select Original",
+              "action": "app.select-original",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Clone original path (LPE)",
+              "action": "app.clone-link-lpe",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "label": "Make a Bitmap Copy",
+          "action": "app.selection-make-bitmap-copy",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Delete",
+          "action": "app.delete",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Select All",
+          "action": "win.select-all",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Select All in All Layers",
+          "action": "win.select-all-layers",
+          "target": null
+        },
+        {
+          "type": "submenu",
+          "id": "select-size",
+          "label": "Select Same",
+          "children": [
+            {
+              "type": "item",
+              "label": "Fill and Stroke",
+              "action": "win.select-same-fill-and-stroke",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Fill Color",
+              "action": "win.select-same-fill",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Stroke Color",
+              "action": "win.select-same-stroke-color",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Stroke Style",
+              "action": "win.select-same-stroke-style",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Object Type",
+              "action": "win.select-same-object-type",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Text Font Family",
+              "action": "app.text-select-by-font",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "label": "Invert Selection",
+          "action": "win.select-invert",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Invert Selection in All Layers",
+          "action": "win.select-invert-all",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Deselect",
+          "action": "win.select-none",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Resize Page to Selection",
+          "action": "app.page-fit-to-selection",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Create Guides Around the Current Page",
+          "action": "doc.create-guides-around-page",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Lock All Guides",
+          "action": "doc.lock-all-guides",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Delete All Guides",
+          "action": "doc.delete-all-guides",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "XML Editor...",
+          "action": "win.dialog-open",
+          "target": "XMLEditor"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Preferences",
+          "action": "win.dialog-open",
+          "target": "Preferences"
+        }
+      ]
+    },
+    {
+      "id": "view",
+      "label": "View",
+      "children": [
+        {
+          "type": "submenu",
+          "id": "zoom-menu",
+          "label": "Zoom",
+          "children": [
+            {
+              "type": "item",
+              "label": "Zoom in",
+              "action": "win.canvas-zoom-in",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom out",
+              "action": "win.canvas-zoom-out",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Zoom to 1:1",
+              "action": "win.canvas-zoom-1-1",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom to 1:2",
+              "action": "win.canvas-zoom-1-2",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom to 2:1",
+              "action": "win.canvas-zoom-2-1",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Zoom Selection",
+              "action": "win.canvas-zoom-selection",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom Drawing",
+              "action": "win.canvas-zoom-drawing",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom Page",
+              "action": "win.canvas-zoom-page",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom Page Width",
+              "action": "win.canvas-zoom-page-width",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Center Page",
+              "action": "win.canvas-zoom-center-page",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Save Current View",
+              "action": "win.canvas-transform-save",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Toggle Last Saved View",
+              "action": "win.canvas-transform-toggle",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Zoom Previous",
+              "action": "win.canvas-zoom-prev",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Zoom Next",
+              "action": "win.canvas-zoom-next",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "submenu",
+          "id": "orientation-menu",
+          "label": "Orientation",
+          "children": [
+            {
+              "type": "item",
+              "label": "Rotate Clockwise",
+              "action": "win.canvas-rotate-cw",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Rotate Counter-Clockwise",
+              "action": "win.canvas-rotate-ccw",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Reset Rotation",
+              "action": "win.canvas-rotate-reset",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Lock Rotation",
+              "action": "win.canvas-rotate-lock",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Flip Horizontally",
+              "action": "win.canvas-flip-horizontal",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Flip Vertically",
+              "action": "win.canvas-flip-vertical",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Reset Flipping",
+              "action": "win.canvas-flip-reset",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "submenu",
+          "id": "display-mode-menu",
+          "label": "Display Mode",
+          "children": [
+            {
+              "type": "item",
+              "label": "Normal",
+              "action": "win.canvas-display-mode",
+              "target": "0"
+            },
+            {
+              "type": "item",
+              "label": "Outline",
+              "action": "win.canvas-display-mode",
+              "target": "1"
+            },
+            {
+              "type": "item",
+              "label": "Outline Overlay",
+              "action": "win.canvas-display-mode",
+              "target": "4"
+            },
+            {
+              "type": "item",
+              "label": "Enhance Thin Lines",
+              "action": "win.canvas-display-mode",
+              "target": "3"
+            },
+            {
+              "type": "item",
+              "label": "No Filters",
+              "action": "win.canvas-display-mode",
+              "target": "2"
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Cycle",
+              "action": "win.canvas-display-mode-cycle",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Toggle",
+              "action": "win.canvas-display-mode-toggle",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "submenu",
+          "id": "split-mode-menu",
+          "label": "Split Mode",
+          "children": [
+            {
+              "type": "item",
+              "label": "None",
+              "action": "win.canvas-split-mode",
+              "target": "0"
+            },
+            {
+              "type": "item",
+              "label": "Split",
+              "action": "win.canvas-split-mode",
+              "target": "1"
+            },
+            {
+              "type": "item",
+              "label": "X-Ray",
+              "action": "win.canvas-split-mode",
+              "target": "2"
+            }
+          ]
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Gray Scale",
+          "action": "win.canvas-color-mode",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Color Management",
+          "action": "win.canvas-color-manage",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Page Grid",
+          "action": "doc.show-grids",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Guides",
+          "action": "doc.show-all-guides",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "submenu",
+          "id": "display-show-hide",
+          "label": "Show/Hide",
+          "children": [
+            {
+              "type": "item",
+              "label": "Commands Bar",
+              "action": "win.canvas-commands-bar",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Snap Controls Bar",
+              "action": "win.canvas-snap-controls-bar",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Tool Controls Bar",
+              "action": "win.canvas-tool-control-bar",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Toolbox",
+              "action": "win.canvas-toolbox",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Rulers",
+              "action": "win.canvas-rulers",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Scrollbars",
+              "action": "win.canvas-scroll-bars",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Palette",
+              "action": "win.canvas-palette",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Statusbar",
+              "action": "win.canvas-statusbar",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "label": "Show/Hide Dialogs",
+          "action": "win.dialog-toggle",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Command Palette",
+          "action": "win.canvas-command-palette",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Swatches...",
+          "action": "win.dialog-open",
+          "target": "Swatches"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Previous Window",
+          "action": "win.window-previous",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Next Window",
+          "action": "win.window-next",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Icon Preview",
+          "action": "win.dialog-open",
+          "target": "IconPreview"
+        },
+        {
+          "type": "item",
+          "label": "Duplicate Window",
+          "action": "win.window-new",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Fullscreen",
+          "action": "win.view-fullscreen",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Wide Screen",
+          "action": "win.canvas-interface-mode",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "layer",
+      "label": "Layer",
+      "children": [
+        {
+          "type": "item",
+          "label": "Layers and Objects...",
+          "action": "win.dialog-open",
+          "target": "Objects"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Add Layer...",
+          "action": "win.layer-new",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Rename Layer...",
+          "action": "win.layer-rename",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Show/Hide Current Layer",
+          "action": "win.layer-hide-toggle",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Lock/Unlock Current Layer",
+          "action": "win.layer-lock-toggle",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Switch to Layer Above",
+          "action": "win.layer-previous",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Switch to Layer Below",
+          "action": "win.layer-next",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Move Selection to Layer Above",
+          "action": "win.selection-move-to-layer-above",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Move Selection to Layer Below",
+          "action": "win.selection-move-to-layer-below",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Move Selection to Layer...",
+          "action": "win.selection-move-to-layer",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Layer to Top",
+          "action": "win.layer-top",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Raise Layer",
+          "action": "win.layer-raise",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Lower Layer",
+          "action": "win.layer-lower",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Layer to Bottom",
+          "action": "win.layer-bottom",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Duplicate Current Layer",
+          "action": "win.layer-duplicate",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Delete Current Layer",
+          "action": "win.layer-delete",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "object",
+      "label": "Object",
+      "children": [
+        {
+          "type": "item",
+          "label": "Layers and Objects...",
+          "action": "win.dialog-open",
+          "target": "Objects"
+        },
+        {
+          "type": "item",
+          "label": "Fill and Stroke...",
+          "action": "win.dialog-open",
+          "target": "FillStroke"
+        },
+        {
+          "type": "item",
+          "label": "Object Properties...",
+          "action": "win.dialog-open",
+          "target": "ObjectProperties"
+        },
+        {
+          "type": "item",
+          "label": "Symbols...",
+          "action": "win.dialog-open",
+          "target": "Symbols"
+        },
+        {
+          "type": "item",
+          "label": "Selectors and CSS...",
+          "action": "win.dialog-open",
+          "target": "Selectors"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Group",
+          "action": "app.selection-group",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Ungroup",
+          "action": "app.selection-ungroup",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Pop Selected Objects out of Group",
+          "action": "app.selection-ungroup-pop",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "submenu",
+          "id": "object-clip",
+          "label": "Clip",
+          "children": [
+            {
+              "type": "item",
+              "label": "Set Clip",
+              "action": "app.object-set-clip",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Set Inverse Clip (LPE)",
+              "action": "app.object-set-inverse-clip",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Release Clip",
+              "action": "app.object-release-clip",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Set Clip Group",
+              "action": "app.object-set-clip-group",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "submenu",
+          "id": "object-mask",
+          "label": "Mask",
+          "children": [
+            {
+              "type": "item",
+              "label": "Set Mask",
+              "action": "app.object-set-mask",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Set Inverse Mask (LPE)",
+              "action": "app.object-set-inverse-mask",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Release Mask",
+              "action": "app.object-release-mask",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "submenu",
+          "id": "object-mask",
+          "label": "Pattern",
+          "children": [
+            {
+              "type": "item",
+              "label": "Objects to Pattern",
+              "action": "app.object-to-pattern",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Pattern to Objects",
+              "action": "app.pattern-to-object",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Objects to Marker",
+          "action": "app.object-to-marker",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Objects to Guides",
+          "action": "app.object-to-guides",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Raise to Top",
+          "action": "app.selection-top",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Raise",
+          "action": "app.selection-raise",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Lower",
+          "action": "app.selection-lower",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Lower to Bottom",
+          "action": "app.selection-bottom",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Rotate 90\u00b0 CW",
+          "action": "app.object-rotate-90-cw",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Rotate 90\u00b0 CCW",
+          "action": "app.object-rotate-90-ccw",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Flip Horizontal",
+          "action": "app.object-flip-horizontal",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Flip Vertical",
+          "action": "app.object-flip-vertical",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Unhide All",
+          "action": "app.unhide-all",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Unlock All",
+          "action": "app.unlock-all",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Transform...",
+          "action": "win.dialog-open",
+          "target": "Transform"
+        },
+        {
+          "type": "item",
+          "label": "Align and Distribute...",
+          "action": "win.dialog-open",
+          "target": "AlignDistribute"
+        }
+      ]
+    },
+    {
+      "id": "path",
+      "label": "Path",
+      "children": [
+        {
+          "type": "item",
+          "label": "Object to Path",
+          "action": "app.object-to-path",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Stroke to Path",
+          "action": "app.object-stroke-to-path",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Trace Bitmap...",
+          "action": "win.dialog-open",
+          "target": "Trace"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Union",
+          "action": "app.path-union",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Difference",
+          "action": "app.path-difference",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Intersection",
+          "action": "app.path-intersection",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Exclusion",
+          "action": "app.path-exclusion",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Division",
+          "action": "app.path-division",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Cut Path",
+          "action": "app.path-cut",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Combine",
+          "action": "app.path-combine",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Break Apart",
+          "action": "app.path-break-apart",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Split Path",
+          "action": "app.path-split",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Fracture",
+          "action": "app.path-fracture",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Flatten",
+          "action": "app.path-flatten",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Inset",
+          "action": "app.path-inset",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Outset",
+          "action": "app.path-offset",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Dynamic Offset",
+          "action": "win.path-offset-dynamic",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Linked Offset",
+          "action": "win.path-offset-linked",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Fill between paths",
+          "action": "app.path-fill-between-paths",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Simplify",
+          "action": "app.path-simplify",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Reverse",
+          "action": "win.path-reverse",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Path Effects...",
+          "action": "win.dialog-open",
+          "target": "LivePathEffect"
+        },
+        {
+          "type": "item",
+          "label": "Paste Path Effect",
+          "action": "app.paste-path-effect",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Remove Path Effect",
+          "action": "app.remove-path-effect",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "text",
+      "label": "Text",
+      "children": [
+        {
+          "type": "item",
+          "label": "Text and Font...",
+          "action": "win.dialog-open",
+          "target": "Text"
+        },
+        {
+          "type": "item",
+          "label": "SVG Font Editor...",
+          "action": "win.dialog-open",
+          "target": "SVGFonts"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Put on Path",
+          "action": "app.text-put-on-path",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Remove from Path",
+          "action": "app.text-remove-from-path",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Flow into Frame",
+          "action": "app.text-flow-into-frame",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Set Subtraction Frames",
+          "action": "app.text-flow-subtract-frame",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Unflow",
+          "action": "app.text-unflow",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Unflow and Keep Shape",
+          "action": "app.text-unflow-and-keep-shape",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Convert to Text",
+          "action": "app.text-convert-to-regular",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Remove Manual Kerns",
+          "action": "app.text-unkern",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Text to Glyphs",
+          "action": "app.text-convert-to-glyphs",
+          "target": null
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Check Spelling...",
+          "action": "win.dialog-open",
+          "target": "Spellcheck"
+        }
+      ]
+    },
+    {
+      "id": "filters",
+      "label": "Filters",
+      "children": [
+        {
+          "type": "item",
+          "label": "Filter Gallery...",
+          "action": "win.dialog-open",
+          "target": "FilterGallery"
+        },
+        {
+          "type": "item",
+          "label": "Filter Editor...",
+          "action": "win.dialog-open",
+          "target": "FilterEffects"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Remove Filters",
+          "action": "app.edit-remove-filter",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "extensions",
+      "label": "Extensions",
+      "children": [
+        {
+          "type": "item",
+          "label": "Previous Extension",
+          "action": "app.last-effect",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Previous Extension Settings...",
+          "action": "app.last-effect-pref",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Extension Gallery...",
+          "action": "win.dialog-open",
+          "target": "ExtensionsGallery"
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "Manage Extensions...",
+          "action": "app.org.inkscape.extension.manager",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "help",
+      "label": "Help",
+      "children": [
+        {
+          "type": "item",
+          "label": "Inkscape Manual",
+          "action": "win.help-url-manual",
+          "target": null
+        },
+        {
+          "type": "submenu",
+          "id": "tutorial",
+          "label": "Tutorials",
+          "children": [
+            {
+              "type": "item",
+              "label": "Beginners' Guide",
+              "action": "win.help-url-beginners-guide",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Basic",
+              "action": "app.tutorial-basic",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Shapes",
+              "action": "app.tutorial-shapes",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Advanced",
+              "action": "app.tutorial-advanced",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Tracing",
+              "action": "app.tutorial-tracing",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Tracing Pixel Art",
+              "action": "app.tutorial-tracing-pixelart",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Calligraphy",
+              "action": "app.tutorial-calligraphy",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Inkscape: Interpolate",
+              "action": "app.tutorial-interpolate",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Elements of Design",
+              "action": "app.tutorial-design",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Tips and Tricks",
+              "action": "app.tutorial-tips",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "submenu",
+          "id": "learn-more",
+          "label": "Learn more",
+          "children": [
+            {
+              "type": "item",
+              "label": "Keys and Mouse Reference",
+              "action": "win.help-url-keys",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Command Line Options",
+              "action": "win.help-url-man",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "Extension Development Guide",
+              "action": "win.help-url-inkex",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "SVG 1.1 Specification",
+              "action": "win.help-url-svg11-spec",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "SVG 2 Specification",
+              "action": "win.help-url-svg2-spec",
+              "target": null
+            },
+            {
+              "type": "sep"
+            },
+            {
+              "type": "item",
+              "label": "FAQ",
+              "action": "win.help-url-faq",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Ask Us a Question",
+              "action": "win.help-url-ask-question",
+              "target": null
+            },
+            {
+              "type": "item",
+              "label": "Report a Bug",
+              "action": "win.help-url-report-bug",
+              "target": null
+            }
+          ]
+        },
+        {
+          "type": "sep"
+        },
+        {
+          "type": "item",
+          "label": "New in This Version",
+          "action": "win.help-url-release-notes",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "Donate",
+          "action": "win.help-url-donate",
+          "target": null
+        },
+        {
+          "type": "item",
+          "label": "About Inkscape",
+          "action": "app.about",
+          "target": null
+        }
+      ]
+    }
+  ]
+}

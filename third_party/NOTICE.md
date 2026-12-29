@@ -29,3 +29,12 @@ complete Inkscape binaries are GPL-3.0-or-later.
 
 `engine/shims/` is original glue so livarot can compile without GLib/glibmm.
 It is GPL-3.0-or-later like the rest of this repository.
+
+## Inkscape menus and default shortcuts
+
+Taken unchanged from Inkscape commit `4c39eccb3adaa568a8b535c4a522058c57405a65`:
+
+- `third_party/inkscape-share/menus.ui` — `share/ui/menus.ui`
+- `third_party/inkscape-share/inkscape.xml` — `share/keys/inkscape.xml`
+
+These files stay under Inkscape's GPL. The browser catalogs in `web/data/` are generated from them.

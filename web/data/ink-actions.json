@@ -1,0 +1,1752 @@
+{
+  "source": "src/actions/*.cpp via docs/PARITY.md",
+  "commit": "4c39eccb3adaa568a8b535c4a522058c57405a65",
+  "actionCount": 349,
+  "actions": [
+    {
+      "name": "about",
+      "label": "About Inkscape",
+      "shortcuts": ""
+    },
+    {
+      "name": "action-list",
+      "label": "List Actions",
+      "shortcuts": ""
+    },
+    {
+      "name": "active-document-file-name",
+      "label": "Active Document File Name",
+      "shortcuts": ""
+    },
+    {
+      "name": "active-window-end",
+      "label": "Active Window: End Call",
+      "shortcuts": ""
+    },
+    {
+      "name": "active-window-start",
+      "label": "Active Window: Start Call",
+      "shortcuts": ""
+    },
+    {
+      "name": "add-strokes-to-paths",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "all-clones-to-objects",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "all-objects-to-paths",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-command-palette",
+      "label": "Command Palette",
+      "shortcuts": "question"
+    },
+    {
+      "name": "canvas-display-mode-cycle",
+      "label": "Display Mode: Cycle",
+      "shortcuts": "<primary>5, <primary>KP_5"
+    },
+    {
+      "name": "canvas-display-mode-toggle",
+      "label": "Display Mode: Toggle",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-flip-horizontal",
+      "label": "Flip Horizontal",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-flip-reset",
+      "label": "Reset Flipping",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-flip-vertical",
+      "label": "Flip Vertical",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-absolute-degrees",
+      "label": "Rotate Absolute (Degrees)",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-absolute-radians",
+      "label": "Rotate Absolute (Radians)",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-ccw",
+      "label": "Rotate Counter-CW",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-cw",
+      "label": "Rotate Clockwise",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-relative-degrees",
+      "label": "Rotate Relative (Degrees)",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-relative-radians",
+      "label": "Rotate Relative (Radians)",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-rotate-reset",
+      "label": "Reset Rotation",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-transform-save",
+      "label": "Save Current View",
+      "shortcuts": "<alt>7, <alt>KP_7"
+    },
+    {
+      "name": "canvas-transform-toggle",
+      "label": "Toggle Last Saved View",
+      "shortcuts": "7, KP_7"
+    },
+    {
+      "name": "canvas-zoom-1-1",
+      "label": "Zoom 1:1",
+      "shortcuts": "1, KP_1"
+    },
+    {
+      "name": "canvas-zoom-1-2",
+      "label": "Zoom 1:2",
+      "shortcuts": "2, KP_2"
+    },
+    {
+      "name": "canvas-zoom-2-1",
+      "label": "Zoom 2:1",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-zoom-absolute",
+      "label": "Zoom Absolute",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-zoom-center-page",
+      "label": "Zoom Center Page",
+      "shortcuts": "<primary>4, <primary>KP_4"
+    },
+    {
+      "name": "canvas-zoom-drawing",
+      "label": "Zoom Drawing",
+      "shortcuts": "4, KP_4"
+    },
+    {
+      "name": "canvas-zoom-in",
+      "label": "Zoom In",
+      "shortcuts": "plus, equal, KP_Add"
+    },
+    {
+      "name": "canvas-zoom-next",
+      "label": "Zoom Next",
+      "shortcuts": "asciitilde, KP_9"
+    },
+    {
+      "name": "canvas-zoom-out",
+      "label": "Zoom Out",
+      "shortcuts": "minus, underscore, KP_Subtract"
+    },
+    {
+      "name": "canvas-zoom-page",
+      "label": "Zoom Page",
+      "shortcuts": "5, KP_5"
+    },
+    {
+      "name": "canvas-zoom-page-width",
+      "label": "Zoom Page Width",
+      "shortcuts": "6, <primary>e, KP_6"
+    },
+    {
+      "name": "canvas-zoom-prev",
+      "label": "Zoom Prev",
+      "shortcuts": "grave, KP_8"
+    },
+    {
+      "name": "canvas-zoom-relative",
+      "label": "Zoom Relative",
+      "shortcuts": ""
+    },
+    {
+      "name": "canvas-zoom-selection",
+      "label": "Zoom Selection",
+      "shortcuts": "3, KP_3"
+    },
+    {
+      "name": "chameleon-fill",
+      "label": "Chameleon Fill",
+      "shortcuts": ""
+    },
+    {
+      "name": "clip-to-page",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "clone",
+      "label": "Create Clone",
+      "shortcuts": "<alt>d"
+    },
+    {
+      "name": "clone-link",
+      "label": "Relink to Copied",
+      "shortcuts": ""
+    },
+    {
+      "name": "clone-link-lpe",
+      "label": "Clone original path (LPE)",
+      "shortcuts": ""
+    },
+    {
+      "name": "clone-unlink",
+      "label": "Unlink Clone",
+      "shortcuts": "<alt><shift>d"
+    },
+    {
+      "name": "clone-unlink-recursively",
+      "label": "Unlink Clones recursively",
+      "shortcuts": ""
+    },
+    {
+      "name": "copy",
+      "label": "Copy",
+      "shortcuts": "<primary>c, <primary>Insert"
+    },
+    {
+      "name": "create-guides-around-page",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "cut",
+      "label": "Cut",
+      "shortcuts": "<primary>x, <shift>Delete"
+    },
+    {
+      "name": "debug-info",
+      "label": "Debug Info",
+      "shortcuts": ""
+    },
+    {
+      "name": "delete",
+      "label": "Delete",
+      "shortcuts": "Delete, KP_Delete, BackSpace"
+    },
+    {
+      "name": "delete-all-guides",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "delete-selection",
+      "label": "Delete Items",
+      "shortcuts": ""
+    },
+    {
+      "name": "dialog-open",
+      "label": "",
+      "shortcuts": "<primary><shift>a, <primary><shift>d, <primary><shift>e, <primary><shift>f, <primary>f, <primary>ampersand, <primary><shift>7, <primary><shift>o, <primary><shift>l, <primary><shift>q, <primary><alt>k, <primary><shift>w, <primary><shift>y, <primary><shift>t, <alt><shift>b, <primary><shift>m, <primary><shift>h, <primary><shift>x"
+    },
+    {
+      "name": "dialog-toggle",
+      "label": "Toggle all dialogs",
+      "shortcuts": "F12"
+    },
+    {
+      "name": "document-cleanup",
+      "label": "Clean Up Document",
+      "shortcuts": ""
+    },
+    {
+      "name": "document-close",
+      "label": "Close",
+      "shortcuts": "<primary>w"
+    },
+    {
+      "name": "document-close-all",
+      "label": "Close All Documents",
+      "shortcuts": ""
+    },
+    {
+      "name": "document-dialog-templates",
+      "label": "New from Template",
+      "shortcuts": "<primary><alt>n"
+    },
+    {
+      "name": "document-import",
+      "label": "Import",
+      "shortcuts": "<primary>i"
+    },
+    {
+      "name": "document-new",
+      "label": "New",
+      "shortcuts": "<primary>n"
+    },
+    {
+      "name": "document-open",
+      "label": "Open File Dialog",
+      "shortcuts": "<primary>o"
+    },
+    {
+      "name": "document-print",
+      "label": "Print",
+      "shortcuts": "<primary>p"
+    },
+    {
+      "name": "document-revert",
+      "label": "Revert",
+      "shortcuts": ""
+    },
+    {
+      "name": "document-save",
+      "label": "Save",
+      "shortcuts": "<primary>s"
+    },
+    {
+      "name": "document-save-as",
+      "label": "Save As",
+      "shortcuts": "<primary><shift>s"
+    },
+    {
+      "name": "document-save-copy",
+      "label": "Save a Copy",
+      "shortcuts": "<primary><shift><alt>s"
+    },
+    {
+      "name": "document-save-template",
+      "label": "Save Template",
+      "shortcuts": ""
+    },
+    {
+      "name": "duplicate",
+      "label": "Duplicate",
+      "shortcuts": "<primary>d"
+    },
+    {
+      "name": "duplicate-transform",
+      "label": "Duplicate and Transform",
+      "shortcuts": "<primary><alt>d"
+    },
+    {
+      "name": "edit-remove-filter",
+      "label": "Remove Filters",
+      "shortcuts": ""
+    },
+    {
+      "name": "element-a-open-link",
+      "label": "Open link",
+      "shortcuts": ""
+    },
+    {
+      "name": "element-image-crop",
+      "label": "Crop image to clip",
+      "shortcuts": ""
+    },
+    {
+      "name": "element-image-edit",
+      "label": "Edit externally",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-area",
+      "label": "Enter string for export area, formatted like x0:y0:x1:y1",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-area-drawing",
+      "label": "Enter 1/0 for Yes/No to export drawing area",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-area-page",
+      "label": "Enter 1/0 for Yes/No to export page area",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-area-snap",
+      "label": "Enter 1/0 for Yes/No to snap the export area",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-background",
+      "label": "Enter string for background color, e.g. #ff007f or rgb(255, 0, 128)",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-background-opacity",
+      "label": "Enter number for background opacity, either between 0.0 and 1.0, or 1 up to 255",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-do",
+      "label": "Do Export",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-dpi",
+      "label": "Enter integer number for export DPI",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-filename",
+      "label": "Enter string for the file name",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-height",
+      "label": "Enter integer number for height",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-id",
+      "label": "Enter string for export ID",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-id-only",
+      "label": "Enter 1/0 for Yes/No to export only given ID",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-ignore-filters",
+      "label": "Enter 1/0 for Yes/No to export ignoring filters",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-latex",
+      "label": "Enter 1/0 for Yes/No to export to PDF and LaTeX",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-margin",
+      "label": "Enter integer number for margin",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-overwrite",
+      "label": "Enter 1/0 for Yes/No to overwrite exported file",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-page",
+      "label": "Enter string for page numbers e.g. '1', '1-3' or '2,4'",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-pdf-version",
+      "label": "Enter string for PDF Version, e.g. 2.0",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-plain-svg",
+      "label": "Enter 1/0 for Yes/No to export plain SVG",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-png-antialias",
+      "label": "Enter integer for PNG antialiasing level (0 (none) to 3 (best))",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-png-color-mode",
+      "label": "Enter string for PNG Color Mode, one of Gray_1/Gray_2/Gray_4/Gray_8/Gray_16/RGB_8/RGB_16/GrayAlpha_8/GrayAlpha_16/RGBA_8/RGBA_16",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-png-compression",
+      "label": "Enter integer for PNG compression level (0 (none) to 9 (max))",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-png-use-dithering",
+      "label": "Enter 1/0 for Yes/No to use dithering",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-ps-level",
+      "label": "Enter integer number 2 or 3 for PS Level",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-text-to-path",
+      "label": "Enter 1/0 for Yes/No to convert text to path on export",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-type",
+      "label": "Enter string for the file type",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-use-hints",
+      "label": "Enter 1/0 for Yes/No to use export hints from document",
+      "shortcuts": ""
+    },
+    {
+      "name": "export-width",
+      "label": "Enter integer number for width",
+      "shortcuts": ""
+    },
+    {
+      "name": "file-close",
+      "label": "File Close",
+      "shortcuts": ""
+    },
+    {
+      "name": "file-new",
+      "label": "Enter file name",
+      "shortcuts": ""
+    },
+    {
+      "name": "file-open",
+      "label": "Enter file name",
+      "shortcuts": ""
+    },
+    {
+      "name": "file-open-window",
+      "label": "Enter file name",
+      "shortcuts": ""
+    },
+    {
+      "name": "file-rebase",
+      "label": "File Contents Replace",
+      "shortcuts": ""
+    },
+    {
+      "name": "fit-canvas-to-drawing",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "fit-canvas-to-selection",
+      "label": "Fit Page to Selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-ask-question",
+      "label": "Ask Us a Question",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-beginners-guide",
+      "label": "Beginners' Guide",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-donate",
+      "label": "Donate",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-faq",
+      "label": "FAQ",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-inkex",
+      "label": "Extension Development Guide",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-keys",
+      "label": "Keys and Mouse Reference",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-man",
+      "label": "Command Line Options",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-manual",
+      "label": "Inkscape Manual",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-release-notes",
+      "label": "New in This Version",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-report-bug",
+      "label": "Report a Bug",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-svg11-spec",
+      "label": "SVG 1.1 Specification",
+      "shortcuts": ""
+    },
+    {
+      "name": "help-url-svg2-spec",
+      "label": "SVG 2 Specification",
+      "shortcuts": ""
+    },
+    {
+      "name": "inkscape-version",
+      "label": "Inkscape Version",
+      "shortcuts": "<Shift>v"
+    },
+    {
+      "name": "insert-bounding-boxes",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "insert-hatch-polyfill",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "insert-mesh-polyfill",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "insert-path-data",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "insert-text-fallback",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "last-effect",
+      "label": "Previous Extension",
+      "shortcuts": "<alt>q"
+    },
+    {
+      "name": "last-effect-pref",
+      "label": "Previous Extension Settings",
+      "shortcuts": "<shift><alt>q"
+    },
+    {
+      "name": "layer-bottom",
+      "label": "Layer to Bottom",
+      "shortcuts": "<primary><shift>End, <primary><shift>KP_End"
+    },
+    {
+      "name": "layer-delete",
+      "label": "Delete Current Layer",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-duplicate",
+      "label": "Duplicate Current Layer",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-from-group",
+      "label": "Layer from Group",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-hide-all",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-hide-toggle",
+      "label": "Show/Hide Current Layer",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-hide-toggle-others",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-lock-all",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-lock-toggle",
+      "label": "Lock/Unlock Current Layer",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-lock-toggle-others",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-lower",
+      "label": "Lower Layer",
+      "shortcuts": "<primary><shift>Page_Down, <primary><shift>KP_Page_Down"
+    },
+    {
+      "name": "layer-new",
+      "label": "Add Layer",
+      "shortcuts": "<primary><shift>n"
+    },
+    {
+      "name": "layer-new-above",
+      "label": "Add Layer Above",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-next",
+      "label": "Switch to Layer Below",
+      "shortcuts": "<primary>Page_Down, <primary>KP_Page_Down"
+    },
+    {
+      "name": "layer-previous",
+      "label": "Switch to Layer Above",
+      "shortcuts": "<primary>Page_Up, <primary>KP_Page_Up"
+    },
+    {
+      "name": "layer-raise",
+      "label": "Raise Layer",
+      "shortcuts": "<primary><shift>Page_Up, <primary><shift>KP_Page_Up"
+    },
+    {
+      "name": "layer-rename",
+      "label": "Rename Layer",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-to-group",
+      "label": "Layer to Group",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-top",
+      "label": "Layer to Top",
+      "shortcuts": "<primary><shift>Home, <primary><shift>KP_Home"
+    },
+    {
+      "name": "layer-unhide-all",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "layer-unlock-all",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "list-input-types",
+      "label": "List Input File Extensions",
+      "shortcuts": ""
+    },
+    {
+      "name": "no-convert-baseline",
+      "label": "No Import Baseline Conversion",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-align-horizontal",
+      "label": "Align nodes horizontally",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-align-vertical",
+      "label": "Align nodes vertically",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-distribute-horizontal",
+      "label": "Distribute nodes horizontally",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-distribute-vertical",
+      "label": "Distribute nodes vertically",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-break",
+      "label": "Nodes break",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-delete",
+      "label": "Nodes delete",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-insert",
+      "label": "Nodes insert",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-insert-bottom",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-insert-left",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-insert-right",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-insert-top",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-join",
+      "label": "Nodes join",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-to-auto",
+      "label": "Nodes to auto",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-to-cusp",
+      "label": "Nodes to cusp",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-to-smooth",
+      "label": "Nodes to smooth",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-nodes-to-symmetric",
+      "label": "Nodes to symmetrical",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-segments-delete",
+      "label": "Segments break",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-segments-join",
+      "label": "Segments join",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-segments-to-curves",
+      "label": "Segments to curves",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-segments-to-lines",
+      "label": "Segments to lines",
+      "shortcuts": ""
+    },
+    {
+      "name": "node-simplify",
+      "label": "Simplify path",
+      "shortcuts": ""
+    },
+    {
+      "name": "normalize-all-paths",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-add-corners-lpe",
+      "label": "Add Corners LPE",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-align",
+      "label": "Enter anchor<space>alignment<space>optional second alignment. Possible anchors: last, first, biggest, smallest, page, drawing, selection, pref; possible alignments: left, hcenter, right, top, vcenter, bottom.",
+      "shortcuts": "<primary><alt>1, <primary><alt>KP_1, <primary><alt>2, <primary><alt>KP_2, <primary><alt>4, <primary><alt>KP_4, <primary><alt>5, <primary><alt>KP_5, <primary><alt>6, <primary><alt>KP_6, <primary><alt>7, <primary><alt>KP_7, <primary><alt>8, <primary><alt>KP_8"
+    },
+    {
+      "name": "object-align-text",
+      "label": "Align text objects",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-distribute",
+      "label": "Enter distribution type. Possible values: left, hcenter, right, top, vcenter, bottom, hgap, vgap.",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-distribute-text",
+      "label": "Distribute text objects",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-flip-horizontal",
+      "label": "Flip Object Horizontally",
+      "shortcuts": "h"
+    },
+    {
+      "name": "object-flip-vertical",
+      "label": "Flip Object Vertically",
+      "shortcuts": "v"
+    },
+    {
+      "name": "object-get-attribute",
+      "label": "Get Attribute",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-get-property",
+      "label": "Get Property",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-rearrange",
+      "label": "Enter arrange method. Possible values: graph, exchange, exchangez, rotate, randomize, unclump.",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-release-clip",
+      "label": "Release Object Clipping",
+      "shortcuts": "<alt>m"
+    },
+    {
+      "name": "object-release-mask",
+      "label": "Release Object Mask",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-remove-attribute",
+      "label": "Remove Attribute",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-remove-overlaps",
+      "label": "Enter two comma-separated numbers: horizontal,vertical",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-remove-property",
+      "label": "Remove Property",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-rotate-90-ccw",
+      "label": "Rotate Object 90\u00b0 CCW",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-rotate-90-cw",
+      "label": "Rotate Object 90\u00b0",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-set-attribute",
+      "label": "Enter comma-separated string for attribute name, attribute value",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-set-clip",
+      "label": "Set Object Clipping",
+      "shortcuts": "<primary>m"
+    },
+    {
+      "name": "object-set-clip-group",
+      "label": "Set Object Clipping Group",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-set-inverse-clip",
+      "label": "Set Object Inverse Clipping",
+      "shortcuts": "<primary><alt>m"
+    },
+    {
+      "name": "object-set-inverse-mask",
+      "label": "Set Object Inverse Mask",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-set-mask",
+      "label": "Set Object Mask",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-set-property",
+      "label": "Enter comma-separated string for property name, property value",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-star-turn-upright",
+      "label": "Turn Stars/Polygons Upright",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-stroke-to-path",
+      "label": "Stroke to Path",
+      "shortcuts": "<primary><alt>c"
+    },
+    {
+      "name": "object-to-guides",
+      "label": "Objects to Guides",
+      "shortcuts": "<shift>g"
+    },
+    {
+      "name": "object-to-marker",
+      "label": "Objects to Marker",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-to-path",
+      "label": "Object to Path",
+      "shortcuts": "<primary><shift>c"
+    },
+    {
+      "name": "object-to-pattern",
+      "label": "Objects to Pattern",
+      "shortcuts": "<alt>i"
+    },
+    {
+      "name": "object-trace",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "object-unlink-clones",
+      "label": "Unlink Clones",
+      "shortcuts": ""
+    },
+    {
+      "name": "page-delete",
+      "label": "Delete Page",
+      "shortcuts": ""
+    },
+    {
+      "name": "page-duplicate",
+      "label": "Duplicate Page",
+      "shortcuts": ""
+    },
+    {
+      "name": "page-fit-to-selection",
+      "label": "Resize Page to Selection",
+      "shortcuts": "<primary><shift>r"
+    },
+    {
+      "name": "page-move-backward",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "page-move-forward",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "page-new",
+      "label": "New Page",
+      "shortcuts": ""
+    },
+    {
+      "name": "page-rotate",
+      "label": "Enter number of 90-degree rotation steps",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste",
+      "label": "Paste",
+      "shortcuts": "<primary>v, <shift>Insert"
+    },
+    {
+      "name": "paste-height",
+      "label": "Paste Height",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste-height-separately",
+      "label": "Paste Height Separately",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste-in-place",
+      "label": "Paste In Place",
+      "shortcuts": "<primary><alt>v"
+    },
+    {
+      "name": "paste-on-page",
+      "label": "Paste On Page",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste-path-effect",
+      "label": "Paste Path Effect",
+      "shortcuts": "ampersand, <primary>7"
+    },
+    {
+      "name": "paste-size",
+      "label": "Paste Size",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste-size-separately",
+      "label": "Paste Size Separately",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste-style",
+      "label": "Paste Style",
+      "shortcuts": "<primary><shift>v"
+    },
+    {
+      "name": "paste-width",
+      "label": "Paste Width",
+      "shortcuts": ""
+    },
+    {
+      "name": "paste-width-separately",
+      "label": "Paste Width Separately",
+      "shortcuts": ""
+    },
+    {
+      "name": "path-break-apart",
+      "label": "Break Apart",
+      "shortcuts": "<primary><shift>k"
+    },
+    {
+      "name": "path-combine",
+      "label": "Combine",
+      "shortcuts": "<primary>k"
+    },
+    {
+      "name": "path-cut",
+      "label": "Cut Path",
+      "shortcuts": "<primary><alt>slash, <primary><alt><shift>slash"
+    },
+    {
+      "name": "path-difference",
+      "label": "Difference",
+      "shortcuts": "<primary>minus, <primary><shift>minus, <primary>underscore, <primary><shift>underscore, <primary>KP_Subtract"
+    },
+    {
+      "name": "path-division",
+      "label": "Division",
+      "shortcuts": "<primary>slash, <primary><shift>slash, <primary>KP_Divide"
+    },
+    {
+      "name": "path-effect-parameter-next",
+      "label": "Next path effect parameter",
+      "shortcuts": "<alt><shift>7"
+    },
+    {
+      "name": "path-exclusion",
+      "label": "Exclusion",
+      "shortcuts": "<primary>asciicircum, <primary><shift>asciicircum"
+    },
+    {
+      "name": "path-fill-between-paths",
+      "label": "Fill between paths",
+      "shortcuts": ""
+    },
+    {
+      "name": "path-flatten",
+      "label": "",
+      "shortcuts": "<shift>f"
+    },
+    {
+      "name": "path-fracture",
+      "label": "Fracture",
+      "shortcuts": "<shift><alt>f"
+    },
+    {
+      "name": "path-inset",
+      "label": "Inset",
+      "shortcuts": "<primary>parenleft, <primary><shift>parenleft, <primary>9, <primary><shift>9"
+    },
+    {
+      "name": "path-inset-screen",
+      "label": "Inset Screen",
+      "shortcuts": "<alt>parenleft, <primary><alt>parenleft"
+    },
+    {
+      "name": "path-intersection",
+      "label": "Intersection",
+      "shortcuts": "<primary>asterisk, <primary><shift>asterisk, <primary>KP_Multiply"
+    },
+    {
+      "name": "path-offset",
+      "label": "Offset",
+      "shortcuts": "<primary>parenright, <primary><shift>parenright, <primary>0, <primary><shift>0"
+    },
+    {
+      "name": "path-offset-dynamic",
+      "label": "Dynamic Offset",
+      "shortcuts": "<primary>j"
+    },
+    {
+      "name": "path-offset-linked",
+      "label": "Linked Offset",
+      "shortcuts": "<primary><alt>j"
+    },
+    {
+      "name": "path-offset-screen",
+      "label": "Offset Screen",
+      "shortcuts": "<alt>parenright, <primary><alt>parenright"
+    },
+    {
+      "name": "path-reverse",
+      "label": "Reverse",
+      "shortcuts": ""
+    },
+    {
+      "name": "path-simplify",
+      "label": "Simplify",
+      "shortcuts": "<primary>l"
+    },
+    {
+      "name": "path-split",
+      "label": "Split Apart",
+      "shortcuts": "<primary><shift><alt>k"
+    },
+    {
+      "name": "path-union",
+      "label": "Union",
+      "shortcuts": "<primary>plus, <primary><shift>plus, <primary>KP_Add"
+    },
+    {
+      "name": "pattern-to-object",
+      "label": "Pattern to Objects",
+      "shortcuts": "<alt><shift>i"
+    },
+    {
+      "name": "preferences",
+      "label": "Open Preferences",
+      "shortcuts": "<primary><shift>p, <Meta>comma"
+    },
+    {
+      "name": "prune-inkscape-namespaces",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "prune-proprietary-namespaces",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "query-all",
+      "label": "Query All",
+      "shortcuts": ""
+    },
+    {
+      "name": "query-height",
+      "label": "Query Height",
+      "shortcuts": ""
+    },
+    {
+      "name": "query-pages",
+      "label": "Query Pages",
+      "shortcuts": ""
+    },
+    {
+      "name": "query-width",
+      "label": "Query Width",
+      "shortcuts": ""
+    },
+    {
+      "name": "query-x",
+      "label": "Query X",
+      "shortcuts": ""
+    },
+    {
+      "name": "query-y",
+      "label": "Query Y",
+      "shortcuts": ""
+    },
+    {
+      "name": "quit",
+      "label": "Quit",
+      "shortcuts": "<primary>q"
+    },
+    {
+      "name": "quit-immediate",
+      "label": "Quit Immediately",
+      "shortcuts": ""
+    },
+    {
+      "name": "redo",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "refresh-user-extensions",
+      "label": "Refresh User Extensions",
+      "shortcuts": ""
+    },
+    {
+      "name": "remove-all-transforms",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "remove-marker-context-paint",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "remove-path-effect",
+      "label": "Remove Path Effect",
+      "shortcuts": ""
+    },
+    {
+      "name": "reverse-auto-start-markers",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "save-preferences",
+      "label": "Save preferences",
+      "shortcuts": ""
+    },
+    {
+      "name": "select-all",
+      "label": "Select All Objects",
+      "shortcuts": "<primary>a"
+    },
+    {
+      "name": "select-all-layers",
+      "label": "Select All in All Layers",
+      "shortcuts": "<primary><alt>a"
+    },
+    {
+      "name": "select-clear",
+      "label": "Clear Selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "select-invert",
+      "label": "Invert Selection",
+      "shortcuts": "exclam, <shift>exclam"
+    },
+    {
+      "name": "select-invert-all",
+      "label": "Invert in All Layers",
+      "shortcuts": "<alt>exclam, <shift><alt>exclam"
+    },
+    {
+      "name": "select-list",
+      "label": "List Selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "select-none",
+      "label": "Deselect",
+      "shortcuts": "Escape"
+    },
+    {
+      "name": "select-original",
+      "label": "Select Original",
+      "shortcuts": "<shift>d"
+    },
+    {
+      "name": "select-same-fill",
+      "label": "Fill Color",
+      "shortcuts": ""
+    },
+    {
+      "name": "select-same-fill-and-stroke",
+      "label": "Fill and Stroke",
+      "shortcuts": ""
+    },
+    {
+      "name": "select-same-object-type",
+      "label": "Object Type",
+      "shortcuts": "<shift><alt>a"
+    },
+    {
+      "name": "select-same-stroke-color",
+      "label": "Stroke Color",
+      "shortcuts": ""
+    },
+    {
+      "name": "select-same-stroke-style",
+      "label": "Stroke Style",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-bottom",
+      "label": "Lower to Bottom",
+      "shortcuts": "End, KP_End"
+    },
+    {
+      "name": "selection-group",
+      "label": "",
+      "shortcuts": "<primary>g, <primary><shift>u"
+    },
+    {
+      "name": "selection-group-enter",
+      "label": "Enter Group",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-group-exit",
+      "label": "Exit Group",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-hide",
+      "label": "Hide selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-link",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-lock",
+      "label": "Lock selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-lower",
+      "label": "Lower",
+      "shortcuts": "Page_Down, KP_Page_Down"
+    },
+    {
+      "name": "selection-make-bitmap-copy",
+      "label": "Make a Bitmap Copy",
+      "shortcuts": "<alt>b"
+    },
+    {
+      "name": "selection-move-to-layer",
+      "label": "Move Selection to Layer...",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-move-to-layer-above",
+      "label": "Move Selection to Layer Above",
+      "shortcuts": "<shift>Page_Up, <shift>KP_Page_Up"
+    },
+    {
+      "name": "selection-move-to-layer-below",
+      "label": "Move Selection to Layer Below",
+      "shortcuts": "<shift>Page_Down, <shift>KP_Page_Down"
+    },
+    {
+      "name": "selection-raise",
+      "label": "Raise",
+      "shortcuts": "Page_Up, KP_Page_Up"
+    },
+    {
+      "name": "selection-stack-down",
+      "label": "Move down the Stack",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-stack-up",
+      "label": "Move up the Stack",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-top",
+      "label": "Raise to Top",
+      "shortcuts": "Home, KP_Home"
+    },
+    {
+      "name": "selection-ungroup",
+      "label": "Ungroup",
+      "shortcuts": "<primary><shift>g, <primary>u"
+    },
+    {
+      "name": "selection-ungroup-pop",
+      "label": "Pop Selected Objects out of Group",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-unhide",
+      "label": "Unhide selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-unhide-below",
+      "label": "Unhide descendents",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-unlock",
+      "label": "Unlock selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "selection-unlock-below",
+      "label": "Unlock descendents",
+      "shortcuts": ""
+    },
+    {
+      "name": "set-inkscape-version",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "set-svg-version-1",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "set-svg-version-2",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "swap-fill-and-stroke",
+      "label": "Swap fill and stroke",
+      "shortcuts": "<Shift>x"
+    },
+    {
+      "name": "system-data-directory",
+      "label": "System Directory",
+      "shortcuts": ""
+    },
+    {
+      "name": "tab-next",
+      "label": "Next Tab",
+      "shortcuts": "<ctrl>Tab"
+    },
+    {
+      "name": "tab-previous",
+      "label": "Previous Tab",
+      "shortcuts": "<ctrl><shift>Tab"
+    },
+    {
+      "name": "text-convert-to-glyphs",
+      "label": "Convert to Glyphs",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-convert-to-regular",
+      "label": "Convert to Text",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-flow-into-frame",
+      "label": "Flow into Frame",
+      "shortcuts": "<alt>w"
+    },
+    {
+      "name": "text-flow-subtract-frame",
+      "label": "Set Subtraction Frames",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-put-on-path",
+      "label": "Put on Path",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-remove-from-path",
+      "label": "Remove from Path",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-select-by-font",
+      "label": "Select text by Font",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-unflow",
+      "label": "Unflow",
+      "shortcuts": "<alt><shift>w"
+    },
+    {
+      "name": "text-unflow-and-keep-shape",
+      "label": "Unflow and Keep Shape",
+      "shortcuts": ""
+    },
+    {
+      "name": "text-unkern",
+      "label": "Remove Manual Kerns",
+      "shortcuts": ""
+    },
+    {
+      "name": "transform-grow",
+      "label": "Enter positive or negative number to grow/shrink selection",
+      "shortcuts": ""
+    },
+    {
+      "name": "transform-grow-screen",
+      "label": "Enter positive or negative number to grow or shrink selection relative to zoom level",
+      "shortcuts": "<alt>period, <alt>greater, <alt>comma, <alt>less"
+    },
+    {
+      "name": "transform-grow-step",
+      "label": "Enter positive or negative number to grow or shrink selection relative to preference step value",
+      "shortcuts": "period, greater, comma, less"
+    },
+    {
+      "name": "transform-reapply",
+      "label": "Reapply Transforms",
+      "shortcuts": "<primary><alt>t"
+    },
+    {
+      "name": "transform-remove",
+      "label": "Remove Transforms",
+      "shortcuts": "<shift><alt>t"
+    },
+    {
+      "name": "transform-rotate",
+      "label": "Enter angle (in degrees) for clockwise rotation",
+      "shortcuts": "<primary>bracketright, <primary>bracketleft"
+    },
+    {
+      "name": "transform-rotate-screen",
+      "label": "Rotate Screen",
+      "shortcuts": "<alt>bracketright, <alt>bracketleft"
+    },
+    {
+      "name": "transform-rotate-step",
+      "label": "Rotate Step",
+      "shortcuts": "bracketright, bracketleft"
+    },
+    {
+      "name": "transform-scale",
+      "label": "Enter scaling factor, e.g. 1.5",
+      "shortcuts": "<primary>period, <primary>greater, <primary>comma, <primary>less"
+    },
+    {
+      "name": "transform-translate",
+      "label": "Enter two comma-separated numbers, e.g. 50,-2.5",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-advanced",
+      "label": "Inkscape: Advanced",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-basic",
+      "label": "Inkscape: Basic",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-calligraphy",
+      "label": "Inkscape: Calligraphy",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-design",
+      "label": "Elements of Design",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-interpolate",
+      "label": "Inkscape: Interpolate",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-shapes",
+      "label": "Inkscape: Shapes",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-tips",
+      "label": "Tips and Tricks",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-tracing",
+      "label": "Inkscape: Tracing",
+      "shortcuts": ""
+    },
+    {
+      "name": "tutorial-tracing-pixelart",
+      "label": "Inkscape: Tracing Pixel Art",
+      "shortcuts": ""
+    },
+    {
+      "name": "undo",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "unhide-all",
+      "label": "Unhide All",
+      "shortcuts": ""
+    },
+    {
+      "name": "unlock-all",
+      "label": "Unlock All",
+      "shortcuts": ""
+    },
+    {
+      "name": "user-data-directory",
+      "label": "User Directory",
+      "shortcuts": ""
+    },
+    {
+      "name": "vacuum-defs",
+      "label": "",
+      "shortcuts": ""
+    },
+    {
+      "name": "view-focus-toggle",
+      "label": "Focus Mode",
+      "shortcuts": "<shift>F11"
+    },
+    {
+      "name": "view-full-screen-focus",
+      "label": "Fullscreen & Focus Mode",
+      "shortcuts": "<primary>F11"
+    },
+    {
+      "name": "view-fullscreen",
+      "label": "Fullscreen",
+      "shortcuts": "F11, <ctrl><meta>f"
+    },
+    {
+      "name": "window-close",
+      "label": "Window Close",
+      "shortcuts": ""
+    },
+    {
+      "name": "window-crash",
+      "label": "Force Crash",
+      "shortcuts": ""
+    },
+    {
+      "name": "window-new",
+      "label": "Duplicate Window",
+      "shortcuts": ""
+    },
+    {
+      "name": "window-next",
+      "label": "Next Window",
+      "shortcuts": "<meta>grave"
+    },
+    {
+      "name": "window-open",
+      "label": "Window Open",
+      "shortcuts": ""
+    },
+    {
+      "name": "window-previous",
+      "label": "Previous Window",
+      "shortcuts": ""
+    },
+    {
+      "name": "window-query-geometry",
+      "label": "Window Query Geometry",
+      "shortcuts": ""
+    },
+    {
+      "name": "window-set-geometry",
+      "label": "Window Set Geometry",
+      "shortcuts": ""
+    }
+  ]
+}

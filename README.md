@@ -60,9 +60,12 @@ A sample file is in `web/samples/two-rects.svg`. Use **Open** to load it.
 - Tool keys match Inkscape where this build can: **S** Select, **R** Rectangle, **E** Ellipse, **B** Pen, **P** Pencil, **T** Text, **Z** Zoom.
 - The node tool lets you drag path points.
 - **Undo** is Ctrl+Z. **Duplicate** is Ctrl+D. **Group** is Ctrl+G.
+- The menus now list every Inkscape menu item, including submenus such as **Edit → Paste Options** and **View → Zoom**. Gray items are listed, but that command is not ready yet.
+- Press **?** to open the command palette and search for an action.
 - Drag a dialog tab off the right dock to float it. Drag the floating window back onto the dock to attach it.
 - Use the icon strip on the far right, or the **Object** menu, to open dialogs such as Align and Distribute, Transform, and XML Editor.
 - **F12** hides or shows the dialogs.
+- **1** zooms to 1:1. **3** zooms to the selection. **H** flips the selection left-right. **V** flips it up-down.
 - Click a colour on the bottom palette to set fill. Shift-click sets stroke.
 - **View → Reset Window Layout** puts the docks back to the starting arrangement.
 - The status line at the bottom says whether the page is using WebGPU or WebGL2.
@@ -85,6 +88,12 @@ bash scripts/build-wasm.sh
 Path Union, Difference, and Intersection use Inkscape's livarot boolean code and lib2geom, compiled to WebAssembly. The document engine and web screens are new code written for this project. The window layout copies Inkscape's docks and floating dialogs in the browser. Desktop Inkscape's GTK windows are not used.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the plan, [`docs/PARITY.md`](docs/PARITY.md) for the Inkscape checklist and current match counts, [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) for measured timings, and [`third_party/NOTICE.md`](third_party/NOTICE.md) for the vendored Inkscape files.
+
+To check the menu and shortcut lists:
+
+```bash
+python3 tests/test_menus_shortcuts.py
+```
 
 ## License
 
