@@ -445,18 +445,73 @@
       return ((ed.state() && ed.state().selection) || []).length;
     }
 
-    async function onDblClick(p) {
+    async function enterGroup() {
       const selected = ed.selectedObjects();
-      if (!selected.length) return false;
       const obj = selected[0];
-      if (obj.type === "group" || obj.type === "layer") {
-        await InkEngine.call("clearSelection");
+      if (!obj || obj.type !== "group") {
+        ed.setStatus("Selected object is not a group. Cannot enter.");
+        return false;
+      }
+      await InkEngine.call("setCurrentLayer", obj.id);
+      await InkEngine.call("clearSelection");
+      await ed.syncFromEngine();
+      ed.setStatus("Entered group " + (obj.label || obj.id) + ". Ctrl+Backspace leaves the group.");
+      return true;
+    }
+
+    async function exitGroup() {
+      const current = ed.scene.currentLayer;
+      const parent = current ? ed.scene.parentOf(current) : null;
+      if (!parent) return false;
+      if (parent.type === "layer" || parent.type === "group") {
+        await InkEngine.call("setCurrentLayer", parent.id);
+        if (ed.scene.find(current) && ed.scene.find(current).type === "group") {
+          await InkEngine.call("select", current, 0);
+        } else {
+          await InkEngine.call("clearSelection");
+        }
         await ed.syncFromEngine();
-        ed.setStatus("Entered group. Ctrl+Backspace leaves the group.");
+        ed.setStatus("Left group.");
+        return true;
+      }
+      return false;
+    }
+
+    async function onDblClick(p) {
+      const hit = ed.preciseHit(p.x, p.y);
+      if (!hit) {
+        await exitGroup();
+        return true;
+      }
+      const selected = ed.selectedObjects();
+      const obj = selected[0] || ed.scene.find(hit);
+      if (obj && obj.type === "group") {
+        await InkEngine.call("select", obj.id, 0);
+        await enterGroup();
         return true;
       }
       await ed.setTool("node");
       return true;
+    }
+
+    async function cycleAt(p, deltaY, add) {
+      const hits = [];
+      const items = ed.scene.queryBox(p.x, p.y, p.x, p.y);
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i];
+        const box = item.box;
+        if (p.x < box.x0 || p.x > box.x1 || p.y < box.y0 || p.y > box.y1) continue;
+        const id = ed.scene.selectableId(item.id, ed.scene.currentLayer, false);
+        if (id && !hits.includes(id)) hits.push(id);
+      }
+      if (!hits.length) return;
+      const selected = (ed.state() && ed.state().selection) || [];
+      let idx = hits.indexOf(selected[0]);
+      if (idx < 0) idx = deltaY < 0 ? -1 : 0;
+      idx = (idx + (deltaY < 0 ? 1 : -1) + hits.length) % hits.length;
+      await InkEngine.call("select", hits[idx], add ? 1 : 0);
+      state.mode = "scale";
+      await ed.syncFromEngine();
     }
 
     async function cycle(dir) {
@@ -519,6 +574,7 @@
 
     global.InkSelect = {
       draw, onDown, onMove, onUp, onDblClick, refreshToolbar, state, stamp, itemsInBox, geomBox,
+      enterGroup, exitGroup, cycleAt,
     };
     refreshToolbar();
   });
