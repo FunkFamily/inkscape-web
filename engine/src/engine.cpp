@@ -349,6 +349,59 @@ std::string write_path(Geom::PathVector const &pv)
     return writer.str();
 }
 
+std::string write_path_inkscape_bool(Geom::PathVector const &pv)
+{
+    std::ostringstream os;
+    bool first_path = true;
+    for (auto const &path : pv) {
+        if (path.empty()) continue;
+        if (!first_path) os << " ";
+        first_path = false;
+        bool only_lines = true;
+        for (auto const &curve : path) {
+            if (!dynamic_cast<Geom::LineSegment const *>(&curve)) {
+                only_lines = false;
+                break;
+            }
+        }
+        if (!only_lines) {
+            Geom::SVGPathWriter writer;
+            writer.setUseShorthands(false);
+            Geom::PathVector one;
+            one.push_back(path);
+            writer.feed(one);
+            os << writer.str();
+            continue;
+        }
+        Geom::Point start = path.initialPoint();
+        os << "M " << fmt_num(start[0]) << " " << fmt_num(start[1]);
+        for (auto const &curve : path) {
+            Geom::Point p = curve.finalPoint();
+            os << " L " << fmt_num(p[0]) << " " << fmt_num(p[1]);
+        }
+        if (path.closed()) {
+            Geom::Point last = path.finalPoint();
+            if (Geom::distance(last, start) > 1e-9) {
+                os << " L " << fmt_num(start[0]) << " " << fmt_num(start[1]);
+            }
+            os << " z";
+        }
+    }
+    std::string out = os.str();
+    if (!out.empty() && out.back() != ' ') out.push_back(' ');
+    return out;
+}
+
+std::string rect_path_inkscape(double x, double y, double w, double h)
+{
+    std::ostringstream os;
+    os << "M " << fmt_num(x) << "," << fmt_num(y)
+       << " H " << fmt_num(x + w)
+       << " V " << fmt_num(y + h)
+       << " H " << fmt_num(x) << " Z";
+    return os.str();
+}
+
 std::vector<PathNode> path_to_nodes(const std::string &d)
 {
     std::vector<PathNode> nodes;
@@ -445,8 +498,8 @@ void read_style(Style &style, XmlNode const &node)
 std::string style_to_css(Style const &s)
 {
     std::ostringstream os;
-    os << "fill:" << s.fill << ";stroke:" << s.stroke << ";stroke-width:" << fmt_num(s.stroke_width)
-       << ";opacity:" << fmt_num(s.opacity);
+    os << "fill:" << s.fill << ";stroke:" << s.stroke << ";stroke-width:" << fmt_num(s.stroke_width);
+    if (s.opacity < 0.999999) os << ";opacity:" << fmt_num(s.opacity);
     if (s.fill_rule != "nonzero") os << ";fill-rule:" << s.fill_rule;
     return os.str();
 }
@@ -1571,7 +1624,8 @@ int ink_engine_set_text(void *engine, const char *text)
 static void convert_object_to_path(Object &o)
 {
     if (o.type == "path" || o.type == "layer" || o.type == "group" || o.type == "raw" || o.type == "text") return;
-    o.d = object_path_d(o);
+    if (o.type == "rect" && o.rx <= 0 && o.ry <= 0) o.d = rect_path_inkscape(o.x, o.y, o.w, o.h);
+    else o.d = object_path_d(o);
     o.type = "path";
 }
 
@@ -1637,9 +1691,28 @@ int ink_engine_boolean(void *engine, const char *op)
     };
 
     e->push_undo();
-    Geom::PathVector acc = world_pv(*items.front().obj);
-    FillRule fr = items.front().obj->style.fill_rule == "evenodd" ? fill_oddEven : fill_nonZero;
-    for (size_t i = 1; i < items.size(); ++i) {
+    // Inkscape Difference subtracts the top object from the bottom object.
+    // Livarot's difference is ordered the other way, so start from the top for that op.
+    size_t start = (bop == bool_op_diff) ? items.size() - 1 : 0;
+    Geom::PathVector acc = world_pv(*items[start].obj);
+    FillRule fr = items[start].obj->style.fill_rule == "evenodd" ? fill_oddEven : fill_nonZero;
+    if (bop == bool_op_diff) {
+        for (size_t i = items.size() - 1; i-- > 0;) {
+            Geom::PathVector next = world_pv(*items[i].obj);
+            FillRule frb = items[i].obj->style.fill_rule == "evenodd" ? fill_oddEven : fill_nonZero;
+            try {
+                acc = sp_pathvector_boolop(acc, next, bop, fr, frb);
+            } catch (std::exception const &ex) {
+                e->error = std::string("boolean operation failed: ") + ex.what();
+                e->restore_capture(e->group_before);
+                return 0;
+            } catch (...) {
+                e->error = "boolean operation failed";
+                e->restore_capture(e->group_before);
+                return 0;
+            }
+        }
+    } else for (size_t i = 1; i < items.size(); ++i) {
         Geom::PathVector next = world_pv(*items[i].obj);
         FillRule frb = items[i].obj->style.fill_rule == "evenodd" ? fill_oddEven : fill_nonZero;
         try {
@@ -1655,22 +1728,42 @@ int ink_engine_boolean(void *engine, const char *op)
         }
     }
 
-    Style style = items.back().obj->style;
-    std::string keep_layer_parent;
-    // Place result in the top object's parent list.
-    std::string top_id = items.back().id;
+    // Inkscape keeps the bottom object's id and style, and writes absolute line commands.
+    Style style = items.front().obj->style;
+    if (bop == bool_op_cut) style.fill = "none";
+    std::string keep_id = items.front().id;
+    auto *list = parent_list(e->doc.layers, keep_id);
+    int insert_at = list ? index_of(*list, keep_id) : -1;
     for (auto const &item : items) remove_in(e->doc.layers, item.id);
+    if (!list) list = &e->current_layer()->children;
+    if (insert_at < 0 || insert_at > static_cast<int>(list->size())) insert_at = static_cast<int>(list->size());
 
-    Object result;
-    result.id = e->new_id("path");
-    result.type = "path";
-    result.d = write_path(acc);
-    result.style = style;
-    e->current_layer()->children.push_back(result);
-    e->doc.selection = {result.id};
+    auto emit_path = [&](std::string const &id, Geom::PathVector const &pv, Style const &st) {
+        Object result;
+        result.id = id;
+        result.type = "path";
+        result.d = write_path_inkscape_bool(pv);
+        result.style = st;
+        list->insert(list->begin() + insert_at, result);
+        insert_at++;
+        return result.id;
+    };
+
+    std::vector<std::string> created;
+    if ((bop == bool_op_slice || bop == bool_op_cut) && acc.size() > 1) {
+        bool first = true;
+        for (auto const &path : acc) {
+            Geom::PathVector one;
+            one.push_back(path);
+            std::string id = first ? keep_id : e->new_id("path");
+            first = false;
+            created.push_back(emit_path(id, one, style));
+        }
+    } else {
+        created.push_back(emit_path(keep_id, acc, style));
+    }
+    e->doc.selection = created;
     e->error.clear();
-    (void)keep_layer_parent;
-    (void)top_id;
     e->end_change();
     return 1;
 }
@@ -2124,16 +2217,32 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         Object group;
         group.id = e->new_id("g");
         group.type = "group";
-        group.label = "Group";
+        std::vector<std::string> ordered_ids;
+        std::function<void(std::vector<Object> &)> walk = [&](std::vector<Object> &objs) {
+            for (auto &o : objs) {
+                if (std::find(e->doc.selection.begin(), e->doc.selection.end(), o.id) != e->doc.selection.end() &&
+                    o.type != "layer") {
+                    ordered_ids.push_back(o.id);
+                }
+                walk(o.children);
+            }
+        };
+        walk(e->doc.layers);
         auto *layer = e->current_layer();
-        for (auto const &id : e->doc.selection) {
-            Object *o = e->find(id);
-            if (!o || o->type == "layer") continue;
-            group.children.push_back(*o);
-            remove_in(e->doc.layers, id);
+        int insert_at = static_cast<int>(layer->children.size());
+        if (!ordered_ids.empty()) {
+            auto *plist = parent_list(e->doc.layers, ordered_ids.front());
+            if (plist) insert_at = index_of(*plist, ordered_ids.front());
         }
+        for (auto const &id : ordered_ids) {
+            if (auto *o = e->find(id)) group.children.push_back(*o);
+        }
+        for (auto const &id : ordered_ids) remove_in(e->doc.layers, id);
         layer = e->current_layer();
-        layer->children.push_back(group);
+        if (insert_at < 0 || insert_at > static_cast<int>(layer->children.size())) {
+            insert_at = static_cast<int>(layer->children.size());
+        }
+        layer->children.insert(layer->children.begin() + insert_at, group);
         e->doc.selection = {group.id};
         e->end_change();
         return remember_id(e, group.id);
@@ -2174,10 +2283,11 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         }
         return remember_id(e, "");
     }
-    if (name == "invertSelection") {
+    if (name == "invertSelection" || name == "invertSelectionAll") {
         std::unordered_set<std::string> cur(e->doc.selection.begin(), e->doc.selection.end());
         std::vector<Object *> objs;
-        collect_drawables(e->doc.layers, objs);
+        if (name == "invertSelectionAll") collect_drawables(e->doc.layers, objs);
+        else if (auto *layer = e->current_layer()) collect_drawables(layer->children, objs);
         e->doc.selection.clear();
         for (auto *o : objs) {
             if (o->visible && !o->locked && !cur.count(o->id)) e->doc.selection.push_back(o->id);
@@ -2384,25 +2494,41 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         std::string d;
         Style style;
         bool first = true;
-        for (auto const &id : e->doc.selection) {
-            Object *o = e->find(id);
-            if (!o) continue;
+        std::vector<Object *> ordered;
+        std::function<void(std::vector<Object> &)> walk = [&](std::vector<Object> &objs) {
+            for (auto &o : objs) {
+                if (std::find(e->doc.selection.begin(), e->doc.selection.end(), o.id) != e->doc.selection.end()) {
+                    ordered.push_back(&o);
+                }
+                walk(o.children);
+            }
+        };
+        walk(e->doc.layers);
+        // Inkscape Combine keeps the top object id and style, and writes the top path first.
+        for (auto it = ordered.rbegin(); it != ordered.rend(); ++it) {
+            Object *o = *it;
             convert_object_to_path(*o);
             Geom::PathVector pv = parse_path(object_path_d(*o));
             pv *= e->world_transform(o->id);
-            d += write_path(pv);
+            if (!d.empty()) d += " ";
+            d += o->d;
             if (first) {
                 style = o->style;
                 first = false;
             }
         }
+        std::string keep_id = ordered.empty() ? e->new_id("path") : ordered.back()->id;
+        auto *list = parent_list(e->doc.layers, keep_id);
+        int insert_at = list ? index_of(*list, keep_id) : -1;
         for (auto const &id : e->doc.selection) remove_in(e->doc.layers, id);
+        if (!list) list = &e->current_layer()->children;
+        if (insert_at < 0 || insert_at > static_cast<int>(list->size())) insert_at = static_cast<int>(list->size());
         Object result;
-        result.id = e->new_id("path");
+        result.id = keep_id;
         result.type = "path";
         result.d = d;
         result.style = style;
-        e->current_layer()->children.push_back(result);
+        list->insert(list->begin() + insert_at, result);
         e->doc.selection = {result.id};
         e->end_change();
         return remember_id(e, result.id);

@@ -807,4 +807,11 @@
   if (demo === "float") {
     floatDialog("fill", 420, 140, { w: 280, h: 300 });
   }
+
+  window.InkWindows = {
+    openDialog,
+    closeDialog,
+    toggleDialogs,
+    resetLayout,
+  };
 })();

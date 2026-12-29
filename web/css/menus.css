@@ -1,0 +1,105 @@
+.menu-panel {
+  min-width: 280px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+.menu-panel .menu-row,
+.menu-flyout .menu-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 7px 12px;
+  gap: 16px;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  cursor: pointer;
+}
+.menu-panel .menu-row:hover,
+.menu-flyout .menu-row:hover,
+.menu-panel .menu-row.open,
+.menu-flyout .menu-row.open {
+  background: #3d3d3d;
+}
+.menu-row .later { color: #888; }
+.menu-row .shortcut { color: var(--muted); font-size: 12px; }
+.menu-row .caret { color: var(--muted); margin-left: 12px; }
+.menu-flyout {
+  position: absolute;
+  min-width: 260px;
+  background: #2f2f2f;
+  border: 1px solid #111;
+  z-index: 45;
+  box-shadow: var(--float-shadow);
+}
+.menu-empty {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.command-palette {
+  position: fixed;
+  left: 50%;
+  top: 72px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  background: #2f2f2f;
+  border: 1px solid #111;
+  z-index: 80;
+  box-shadow: var(--float-shadow);
+  padding: 10px;
+}
+.command-palette input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+  padding: 8px;
+  background: #1f1f1f;
+  color: var(--text);
+  border: 1px solid #111;
+}
+.command-palette .hits {
+  max-height: 320px;
+  overflow: auto;
+}
+.command-palette button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.command-palette button:hover,
+.command-palette button.active { background: #3d3d3d; }
+.command-palette .hint { color: var(--muted); font-size: 12px; }
+body.hide-commands #commands { display: none; }
+body.hide-snap #snap-bar { display: none; }
+body.hide-tool-controls #tool-controls { display: none; }
+body.hide-toolbox #toolbox { display: none; }
+body.hide-rulers .rulers .ruler-h,
+body.hide-rulers .rulers .ruler-v,
+body.hide-rulers .ruler-corner { display: none; }
+body.hide-palette #palette { display: none; }
+body.hide-statusbar #statusbar { display: none; }
+body.wide-screen .dock,
+body.wide-screen .dialog-strip { display: none; }
+#canvas-wrap.outline-mode #gpu-canvas { filter: contrast(1.4) grayscale(1); }
+#selftest-results {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  max-width: 48vw;
+  max-height: 40vh;
+  overflow: auto;
+  background: #111;
+  color: #cfc;
+  font: 12px/1.4 monospace;
+  padding: 8px;
+  z-index: 100;
+  white-space: pre-wrap;
+}
