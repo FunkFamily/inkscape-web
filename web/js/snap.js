@@ -77,6 +77,7 @@
       snapNodes: flag(root, "inkscape:snap-nodes", true),
       snapPaths: flag(root, "inkscape:snap-path", true),
       snapPathIntersect: flag(root, "inkscape:snap-intersection", false),
+      snapPathGuideIntersect: flag(root, "inkscape:snap-intersection-guide", false),
       snapLineMid: flag(root, "inkscape:snap-midpoints", true),
       snapObjectMid: flag(root, "inkscape:snap-object-midpoints", false),
       snapRotation: flag(root, "inkscape:snap-center", false),
@@ -88,6 +89,12 @@
       snapPageBorder: flag(root, "inkscape:snap-page-border", true),
       snapPageCorner: true,
       snapOthers: flag(root, "inkscape:snap-others", true),
+      snapAlign: flag(root, "inkscape:snap-alignment", true),
+      snapDistribute: flag(root, "inkscape:snap-distribution", true),
+      snapPerp: flag(root, "inkscape:snap-perpendicular", false),
+      snapTang: flag(root, "inkscape:snap-tangential", false),
+      snapClip: flag(root, "inkscape:snap-clip", false),
+      snapMask: flag(root, "inkscape:snap-mask", false),
       objectTolerance: Number(root.objecttolerance || 10),
       gridTolerance: Number(root.gridtolerance || 10),
       guideTolerance: Number(root.guidetolerance || 10),
@@ -115,6 +122,13 @@
       'inkscape:snap-guides="' + (nv.snapGuides ? "true" : "false") + '"',
       'inkscape:snap-page="' + (nv.snapPage ? "true" : "false") + '"',
       'inkscape:snap-path="' + (nv.snapPaths ? "true" : "false") + '"',
+      'inkscape:snap-intersection="' + (nv.snapPathIntersect ? "true" : "false") + '"',
+      'inkscape:snap-alignment="' + (nv.snapAlign ? "true" : "false") + '"',
+      'inkscape:snap-distribution="' + (nv.snapDistribute ? "true" : "false") + '"',
+      'inkscape:snap-perpendicular="' + (nv.snapPerp ? "true" : "false") + '"',
+      'inkscape:snap-tangential="' + (nv.snapTang ? "true" : "false") + '"',
+      'inkscape:snap-clip="' + (nv.snapClip ? "true" : "false") + '"',
+      'inkscape:snap-mask="' + (nv.snapMask ? "true" : "false") + '"',
       'objecttolerance="' + (nv.objectTolerance || 10) + '"',
       'gridtolerance="' + (nv.gridTolerance || 10) + '"',
       'guidetolerance="' + (nv.guideTolerance || 10) + '"',
@@ -143,6 +157,53 @@
     return xml;
   }
 
+  function segmentIntersection(a, b, c, d) {
+    const den = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / den;
+    const u = ((a.x - c.x) * (a.y - b.y) - (a.y - c.y) * (a.x - b.x)) / den;
+    if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+    return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+  }
+
+  function lineSegmentIntersection(guide, a, b) {
+    const gx = guide.x, gy = guide.y, ox = guide.ox || 0, oy = guide.oy || 0;
+    const c = { x: gx - ox * 1e5, y: gy - oy * 1e5 };
+    const d = { x: gx + ox * 1e5, y: gy + oy * 1e5 };
+    return segmentIntersection(a, b, c, d);
+  }
+
+  function snapLabel(kind) {
+    const labels = {
+      "grid-intersect": "Snap to grid intersection",
+      "grid-line": "Snap to grid line",
+      guide: "Snap to guide",
+      "guide-origin": "Snap to guide origin",
+      "bbox-corner": "Snap to bounding box corner",
+      "bbox-edge": "Snap to bounding box edge",
+      "bbox-edge-mid": "Snap to bounding box edge midpoint",
+      "bbox-center": "Snap to bounding box center",
+      node: "Snap to cusp node",
+      path: "Snap to path",
+      "line-mid": "Snap to line midpoint",
+      "page-corner": "Snap to page corner",
+      "page-border": "Snap to page border",
+      "page-center": "Snap to page center",
+      "align-x": "Snap to alignment",
+      "align-y": "Snap to alignment",
+      distribution: "Snap to equidistant spacing",
+      "clip-path": "Snap to clipping path",
+      "mask-path": "Snap to mask path",
+      perpendicular: "Snap to perpendicular",
+      tangent: "Snap to tangent",
+      "path-intersection": "Snap to path intersection",
+      "path-guide-intersection": "Snap to path and guide intersection",
+      "guide-intersection": "Snap to guide intersection",
+      "grid-guide-intersection": "Snap to grid and guide intersection",
+    };
+    return labels[kind] || (kind ? "Snap to " + kind : "Snap");
+  }
+
   function nearest(value, origin, spacing) {
     if (!spacing) return value;
     return origin + Math.round((value - origin) / spacing) * spacing;
@@ -158,9 +219,69 @@
   }
 
   function pathPoints(d) {
-    const nums = String(d || "").match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || [];
+    const tokens = String(d || "").match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
     const pts = [];
-    for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: Number(nums[i]), y: Number(nums[i + 1]) });
+    let i = 0, cx = 0, cy = 0, sx = 0, sy = 0, cmd = "M";
+    const num = () => Number(tokens[i++]);
+    while (i < tokens.length) {
+      if (/^[MmLlHhVvCcSsQqTtAaZz]$/.test(tokens[i])) cmd = tokens[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const c = cmd.toUpperCase();
+      if (c === "Z") { cx = sx; cy = sy; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "H") { const x = num(); cx = rel ? cx + x : x; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "V") { const y = num(); cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "C") { num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "S" || c === "Q") { num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      if (c === "A") { num(); num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; pts.push({ x: cx, y: cy }); continue; }
+      const x = num(), y = num();
+      cx = rel ? cx + x : x; cy = rel ? cy + y : y;
+      if (c === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; }
+      pts.push({ x: cx, y: cy });
+    }
+    return pts;
+  }
+
+  function pathSamples(d) {
+    const tokens = String(d || "").match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
+    const pts = [];
+    let i = 0, cx = 0, cy = 0, sx = 0, sy = 0, cmd = "M";
+    const num = () => Number(tokens[i++]);
+    const push = (x, y, move) => pts.push({ x, y, move: Boolean(move) });
+    const cubic = (x1, y1, x2, y2, x, y) => {
+      for (let s = 1; s <= 12; s++) {
+        const t = s / 12, u = 1 - t;
+        push(
+          u * u * u * cx + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x,
+          u * u * u * cy + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y
+        );
+      }
+    };
+    while (i < tokens.length) {
+      if (/^[MmLlHhVvCcSsQqTtAaZz]$/.test(tokens[i])) cmd = tokens[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const c = cmd.toUpperCase();
+      if (c === "Z") { cx = sx; cy = sy; push(cx, cy); continue; }
+      if (c === "H") { const x = num(); cx = rel ? cx + x : x; push(cx, cy); continue; }
+      if (c === "V") { const y = num(); cy = rel ? cy + y : y; push(cx, cy); continue; }
+      if (c === "C") {
+        let x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num();
+        if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy; }
+        cubic(x1, y1, x2, y2, x, y);
+        cx = x; cy = y; continue;
+      }
+      if (c === "S" || c === "Q") {
+        let x1 = num(), y1 = num(), x = num(), y = num();
+        if (rel) { x1 += cx; y1 += cy; x += cx; y += cy; }
+        if (c === "Q") cubic(cx + 2 / 3 * (x1 - cx), cy + 2 / 3 * (y1 - cy), x + 2 / 3 * (x1 - x), y + 2 / 3 * (y1 - y), x, y);
+        else cubic(x1, y1, x1, y1, x, y);
+        cx = x; cy = y; continue;
+      }
+      if (c === "A") { num(); num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; push(cx, cy); continue; }
+      const x = num(), y = num();
+      cx = rel ? cx + x : x; cy = rel ? cy + y : y;
+      if (c === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; push(cx, cy, true); continue; }
+      push(cx, cy);
+    }
     return pts;
   }
 
@@ -187,7 +308,11 @@
         out.kind = kind;
       }
     }
+    function isPointSnap(kind) {
+      return /intersect|corner|node|center|mid|cusp|smooth|origin/.test(kind || "");
+    }
     function considerX(x, kind, tol) {
+      if (out.snapped && isPointSnap(out.kind)) return;
       const d = Math.abs(p.x - x);
       if (d <= (tol || best) && d <= best) {
         best = d;
@@ -197,6 +322,7 @@
       }
     }
     function considerY(y, kind, tol) {
+      if (out.snapped && isPointSnap(out.kind)) return;
       const d = Math.abs(p.y - y);
       if (d <= (tol || best) && d <= best) {
         best = d;
@@ -207,18 +333,27 @@
     }
 
     if (nv.snapPage && scene) {
-      if (nv.snapPageCorner !== false) {
-        consider(0, 0, "page-corner", guideTol);
-        consider(scene.width, 0, "page-corner", guideTol);
-        consider(0, scene.height, "page-corner", guideTol);
-        consider(scene.width, scene.height, "page-corner", guideTol);
-        consider(scene.width / 2, scene.height / 2, "page-center", guideTol);
-      }
       if (nv.snapPageBorder !== false) {
         considerX(0, "page-border", guideTol);
         considerX(scene.width, "page-border", guideTol);
         considerY(0, "page-border", guideTol);
         considerY(scene.height, "page-border", guideTol);
+      }
+      if (nv.snapPageCorner !== false) {
+        const corners = [
+          [0, 0, "page-corner"], [scene.width, 0, "page-corner"],
+          [0, scene.height, "page-corner"], [scene.width, scene.height, "page-corner"],
+          [scene.width / 2, scene.height / 2, "page-center"],
+        ];
+        corners.forEach(([cx, cy, kind]) => {
+          if (Math.abs(p.x - cx) <= guideTol && Math.abs(p.y - cy) <= guideTol) {
+            best = Math.hypot(p.x - cx, p.y - cy);
+            out.x = cx;
+            out.y = cy;
+            out.snapped = true;
+            out.kind = kind;
+          }
+        });
       }
     }
     if (nv.snapGrids) {
@@ -285,25 +420,123 @@
         }
       });
     }
-    if ((nv.snapNodes || nv.snapPaths || nv.snapLineMid) && scene && scene.drawList) {
+    if ((nv.snapNodes || nv.snapPaths || nv.snapLineMid || nv.snapPerp || nv.snapTang) && scene && scene.drawList) {
       scene.drawList.forEach((item) => {
         if (opts && opts.ignore && opts.ignore.has(item.id)) return;
-        const pts = pathPoints(item.obj && item.obj.d).map((pt) => worldPoint(item, pt.x, pt.y));
-        if (nv.snapNodes) pts.forEach((pt) => consider(pt.x, pt.y, "node", objTol));
+        snapPathItem(item, item.obj && item.obj.d);
+      });
+    }
+    if ((nv.snapClip || nv.snapMask) && scene) {
+      const defs = scene.defs || "";
+      const re = /<(clipPath|mask)\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g;
+      let m;
+      while ((m = re.exec(defs))) {
+        if (m[1] === "clipPath" && !nv.snapClip) continue;
+        if (m[1] === "mask" && !nv.snapMask) continue;
+        const d = / d="([^"]+)"/.exec(m[3]);
+        if (d) snapPathItem({ obj: { _world: [1, 0, 0, 1, 0, 0] } }, d[1], m[1] === "clipPath" ? "clip" : "mask");
+      }
+    }
+    if (nv.snapPathIntersect && scene && scene.drawList) {
+      const segs = [];
+      scene.drawList.forEach((item) => {
+        if (opts && opts.ignore && opts.ignore.has(item.id)) return;
+        const pts = pathSamples(item.obj && item.obj.d).map((pt) => ({ ...worldPoint(item, pt.x, pt.y), move: pt.move }));
         for (let i = 1; i < pts.length; i++) {
-          if (nv.snapLineMid) consider((pts[i - 1].x + pts[i].x) / 2, (pts[i - 1].y + pts[i].y) / 2, "line-mid", objTol);
-          if (nv.snapPaths) {
-            const hit = distToSegment(p.x, p.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
-            if (hit.d <= objTol) consider(hit.x, hit.y, "path", objTol);
-          }
+          if (pts[i].move) continue;
+          segs.push([pts[i - 1], pts[i]]);
         }
+      });
+      for (let i = 0; i < segs.length; i++) {
+        for (let j = i + 1; j < segs.length; j++) {
+          const hit = segmentIntersection(segs[i][0], segs[i][1], segs[j][0], segs[j][1]);
+          if (hit) consider(hit.x, hit.y, "path-intersection", objTol);
+        }
+      }
+      if (nv.snapGuides && nv.showguides) {
+        (nv.guides || []).forEach((g) => {
+          segs.forEach(([a, b]) => {
+            const hit = lineSegmentIntersection(g, a, b);
+            if (hit) consider(hit.x, hit.y, "path-guide-intersection", objTol);
+          });
+        });
+      }
+    }
+    if (nv.snapGuides && nv.showguides && (nv.guides || []).length > 1) {
+      for (let i = 0; i < nv.guides.length; i++) {
+        for (let j = i + 1; j < nv.guides.length; j++) {
+          const a = nv.guides[i], b = nv.guides[j];
+          const hit = segmentIntersection(
+            { x: a.x - (a.ox || 0) * 1e5, y: a.y - (a.oy || 0) * 1e5 },
+            { x: a.x + (a.ox || 0) * 1e5, y: a.y + (a.oy || 0) * 1e5 },
+            { x: b.x - (b.ox || 0) * 1e5, y: b.y - (b.oy || 0) * 1e5 },
+            { x: b.x + (b.ox || 0) * 1e5, y: b.y + (b.oy || 0) * 1e5 }
+          );
+          if (hit) consider(hit.x, hit.y, "guide-intersection", guideTol);
+        }
+      }
+    }
+    if (nv.snapGrids && nv.snapGuides && nv.showguides) {
+      (nv.grids || []).forEach((g) => {
+        if (!g.enabled || g.type === "axonomgrid") return;
+        (nv.guides || []).forEach((guide) => {
+          const horiz = Math.abs(guide.oy) > Math.abs(guide.ox) && Math.abs(guide.ox) < 1e-9;
+          const vert = Math.abs(guide.ox) >= Math.abs(guide.oy) && Math.abs(guide.oy) < 1e-9;
+          if (vert) {
+            const y = nearest(p.y, g.originy, g.spacingy);
+            consider(guide.x, y, "grid-guide-intersection", Math.max(gridTol, guideTol));
+          } else if (horiz) {
+            const x = nearest(p.x, g.originx, g.spacingx);
+            consider(x, guide.y, "grid-guide-intersection", Math.max(gridTol, guideTol));
+          }
+        });
+      });
+    }
+    if (nv.snapAlign && scene && scene.drawList) {
+      scene.drawList.forEach((item) => {
+        if (opts && opts.ignore && opts.ignore.has(item.id)) return;
+        const b = item.box;
+        considerX(b.x0, "align-x", objTol);
+        considerX(b.x1, "align-x", objTol);
+        considerX((b.x0 + b.x1) / 2, "align-x", objTol);
+        considerY(b.y0, "align-y", objTol);
+        considerY(b.y1, "align-y", objTol);
+        considerY((b.y0 + b.y1) / 2, "align-y", objTol);
       });
     }
     return out;
+
+    function snapPathItem(item, d, kindPrefix) {
+      const pts = pathPoints(d).map((pt) => worldPoint(item, pt.x, pt.y));
+      const samples = pathSamples(d).map((pt) => ({ ...worldPoint(item, pt.x, pt.y), move: pt.move }));
+      if (nv.snapNodes) pts.forEach((pt) => consider(pt.x, pt.y, (kindPrefix || "") + "node", objTol));
+      if (nv.snapLineMid) {
+        for (let i = 1; i < pts.length; i++) consider((pts[i - 1].x + pts[i].x) / 2, (pts[i - 1].y + pts[i].y) / 2, "line-mid", objTol);
+      }
+      for (let i = 1; i < samples.length; i++) {
+        if (samples[i].move) continue;
+        if (nv.snapPaths || kindPrefix) {
+          const hit = distToSegment(p.x, p.y, samples[i - 1].x, samples[i - 1].y, samples[i].x, samples[i].y);
+          if (hit.d <= objTol) consider(hit.x, hit.y, kindPrefix ? kindPrefix + "-path" : "path", objTol);
+        }
+        if ((nv.snapPerp || nv.snapTang) && opts && opts.origin) {
+          const vx = samples[i].x - samples[i - 1].x, vy = samples[i].y - samples[i - 1].y;
+          const len = Math.hypot(vx, vy) || 1;
+          const tx = vx / len, ty = vy / len;
+          const hit = distToSegment(p.x, p.y, samples[i - 1].x, samples[i - 1].y, samples[i].x, samples[i].y);
+          const ox = hit.x - opts.origin.x, oy = hit.y - opts.origin.y;
+          const olen = Math.hypot(ox, oy) || 1;
+          const dot = (ox / olen) * tx + (oy / olen) * ty;
+          if (nv.snapTang && Math.abs(Math.abs(dot) - 1) < 0.08 && hit.d <= objTol) consider(hit.x, hit.y, "tangent", objTol);
+          if (nv.snapPerp && Math.abs(dot) < 0.08 && hit.d <= objTol) consider(hit.x, hit.y, "perpendicular", objTol);
+        }
+      }
+    }
   }
 
   function snapTranslation(box, dx, dy, nv, scene, viewScale, ignore) {
     if (!box || !nv || !nv.snapGlobal) return { dx, dy, snapped: false };
+    const startDx = dx, startDy = dy;
     const sources = [
       { x: box.x, y: box.y },
       { x: box.x + box.w, y: box.y },
@@ -325,8 +558,43 @@
       const dist = Math.hypot(ddx, ddy);
       if (!best || dist < best.dist) best = { dx: dx + ddx, dy: dy + ddy, dist, kind: hit.kind, x: hit.x, y: hit.y };
     });
-    if (!best) return { dx, dy, snapped: false };
-    return { dx: best.dx, dy: best.dy, snapped: true, kind: best.kind, x: best.x, y: best.y };
+    if (best) {
+      dx = best.dx;
+      dy = best.dy;
+    }
+    if (nv.snapDistribute && scene && scene.drawList) {
+      const others = scene.drawList.filter((item) => !(ignore && ignore.has(item.id))).map((item) => item.box);
+      const moved = { x0: box.x + dx, y0: box.y + dy, x1: box.x + box.w + dx, y1: box.y + box.h + dy };
+      for (let i = 0; i < others.length; i++) {
+        for (let j = i + 1; j < others.length; j++) {
+          const gapX = Math.abs(others[j].x0 - others[i].x1);
+          const gapY = Math.abs(others[j].y0 - others[i].y1);
+          others.forEach((b) => {
+            const targetRight = b.x1 + gapX;
+            const targetLeft = b.x0 - gapX - box.w;
+            if (Math.abs(moved.x0 - targetRight) <= (nv.objectTolerance || 10) / Math.max(viewScale || 1, 0.1)) {
+              dx += targetRight - moved.x0;
+            }
+            if (Math.abs(moved.x0 - targetLeft) <= (nv.objectTolerance || 10) / Math.max(viewScale || 1, 0.1)) {
+              dx += targetLeft - moved.x0;
+            }
+            const targetDown = b.y1 + gapY;
+            const targetUp = b.y0 - gapY - box.h;
+            if (Math.abs((box.y + dy) - targetDown) <= (nv.objectTolerance || 10) / Math.max(viewScale || 1, 0.1)) {
+              dy += targetDown - (box.y + dy);
+            }
+            if (Math.abs((box.y + dy) - targetUp) <= (nv.objectTolerance || 10) / Math.max(viewScale || 1, 0.1)) {
+              dy += targetUp - (box.y + dy);
+            }
+          });
+        }
+      }
+    }
+    if (!best) {
+      const distributed = dx !== startDx || dy !== startDy;
+      return { dx, dy, snapped: distributed, kind: distributed ? "distribution" : "" };
+    }
+    return { dx, dy, snapped: true, kind: best.kind, x: best.x, y: best.y };
   }
 
   function hitGuide(p, nv, viewScale) {
@@ -420,11 +688,17 @@
     dlg.id = "guide-props";
     dlg.hidden = true;
     dlg.style.cssText = "position:fixed;z-index:40;background:#2c2c2c;color:#eee;padding:10px;border:1px solid #555;font-size:12px;";
-    dlg.innerHTML = '<strong>Guideline</strong><div>X <input id="guide-x" type="number" step="0.1"></div>' +
+    dlg.innerHTML = '<strong>Guideline</strong>' +
+      '<div>X <input id="guide-x" type="number" step="0.1"></div>' +
       '<div>Y <input id="guide-y" type="number" step="0.1"></div>' +
       '<div>Angle <input id="guide-angle" type="number" step="0.1"></div>' +
+      '<div>Label <input id="guide-label" type="text"></div>' +
+      '<div>Color <input id="guide-color" type="color" value="#2a7fff"></div>' +
+      '<label><input id="guide-rel" type="checkbox"> Relative change</label> ' +
       '<label><input id="guide-lock" type="checkbox"> Lock</label> ' +
-      '<button type="button" id="guide-ok">OK</button> <button type="button" id="guide-del">Delete</button>';
+      '<button type="button" id="guide-ok">OK</button> ' +
+      '<button type="button" id="guide-dup">Duplicate</button> ' +
+      '<button type="button" id="guide-del">Delete</button>';
     document.body.appendChild(dlg);
     return dlg;
   }
@@ -439,16 +713,33 @@
     document.getElementById("guide-y").value = guide.y;
     document.getElementById("guide-angle").value = (Math.atan2(guide.oy, guide.ox) * 180 / Math.PI).toFixed(2);
     document.getElementById("guide-lock").checked = !!guide.locked;
+    document.getElementById("guide-label").value = guide.label || "";
+    document.getElementById("guide-color").value = guide.color || "#2a7fff";
+    document.getElementById("guide-rel").checked = false;
+    const old = { x: guide.x, y: guide.y, angle: Math.atan2(guide.oy, guide.ox) * 180 / Math.PI };
     return new Promise((resolve) => {
       document.getElementById("guide-ok").onclick = async () => {
-        guide.x = Number(document.getElementById("guide-x").value) || 0;
-        guide.y = Number(document.getElementById("guide-y").value) || 0;
+        const rel = document.getElementById("guide-rel").checked;
+        const x = Number(document.getElementById("guide-x").value) || 0;
+        const y = Number(document.getElementById("guide-y").value) || 0;
         const ang = Number(document.getElementById("guide-angle").value) || 0;
-        guide.ox = Math.cos(ang * Math.PI / 180);
-        guide.oy = Math.sin(ang * Math.PI / 180);
+        guide.x = rel ? old.x + x : x;
+        guide.y = rel ? old.y + y : y;
+        const useAng = rel ? old.angle + ang : ang;
+        guide.ox = Math.cos(useAng * Math.PI / 180);
+        guide.oy = Math.sin(useAng * Math.PI / 180);
         guide.locked = document.getElementById("guide-lock").checked;
+        guide.label = document.getElementById("guide-label").value;
+        guide.color = document.getElementById("guide-color").value;
         dlg.hidden = true;
         if (ed) await ed.saveNamedview();
+        resolve(true);
+      };
+      document.getElementById("guide-dup").onclick = async () => {
+        const nv = ed.namedview();
+        nv.guides.push({ ...guide, id: "guide" + Date.now() });
+        dlg.hidden = true;
+        await ed.saveNamedview();
         resolve(true);
       };
       document.getElementById("guide-del").onclick = async () => {
@@ -461,8 +752,70 @@
     });
   }
 
+  function ensureGridEditor() {
+    let dlg = document.getElementById("grid-editor");
+    if (dlg) return dlg;
+    dlg = document.createElement("div");
+    dlg.id = "grid-editor";
+    dlg.hidden = true;
+    dlg.style.cssText = "position:fixed;z-index:40;background:#2c2c2c;color:#eee;padding:10px;border:1px solid #555;font-size:12px;right:20px;top:80px;";
+    dlg.innerHTML = '<strong>Grid</strong>' +
+      '<div>Type <select id="grid-ed-type"><option value="xygrid">Rectangular</option><option value="axonomgrid">Axonometric</option></select></div>' +
+      '<div>Origin X <input id="grid-ox" type="number" step="0.1"> Y <input id="grid-oy" type="number" step="0.1"></div>' +
+      '<div>Spacing X <input id="grid-sx" type="number" step="0.1"> Y <input id="grid-sy" type="number" step="0.1"></div>' +
+      '<div>Angle X <input id="grid-ax" type="number" step="0.1"> Z <input id="grid-az" type="number" step="0.1"></div>' +
+      '<div>Major every <input id="grid-emp" type="number" step="1"></div>' +
+      '<label><input id="grid-en" type="checkbox"> Enabled</label> <label><input id="grid-vis" type="checkbox"> Visible</label>' +
+      '<div><button type="button" id="grid-ok">OK</button> <button type="button" id="grid-add">New</button> <button type="button" id="grid-del">Remove</button></div>';
+    document.body.appendChild(dlg);
+    return dlg;
+  }
+
+  async function editGrid() {
+    const ed = global.InkEditor;
+    const nv = ed.namedview();
+    if (!nv.grids[0]) nv.grids.push({ id: "grid1", type: "xygrid", enabled: true, visible: true, originx: 0, originy: 0, spacingx: 10, spacingy: 10, empspacing: 5, anglex: 30, anglez: 30 });
+    const g = nv.grids[0];
+    const dlg = ensureGridEditor();
+    dlg.hidden = false;
+    document.getElementById("grid-ed-type").value = g.type || "xygrid";
+    document.getElementById("grid-ox").value = g.originx;
+    document.getElementById("grid-oy").value = g.originy;
+    document.getElementById("grid-sx").value = g.spacingx;
+    document.getElementById("grid-sy").value = g.spacingy;
+    document.getElementById("grid-ax").value = g.anglex || 30;
+    document.getElementById("grid-az").value = g.anglez || 30;
+    document.getElementById("grid-emp").value = g.empspacing || 5;
+    document.getElementById("grid-en").checked = g.enabled !== false;
+    document.getElementById("grid-vis").checked = g.visible !== false;
+    document.getElementById("grid-ok").onclick = async () => {
+      g.type = document.getElementById("grid-ed-type").value;
+      g.originx = Number(document.getElementById("grid-ox").value) || 0;
+      g.originy = Number(document.getElementById("grid-oy").value) || 0;
+      g.spacingx = Number(document.getElementById("grid-sx").value) || 10;
+      g.spacingy = Number(document.getElementById("grid-sy").value) || 10;
+      g.anglex = Number(document.getElementById("grid-ax").value) || 30;
+      g.anglez = Number(document.getElementById("grid-az").value) || 30;
+      g.empspacing = Number(document.getElementById("grid-emp").value) || 5;
+      g.enabled = document.getElementById("grid-en").checked;
+      g.visible = document.getElementById("grid-vis").checked;
+      nv.showgrid = g.visible;
+      dlg.hidden = true;
+      await ed.saveNamedview();
+    };
+    document.getElementById("grid-add").onclick = async () => {
+      nv.grids.push({ id: "grid" + Date.now(), type: "xygrid", enabled: true, visible: true, originx: 0, originy: 0, spacingx: 10, spacingy: 10, empspacing: 5, anglex: 30, anglez: 30 });
+      await ed.saveNamedview();
+    };
+    document.getElementById("grid-del").onclick = async () => {
+      nv.grids.shift();
+      dlg.hidden = true;
+      await ed.saveNamedview();
+    };
+  }
+
   global.InkSnap = {
     parseNamedview, serializeNamedview, snapPoint, snapTranslation, hitGuide,
-    drawGrid, drawGuides, editGuide, SNAP_DISTANCE_PX, nearest, distToSegment,
+    drawGrid, drawGuides, editGuide, editGrid, SNAP_DISTANCE_PX, nearest, distToSegment, snapLabel,
   };
 })(window);
