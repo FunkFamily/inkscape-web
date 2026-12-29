@@ -16,8 +16,7 @@ def main():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     svg = OUT / "web-apparition.svg"
-    if not svg.exists():
-        raise SystemExit("web-apparition.svg is missing")
+    subprocess.run(["node", str(Path(__file__).with_name("write_apparition.js")), str(svg)], check=True)
     dest = OUT / "web-apparition-inkscape.png"
     proc = subprocess.run(
         ["xvfb-run", "-a", str(INK), str(svg), f"--export-filename={dest}", "--export-dpi=96"],
