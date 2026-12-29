@@ -65,6 +65,7 @@
         '<button type="button" id="node-topath" title="Convert selected object to path">To path</button>',
         'X <input type="number" id="node-x" step="0.1"> Y <input type="number" id="node-y" step="0.1">',
         'D <input type="number" id="node-d" step="0.1" readonly>',
+        '<label class="check" title="Show Bezier handles of selected nodes"><input type="checkbox" id="node-handles" checked> Handles</label>',
         '<label class="check" title="Edit clipping paths"><input type="checkbox" id="node-clip" checked> Clip</label>',
         '<label class="check" title="Edit masks"><input type="checkbox" id="node-mask" checked> Mask</label>',
         '<button type="button" id="node-edit-clip" title="Edit the clipping path of the selection">Edit clip</button>',
@@ -76,7 +77,8 @@
       document.getElementById("node-delete").onclick = deleteNodes;
       document.getElementById("node-join").onclick = joinNodes;
       document.getElementById("node-break").onclick = breakNodes;
-      document.getElementById("node-joinseg").onclick = joinNodes;
+      document.getElementById("node-joinseg").onclick = joinSegment;
+      document.getElementById("node-handles").onchange = (evt) => { showHandles = evt.target.checked; ed.paint(); };
       document.getElementById("node-delsegs").onclick = deleteSegment;
       document.getElementById("node-cusp").onclick = () => setNodeType("cusp");
       document.getElementById("node-smooth").onclick = () => setNodeType("smooth");
@@ -187,13 +189,79 @@
       await ed.syncFromEngine();
     }
 
+    function isEndNode(list, n) {
+      const same = list.filter((item) => item.id === n.id);
+      const idx = same.findIndex((item) => item.i === n.i);
+      if (idx < 0) return false;
+      const next = same[idx + 1];
+      return idx === 0 || n.type === "M" || !next || next.type === "M" || n.close;
+    }
+
+    function nodesToD(list) {
+      let d = "";
+      list.forEach((n, i) => {
+        if (i === 0 || n.type === "M") d += "M " + n.x + " " + n.y + " ";
+        else if (n.type === "C") d += "C " + n.x1 + " " + n.y1 + " " + n.x2 + " " + n.y2 + " " + n.x + " " + n.y + " ";
+        else if (n.type === "Q") d += "Q " + n.x1 + " " + n.y1 + " " + n.x + " " + n.y + " ";
+        else d += "L " + n.x + " " + n.y + " ";
+        if (n.close) d += "Z ";
+      });
+      return d.trim();
+    }
+
+    async function writePath(id, list) {
+      const sel = (ed.state() && ed.state().selection) || [];
+      await InkEngine.call("select", id, 0);
+      await InkEngine.run("setPath", nodesToD(list.filter((n) => n.id === id)));
+      if (sel.length) await InkEngine.call("select", sel.join(","), 0);
+    }
+
     async function joinNodes() {
       const list = await nodes();
       const picked = [...selectedNodes].map((key) => findSelected(list, key)).filter(Boolean)
         .sort((a, b) => a.i - b.i);
-      if (picked.length < 2) return;
+      if (picked.length < 2 || picked[0].id !== picked[picked.length - 1].id) return;
+      if (!isEndNode(list, picked[0]) || !isEndNode(list, picked[picked.length - 1])) return;
+      const a = picked[0], b = picked[picked.length - 1];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const path = list.filter((n) => n.id === a.id).map((n) => ({ ...n }));
+      const ia = path.findIndex((n) => n.i === a.i);
+      const ib = path.findIndex((n) => n.i === b.i);
+      path[ia].x = mx; path[ia].y = my;
+      if ((a.type === "M" && (b.close || ib === path.length - 1)) || (b.type === "M" && (a.close || ia === path.length - 1))) {
+        path[ib].x = mx; path[ib].y = my;
+        path[Math.max(ia, ib)].close = true;
+      } else {
+        path.splice(ib, 1);
+        if (path[ib] && path[ib].type === "M") path[ib].type = "L";
+        if (path[ia] && path[ia].type === "M" && ia > 0) path[ia].type = "L";
+      }
       await InkEngine.call("beginUndo");
-      await InkEngine.run("joinNodes", picked[0].id || "", "", picked[0].i, picked[picked.length - 1].i);
+      await writePath(a.id, path);
+      await InkEngine.call("endUndo");
+      selectedNodes.clear();
+      await ed.syncFromEngine();
+    }
+
+    async function joinSegment() {
+      const list = await nodes();
+      const picked = [...selectedNodes].map((key) => findSelected(list, key)).filter(Boolean)
+        .sort((a, b) => a.i - b.i);
+      if (picked.length < 2 || picked[0].id !== picked[picked.length - 1].id) return;
+      if (!isEndNode(list, picked[0]) || !isEndNode(list, picked[picked.length - 1])) return;
+      const a = picked[0], b = picked[picked.length - 1];
+      const path = list.filter((n) => n.id === a.id).map((n) => ({ ...n }));
+      const ia = path.findIndex((n) => n.i === a.i);
+      const ib = path.findIndex((n) => n.i === b.i);
+      if ((a.type === "M" && ib === path.length - 1) || (b.type === "M" && ia === path.length - 1)) {
+        path[path.length - 1].close = true;
+      } else if (path[ib] && path[ib].type === "M") {
+        path[ib].type = "L";
+      } else if (path[ia] && path[ia].type === "M") {
+        path[ia].type = "L";
+      }
+      await InkEngine.call("beginUndo");
+      await writePath(a.id, path);
       await InkEngine.call("endUndo");
       await ed.syncFromEngine();
     }
@@ -362,8 +430,22 @@
       for (let i = 0; i < list.length - 1; i++) {
         const a = list[i], b = list[i + 1];
         if (!a || !b || a.id !== b.id || b.type === "M") continue;
-        const hit = InkSnap.distToSegment(p.x, p.y, a.x, a.y, b.x, b.y);
-        if (!best || hit.d < best.d) best = { i: a.i, id: a.id, d: hit.d, x: hit.x, y: hit.y };
+        const samples = [];
+        if (b.type === "C" && b.x1 != null) {
+          for (let s = 0; s <= 12; s++) {
+            const t = s / 12, u = 1 - t;
+            samples.push({
+              x: u * u * u * a.x + 3 * u * u * t * b.x1 + 3 * u * t * t * b.x2 + t * t * t * b.x,
+              y: u * u * u * a.y + 3 * u * u * t * b.y1 + 3 * u * t * t * b.y2 + t * t * t * b.y,
+            });
+          }
+        } else {
+          samples.push({ x: a.x, y: a.y }, { x: b.x, y: b.y });
+        }
+        for (let s = 1; s < samples.length; s++) {
+          const hit = InkSnap.distToSegment(p.x, p.y, samples[s - 1].x, samples[s - 1].y, samples[s].x, samples[s].y);
+          if (!best || hit.d < best.d) best = { i: a.i, id: a.id, d: hit.d, x: hit.x, y: hit.y };
+        }
       }
       return best;
     }

@@ -70,7 +70,8 @@
     };
   }
 
-  function snap(p, ignore) {
+  function snap(p, ignore, evt) {
+    if (evt && evt.shiftKey) return { x: p.x, y: p.y, snapped: false, kind: "" };
     return InkSnap.snapPoint(p, namedview, scene, view.scale, ignore ? { ignore } : null);
   }
 
@@ -205,7 +206,7 @@
       document.getElementById("snap-page").checked = namedview.snapPage;
       const snapNodes = document.getElementById("snap-nodes");
       if (snapNodes) snapNodes.checked = namedview.snapNodes;
-      [["snap-align", "snapAlign"], ["snap-dist", "snapDistribute"], ["snap-perp", "snapPerp"], ["snap-tang", "snapTang"], ["snap-clip", "snapClip"], ["snap-mask", "snapMask"], ["snap-intersect", "snapPathIntersect"]].forEach(([id, key]) => {
+      [["snap-align", "snapAlign"], ["snap-dist", "snapDistribute"], ["snap-perp", "snapPerp"], ["snap-tang", "snapTang"], ["snap-clip", "snapClip"], ["snap-mask", "snapMask"], ["snap-intersect", "snapPathIntersect"], ["snap-center", "snapRotation"]].forEach(([id, key]) => {
         const el = document.getElementById(id);
         if (el) el.checked = !!namedview[key];
       });
@@ -602,7 +603,7 @@
     queuePointer(async () => {
       const raw = clientToDoc(snapshot);
       let p = raw;
-      const snapped = snap(p);
+      const snapped = snap(p, null, snapshot);
       namedview._snapMark = snapped.snapped ? snapped : null;
       if (snapped.snapped && InkSnap.snapLabel) setStatus(InkSnap.snapLabel(snapped.kind));
       p = { x: snapped.x, y: snapped.y };
@@ -848,9 +849,10 @@
 
   wrap.addEventListener("pointermove", async (evt) => {
     let p = clientToDoc(evt);
-    const snapped = snap(p);
+    const snapped = snap(p, null, evt);
     namedview._snapMark = snapped.snapped ? snapped : null;
     if (snapped.snapped && InkSnap.snapLabel) setStatus(InkSnap.snapLabel(snapped.kind));
+    else if (evt.shiftKey) setStatus("Snap postponed");
     p = { x: snapped.x, y: snapped.y };
     if (pen) {
       pen.cursor = p;
@@ -1031,7 +1033,7 @@
     queuePointer(async () => {
       if (!drag) return;
       let p = clientToDoc(snapshot);
-      const snapped = snap(p);
+      const snapped = snap(p, null, snapshot);
       p = { x: snapped.x, y: snapped.y };
       if (drag.kind === "draw") {
         let x1 = drag.start.x, y1 = drag.start.y, x2 = p.x, y2 = p.y;
@@ -1244,6 +1246,7 @@
       "snap-clip": "snapClip",
       "snap-mask": "snapMask",
       "snap-intersect": "snapPathIntersect",
+      "snap-center": "snapRotation",
       "show-grid": "showgrid",
       "show-guides": "showguides",
     };

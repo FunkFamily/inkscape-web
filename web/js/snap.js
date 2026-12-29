@@ -129,6 +129,7 @@
       'inkscape:snap-tangential="' + (nv.snapTang ? "true" : "false") + '"',
       'inkscape:snap-clip="' + (nv.snapClip ? "true" : "false") + '"',
       'inkscape:snap-mask="' + (nv.snapMask ? "true" : "false") + '"',
+      'inkscape:snap-center="' + (nv.snapRotation ? "true" : "false") + '"',
       'objecttolerance="' + (nv.objectTolerance || 10) + '"',
       'gridtolerance="' + (nv.gridTolerance || 10) + '"',
       'guidetolerance="' + (nv.guideTolerance || 10) + '"',
@@ -200,6 +201,7 @@
       "path-guide-intersection": "Snap to path and guide intersection",
       "guide-intersection": "Snap to guide intersection",
       "grid-guide-intersection": "Snap to grid and guide intersection",
+      "rotation-center": "Snap to rotation center",
     };
     return labels[kind] || (kind ? "Snap to " + kind : "Snap");
   }
@@ -276,7 +278,39 @@
         else cubic(x1, y1, x1, y1, x, y);
         cx = x; cy = y; continue;
       }
-      if (c === "A") { num(); num(); num(); num(); num(); const x = num(), y = num(); cx = rel ? cx + x : x; cy = rel ? cy + y : y; push(cx, cy); continue; }
+      if (c === "A") {
+        let rx = Math.abs(num()), ry = Math.abs(num()), rot = num() * Math.PI / 180, large = num(), sweep = num(), x = num(), y = num();
+        if (rel) { x += cx; y += cy; }
+        if (!rx || !ry) { cx = x; cy = y; push(cx, cy); continue; }
+        const dx = (cx - x) / 2, dy = (cy - y) / 2;
+        const cos = Math.cos(rot), sin = Math.sin(rot);
+        const x1 = cos * dx + sin * dy, y1 = -sin * dx + cos * dy;
+        let rxs = rx * rx, rys = ry * ry, x1s = x1 * x1, y1s = y1 * y1;
+        const lam = x1s / rxs + y1s / rys;
+        if (lam > 1) { const s = Math.sqrt(lam); rx *= s; ry *= s; rxs = rx * rx; rys = ry * ry; }
+        const sign = large === sweep ? -1 : 1;
+        const sq = Math.max(0, (rxs * rys - rxs * y1s - rys * x1s) / (rxs * y1s + rys * x1s));
+        const coef = sign * Math.sqrt(sq);
+        const cx1 = coef * (rx * y1 / ry), cy1 = coef * -(ry * x1 / rx);
+        const cx0 = cos * cx1 - sin * cy1 + (cx + x) / 2;
+        const cy0 = sin * cx1 + cos * cy1 + (cy + y) / 2;
+        const ang = (ux, uy, vx, vy) => {
+          const dot = ux * vx + uy * vy;
+          const len = Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1;
+          let a = Math.acos(Math.min(1, Math.max(-1, dot / len)));
+          if (ux * vy - uy * vx < 0) a = -a;
+          return a;
+        };
+        const theta1 = ang(1, 0, (x1 - cx1) / rx, (y1 - cy1) / ry);
+        let dtheta = ang((x1 - cx1) / rx, (y1 - cy1) / ry, (-x1 - cx1) / rx, (-y1 - cy1) / ry);
+        if (!sweep && dtheta > 0) dtheta -= 2 * Math.PI;
+        if (sweep && dtheta < 0) dtheta += 2 * Math.PI;
+        for (let s = 1; s <= 12; s++) {
+          const t = theta1 + dtheta * s / 12;
+          push(cx0 + rx * Math.cos(t) * cos - ry * Math.sin(t) * sin, cy0 + rx * Math.cos(t) * sin + ry * Math.sin(t) * cos);
+        }
+        cx = x; cy = y; continue;
+      }
       const x = num(), y = num();
       cx = rel ? cx + x : x; cy = rel ? cy + y : y;
       if (c === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; push(cx, cy, true); continue; }
@@ -415,9 +449,16 @@
           considerY(b.y0, "bbox-edge", objTol);
           considerY(b.y1, "bbox-edge", objTol);
         }
-        if (nv.snapObjectMid || nv.snapRotation) {
-          consider((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, nv.snapRotation ? "rotation-center" : "object-mid", objTol);
+        if (nv.snapObjectMid) {
+          consider((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, "object-mid", objTol);
         }
+      });
+    }
+    if (nv.snapRotation && scene && scene.drawList) {
+      scene.drawList.forEach((item) => {
+        if (opts && opts.ignore && opts.ignore.has(item.id)) return;
+        const b = item.box;
+        consider((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, "rotation-center", objTol);
       });
     }
     if ((nv.snapNodes || nv.snapPaths || nv.snapLineMid || nv.snapPerp || nv.snapTang) && scene && scene.drawList) {
