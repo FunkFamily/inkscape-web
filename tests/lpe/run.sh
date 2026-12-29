@@ -12,8 +12,8 @@ version_of() {
 
 if [[ -n "${INKSCAPE_BIN:-}" ]]; then
   ver="$(version_of "$INKSCAPE_BIN")"
-  if [[ "$ver" != *"Inkscape 1.5"* ]]; then
-    echo "INKSCAPE_BIN is not Inkscape 1.5: ${ver:-unknown}" >&2
+  if [[ "$ver" != "Inkscape 1.5-dev (5ebced1, 2026-11-26)" ]]; then
+    echo "INKSCAPE_BIN is not Inkscape 1.5-dev (5ebced1, 2026-11-26): ${ver:-unknown}" >&2
     exit 1
   fi
 elif [[ -x /tmp/inkscape-15/squashfs-root/AppRun ]]; then
@@ -28,8 +28,8 @@ if [[ -z "${DISPLAY:-}" ]]; then
 fi
 
 ver="$(version_of "$INKSCAPE_BIN")"
-if [[ "$ver" != *"Inkscape 1.5"* ]]; then
-  echo "Desktop Inkscape 1.5 is required, found: ${ver:-unknown}" >&2
+if [[ "$ver" != "Inkscape 1.5-dev (5ebced1, 2026-11-26)" ]]; then
+  echo "Inkscape 1.5-dev (5ebced1, 2026-11-26) is required, found: ${ver:-unknown}" >&2
   exit 1
 fi
 echo "Using $ver"

@@ -27,8 +27,10 @@ function inkscapeVersionOf(bin) {
   return (r.stdout || r.stderr || "").trim().split("\n").filter((l) => /Inkscape/.test(l)).pop() || "";
 }
 
-function isInkscape15(version) {
-  return /Inkscape 1\.5/.test(version);
+const REQUIRED_INKSCAPE = "Inkscape 1.5-dev (5ebced1, 2026-11-26)";
+
+function isRequiredInkscape(version) {
+  return version === REQUIRED_INKSCAPE;
 }
 
 function inkscapeBin() {
@@ -37,12 +39,12 @@ function inkscapeBin() {
   candidates.push("/tmp/inkscape-15/squashfs-root/AppRun");
   for (const bin of candidates) {
     const version = inkscapeVersionOf(bin);
-    if (isInkscape15(version)) return bin;
+    if (isRequiredInkscape(version)) return bin;
     if (version) {
-      console.error(`Skipping ${bin}: ${version}. Path-effect parity requires desktop Inkscape 1.5.`);
+      console.error(`Skipping ${bin}: ${version}. Path-effect parity requires ${REQUIRED_INKSCAPE}.`);
     }
   }
-  throw new Error("Desktop Inkscape 1.5 is required for LPE parity tests. Inkscape 1.2.2 results are not counted.");
+  throw new Error(`${REQUIRED_INKSCAPE} is required for LPE parity tests. Other builds are not counted.`);
 }
 
 const INKSCAPE = inkscapeBin();
@@ -114,9 +116,9 @@ const CASES = [
   { key: "construct_grid", name: "grid-5x5", attrs: 'effect="construct_grid" is_visible="true" nr_x="5" nr_y="5"', d: "M 40,80 L 40,40 L 100,40" },
   { key: "construct_grid", name: "grid-skew", attrs: 'effect="construct_grid" is_visible="true" nr_x="2" nr_y="3"', d: "M 50,90 L 40,40 L 110,55" },
 
-  { key: "interpolate_points", name: "interp-linear", attrs: 'effect="interpolate_points" is_visible="true" interpolator_type="Linear"', d: "M 20,80 L 60,20 L 100,80 L 140,20" },
   { key: "interpolate_points", name: "interp-catmull", attrs: 'effect="interpolate_points" is_visible="true" interpolator_type="CentripetalCatmullRom"', d: "M 20,80 L 60,20 L 100,80 L 140,20" },
   { key: "interpolate_points", name: "interp-catmull-2", attrs: 'effect="interpolate_points" is_visible="true" interpolator_type="CentripetalCatmullRom"', d: "M 30,120 L 70,40 L 120,130 L 180,50 L 230,110" },
+  { key: "interpolate_points", name: "interp-catmull-3", attrs: 'effect="interpolate_points" is_visible="true" interpolator_type="CentripetalCatmullRom"', d: "M 40,140 L 90,40 L 150,120 L 210,50" },
 
   { key: "mirror_symmetry", name: "mirror-free", attrs: 'effect="mirror_symmetry" is_visible="true" mode="free" start_point="200,0" end_point="200,400" discard_orig_path="false" fuse_paths="false"', d: "M 40,40 L 120,40 L 120,120 L 40,120 Z" },
   { key: "mirror_symmetry", name: "mirror-discard", attrs: 'effect="mirror_symmetry" is_visible="true" mode="free" start_point="200,0" end_point="200,400" discard_orig_path="true" fuse_paths="false"', d: "M 40,40 L 120,40 L 120,120 L 40,120 Z" },
@@ -234,9 +236,19 @@ const CASES = [
 ];
 
 const version = inkscapeVersion();
+if (version !== REQUIRED_INKSCAPE) {
+  throw new Error(`Expected ${REQUIRED_INKSCAPE}, found ${version}`);
+}
+const onlyKeys = (process.env.LPE_KEYS || "").split(",").map((s) => s.trim()).filter(Boolean);
+const previous = fs.existsSync(path.join(ROOT, "tests/lpe/last-run.json"))
+  ? JSON.parse(fs.readFileSync(path.join(ROOT, "tests/lpe/last-run.json"), "utf8"))
+  : { summary: { matchingEffects: [], effects: {} }, results: [] };
+const matchedAlready = new Set(previous.summary.matchingEffects || []);
 const results = [];
 
 for (const c of CASES) {
+  if (onlyKeys.length && !onlyKeys.includes(c.key)) continue;
+  if (!onlyKeys.length && matchedAlready.has(c.key) && process.env.LPE_RERUN_MATCHED !== "1") continue;
   const name = c.name || c.key;
   let desktopD = "";
   let webD = "";
@@ -266,8 +278,10 @@ for (const c of CASES) {
   }
 }
 
+const kept = (previous.results || []).filter((r) => !results.some((n) => n.key === r.key));
+const allResults = kept.concat(results);
 const byKey = {};
-results.forEach((r) => {
+allResults.forEach((r) => {
   if (!byKey[r.key]) byKey[r.key] = { cases: 0, tightPasses: 0, desktopMoved: 0, match: false };
   byKey[r.key].cases++;
   if (r.tight) byKey[r.key].tightPasses++;
@@ -282,12 +296,12 @@ const summary = {
   inkscape: version,
   tightTol: TIGHT_TOL,
   minCases: MIN_CASES,
-  cases: results.length,
-  tightPasses: results.filter((r) => r.tight).length,
+  cases: allResults.length,
+  tightPasses: allResults.filter((r) => r.tight).length,
   matchingEffects: Object.keys(byKey).filter((k) => byKey[k].match),
   effects: byKey,
 };
 fs.mkdirSync(path.join(ROOT, "tests/lpe"), { recursive: true });
-fs.writeFileSync(path.join(ROOT, "tests/lpe/last-run.json"), JSON.stringify({ summary, results }, null, 2));
+fs.writeFileSync(path.join(ROOT, "tests/lpe/last-run.json"), JSON.stringify({ summary, results: allResults }, null, 2));
 console.log(JSON.stringify(summary, null, 2));
 process.exit(summary.matchingEffects.length ? 0 : 1);

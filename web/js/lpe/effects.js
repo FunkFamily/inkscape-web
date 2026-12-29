@@ -351,41 +351,47 @@
     return out.length ? out : paths;
   }
 
-  function catmullRom(pts, centripetal) {
+  function distSq(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    return dx * dx + dy * dy;
+  }
+
+  function centripetalBezier(p0, p1, p2, p3) {
+    // Matches Inkscape CentripetalCatmullRomInterpolator::calc_bezier.
+    let dt0 = Math.pow(distSq(p0, p1), 0.25);
+    let dt1 = Math.pow(distSq(p1, p2), 0.25);
+    let dt2 = Math.pow(distSq(p2, p3), 0.25);
+    const eps = 1e-6;
+    if (dt1 < eps) dt1 = 1;
+    if (dt0 < eps) dt0 = dt1;
+    if (dt2 < eps) dt2 = dt1;
+    const tan1 = {
+      x: ((p1.x - p0.x) / dt0 - (p2.x - p0.x) / (dt0 + dt1) + (p2.x - p1.x) / dt1) * dt1,
+      y: ((p1.y - p0.y) / dt0 - (p2.y - p0.y) / (dt0 + dt1) + (p2.y - p1.y) / dt1) * dt1,
+    };
+    const tan2 = {
+      x: ((p2.x - p1.x) / dt1 - (p3.x - p1.x) / (dt1 + dt2) + (p3.x - p2.x) / dt2) * dt1,
+      y: ((p2.y - p1.y) / dt1 - (p3.y - p1.y) / (dt1 + dt2) + (p3.y - p2.y) / dt2) * dt1,
+    };
+    return {
+      t: "C",
+      x1: p1.x + tan1.x / 3,
+      y1: p1.y + tan1.y / 3,
+      x2: p2.x - tan2.x / 3,
+      y2: p2.y - tan2.y / 3,
+      x: p2.x,
+      y: p2.y,
+    };
+  }
+
+  function catmullRom(pts) {
     if (pts.length < 2) return P().polylinePath(pts, false);
+    if (pts.length < 3) return P().polylinePath(pts, false);
     const segs = [{ t: "M", x: pts[0].x, y: pts[0].y }];
-    const n = pts.length;
-    for (let i = 0; i < n - 1; i++) {
-      const p0 = pts[i === 0 ? 0 : i - 1];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = pts[i + 2 < n ? i + 2 : n - 1];
-      let t0 = 0, t1, t2, t3;
-      if (centripetal) {
-        const a = 0.5;
-        t1 = t0 + Math.pow(P().dist(p0, p1) || 1e-6, a);
-        t2 = t1 + Math.pow(P().dist(p1, p2) || 1e-6, a);
-        t3 = t2 + Math.pow(P().dist(p2, p3) || 1e-6, a);
-      } else {
-        t1 = 1; t2 = 2; t3 = 3; t0 = 0;
-      }
-      const d1 = (t2 - t1) || 1;
-      const m1 = {
-        x: (p2.x - p0.x) / ((t2 - t0) || 1),
-        y: (p2.y - p0.y) / ((t2 - t0) || 1),
-      };
-      const m2 = {
-        x: (p3.x - p1.x) / ((t3 - t1) || 1),
-        y: (p3.y - p1.y) / ((t3 - t1) || 1),
-      };
-      // Uniform Catmull-Rom uses /6 which matches desktop Inkscape  interpolate_points.
-      const c1 = centripetal
-        ? { x: p1.x + m1.x * d1 / 3, y: p1.y + m1.y * d1 / 3 }
-        : { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
-      const c2 = centripetal
-        ? { x: p2.x - m2.x * d1 / 3, y: p2.y - m2.y * d1 / 3 }
-        : { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-      segs.push({ t: "C", x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, x: p2.x, y: p2.y });
+    segs.push(centripetalBezier(pts[0], pts[0], pts[1], pts[2]));
+    for (let i = 0; i < pts.length - 2; i++) {
+      const p3 = i < pts.length - 3 ? pts[i + 3] : pts[i + 2];
+      segs.push(centripetalBezier(pts[i], pts[i + 1], pts[i + 2], p3));
     }
     return { closed: false, segs };
   }
@@ -396,8 +402,8 @@
       const pts = P().nodesOf(path);
       if (pts.length < 2) return path;
       if (type === "Linear") return P().polylinePath(pts, false);
-      if (type === "CentripetalCatmullRom") return catmullRom(pts, false);
-      return catmullRom(pts, type.indexOf("Catmull") >= 0);
+      if (type === "CentripetalCatmullRom") return catmullRom(pts);
+      return catmullRom(pts);
     });
   }
 
