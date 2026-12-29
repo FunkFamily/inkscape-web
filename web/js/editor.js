@@ -205,7 +205,7 @@
       document.getElementById("snap-page").checked = namedview.snapPage;
       const snapNodes = document.getElementById("snap-nodes");
       if (snapNodes) snapNodes.checked = namedview.snapNodes;
-      [["snap-align", "snapAlign"], ["snap-dist", "snapDistribute"], ["snap-perp", "snapPerp"], ["snap-tang", "snapTang"], ["snap-clip", "snapClip"], ["snap-mask", "snapMask"]].forEach(([id, key]) => {
+      [["snap-align", "snapAlign"], ["snap-dist", "snapDistribute"], ["snap-perp", "snapPerp"], ["snap-tang", "snapTang"], ["snap-clip", "snapClip"], ["snap-mask", "snapMask"], ["snap-intersect", "snapPathIntersect"]].forEach(([id, key]) => {
         const el = document.getElementById(id);
         if (el) el.checked = !!namedview[key];
       });
@@ -301,10 +301,30 @@
       });
     }
     if (namedview._snapMark) {
-      overlay.appendChild(svgEl("circle", {
-        cx: namedview._snapMark.x, cy: namedview._snapMark.y, r: 4 / view.scale,
-        fill: "none", stroke: "#e67e22", "stroke-width": 1.2 / view.scale,
-      }));
+      const mark = namedview._snapMark;
+      const kind = mark.kind || "";
+      const r = 5 / view.scale;
+      if (/intersect/.test(kind)) {
+        overlay.appendChild(svgEl("path", {
+          d: `M ${mark.x - r} ${mark.y - r} L ${mark.x + r} ${mark.y + r} M ${mark.x + r} ${mark.y - r} L ${mark.x - r} ${mark.y + r}`,
+          stroke: "#e67e22", "stroke-width": 1.4 / view.scale, fill: "none",
+        }));
+      } else if (/line|path|guide|border|align|tangent|perpendicular/.test(kind)) {
+        overlay.appendChild(svgEl("path", {
+          d: `M ${mark.x} ${mark.y - r} L ${mark.x + r} ${mark.y} L ${mark.x} ${mark.y + r} L ${mark.x - r} ${mark.y} Z`,
+          stroke: "#e67e22", "stroke-width": 1.2 / view.scale, fill: "none",
+        }));
+      } else if (/corner|node|mid|center|origin/.test(kind)) {
+        overlay.appendChild(svgEl("rect", {
+          x: mark.x - r, y: mark.y - r, width: r * 2, height: r * 2,
+          fill: "none", stroke: "#e67e22", "stroke-width": 1.2 / view.scale,
+        }));
+      } else {
+        overlay.appendChild(svgEl("circle", {
+          cx: mark.x, cy: mark.y, r: 4 / view.scale,
+          fill: "none", stroke: "#e67e22", "stroke-width": 1.2 / view.scale,
+        }));
+      }
     }
   }
 
@@ -584,6 +604,7 @@
       let p = raw;
       const snapped = snap(p);
       namedview._snapMark = snapped.snapped ? snapped : null;
+      if (snapped.snapped && InkSnap.snapLabel) setStatus(InkSnap.snapLabel(snapped.kind));
       p = { x: snapped.x, y: snapped.y };
       const pan = tool === "pan" || spaceDown || snapshot.button === 1;
       if (pan) {
@@ -829,6 +850,7 @@
     let p = clientToDoc(evt);
     const snapped = snap(p);
     namedview._snapMark = snapped.snapped ? snapped : null;
+    if (snapped.snapped && InkSnap.snapLabel) setStatus(InkSnap.snapLabel(snapped.kind));
     p = { x: snapped.x, y: snapped.y };
     if (pen) {
       pen.cursor = p;
@@ -1221,6 +1243,7 @@
       "snap-tang": "snapTang",
       "snap-clip": "snapClip",
       "snap-mask": "snapMask",
+      "snap-intersect": "snapPathIntersect",
       "show-grid": "showgrid",
       "show-guides": "showguides",
     };
