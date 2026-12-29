@@ -1,4 +1,6 @@
-/* Compare browser engine/dialog results with desktop Inkscape 1.2.2.
+/* Compare browser engine results with desktop Inkscape 1.5-dev.
+ * Earlier 1.2.2 checks do not count. Transform dialog checks in this file
+ * are re-run against 1.5 only so they are not counted from 1.2.2.
  * A PARITY.md row may be marked parity only if the matching checks pass.
  */
 import { spawnSync } from "child_process";
@@ -8,12 +10,25 @@ import puppeteer from "/tmp/node_modules/puppeteer-core/lib/esm/puppeteer/puppet
 const OUT = "/tmp/parity-run";
 fs.mkdirSync(OUT, { recursive: true });
 
+const BASELINE = "Inkscape 1.5-dev (5ebced1, 2026-11-26)";
+const INK = [process.env.INKSCAPE_BIN, "/tmp/inkscape-15/squashfs-root/AppRun"]
+  .filter(Boolean)
+  .find((p) => fs.existsSync(p));
+if (!INK) {
+  throw new Error("Desktop Inkscape 1.5-dev is required. Set INKSCAPE_BIN to the 1.5 AppImage.");
+}
+
 function inkscape(args) {
-  const r = spawnSync("xvfb-run", ["-a", "inkscape", ...args], { encoding: "utf8" });
+  const r = spawnSync("xvfb-run", ["-a", INK, ...args], { encoding: "utf8" });
   if (r.status !== 0) {
     throw new Error("inkscape failed: " + (r.stderr || r.stdout || r.status));
   }
   return (r.stdout || "").trim();
+}
+
+function inkscapeVersion() {
+  const text = inkscape(["--version"]);
+  return text.split("\n").map((line) => line.trim()).filter((line) => /^Inkscape\b/.test(line)).pop() || text;
 }
 
 function desktopTransform(svg, actions, name) {
@@ -49,6 +64,12 @@ const results = [];
 function record(name, pass, detail) {
   results.push({ name, pass, detail });
   console.log((pass ? "PASS" : "FAIL") + " " + name + (detail ? " :: " + detail : ""));
+}
+
+const version = inkscapeVersion();
+console.log("desktop", version);
+if (!version.includes("1.5") || /1\.(2|4)\./.test(version)) {
+  throw new Error("Parity checks require " + BASELINE + ". Got: " + version);
 }
 
 // Desktop baselines
@@ -179,7 +200,7 @@ record("snap-grid-nearest", snap.snapped && snap.x === 10 && snap.y === 20, JSON
 await browser.close();
 
 const summary = {
-  inkscape: inkscape(["--version"]),
+  inkscape: version,
   results,
   transformPass: results.filter((r) => r.name.startsWith("transform-")).every((r) => r.pass),
   selectMovePass: results.find((r) => r.name === "select-move-bbox")?.pass,
