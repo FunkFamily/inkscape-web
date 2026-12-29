@@ -1,6 +1,54 @@
 # Inkscape Web + Vector MCP
 
-This project is a vector drawing editor that runs in a web browser. A matching MCP server is planned later so other tools can make the same drawings.
+## Quick start (Docker)
+
+You need Docker with Compose. After these steps, the editor and the drawing server both run on your computer.
+
+1. Open a terminal in this repository.
+2. Copy the example settings file:
+
+```bash
+cp .env.example .env
+```
+
+3. Start the stack:
+
+```bash
+docker compose up -d
+```
+
+The first start builds the images. Later starts are faster.
+
+4. Open the editor at [http://127.0.0.1:8080/](http://127.0.0.1:8080/). If you changed `EDITOR_PORT` in `.env`, use that port instead. After the first load, Chrome or Edge can install the editor, and it can open again offline. Drawing and PNG or SVG export still happen in the browser.
+
+5. Find the private token. If `MCP_TOKEN` in `.env` is empty, the first start creates one and stores it in the data volume. The token is not printed in the log. Read it with:
+
+```bash
+docker compose exec mcp cat /data/mcp-token
+```
+
+6. Connect an AI client to the drawing server:
+
+- URL: `http://127.0.0.1:3333/mcp` (or the `MCP_PORT` you set in `.env`)
+- Header: `Authorization: Bearer` followed by the token
+
+A drawing saved by an AI client shows up in the editor **Library**. A drawing saved from the editor Library can be opened by the AI client. PNG and SVG export in the editor still happen in the browser.
+
+To stop the stack:
+
+```bash
+docker compose down
+```
+
+Optional public tunnel:
+
+```bash
+docker compose --profile tunnel up -d
+```
+
+Then read the tunnel addresses with `docker compose logs tunnel-editor tunnel-mcp`.
+
+This project is a vector drawing editor that runs in a web browser. A matching MCP server lets other tools make the same drawings.
 
 It is based on [Inkscape](https://inkscape.org/), the free desktop vector editor. Inkscape is a trademark of its owners. This project is not the official Inkscape application.
 
@@ -37,7 +85,7 @@ bash scripts/run-mcp.sh
 
 The server listens on `http://127.0.0.1:3333/mcp`. Every request needs the header `Authorization: Bearer` followed by your token.
 
-A Docker image for the MCP server is in `Dockerfile`. Pass the token when the container starts. Do not put the token in the image.
+The Docker quick start at the top of this page runs the editor and the MCP server together. A single MCP image is still in `Dockerfile` if you only want the server. Pass the token when that container starts. Do not put the token in the image.
 
 PNG export from MCP is a picture of the SVG made by the shared engine. The browser editor still makes its own PNG in the browser.
 
@@ -55,6 +103,8 @@ bash scripts/serve.sh
 3. Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/) in Chrome, Firefox, or Edge.
 
 Any static file host also works. Point it at the `web/` folder.
+
+After the first successful load, the editor can be installed from the browser and used offline. The first visit still needs the files to download. Shared Library drawings need the Docker stack.
 
 ### First drawing
 
