@@ -20,12 +20,12 @@ Open the editor in a browser and:
 - Combine shapes with Union, Difference, Intersection, and the other Path menu booleans
 - Open dialogs such as Fill and Stroke, Layers and Objects, Align and Distribute, Transform, Export, and Document Properties
 - Open and save SVG files that Inkscape can open
-- Export PNG and SVG
+- Export the drawing in the browser as SVG, PNG, PDF, and the other Inkscape file types listed in the Export dialog
 - Use an Inkscape-like window: menus, toolbox, rulers, right-hand dialog dock, floating panels, colour palette, and status bar
 
 The drawing area uses WebGPU when the browser can present it, and WebGL2 otherwise. Large drawings are drawn in tiles so panning can reuse work that did not change. The editor runs entirely in the browser. Your files stay on your computer.
 
-The tools and dialogs do real work. They are not yet one-for-one copies of desktop Inkscape. See [`docs/PARITY.md`](docs/PARITY.md) for the honest match counts.
+The tools and dialogs do real work. They are not yet one-for-one copies of desktop Inkscape. See [`docs/PARITY.md`](docs/PARITY.md) for the honest match counts. To compare browser export with desktop Inkscape, see [`docs/PARITY-HARNESS.md`](docs/PARITY-HARNESS.md).
 
 ## How to try the editor
 

@@ -1,4 +1,4 @@
-/* global InkEngine, SceneGraph, CanvasGPU, TileRenderer, SceneMath, InkSnap, InkGeom */
+/* global InkEngine, SceneGraph, CanvasGPU, TileRenderer, SceneMath, InkSnap, InkGeom, InkExportBrowser */
 (function () {
   let gpuCanvas = document.getElementById("gpu-canvas");
   const overlay = document.getElementById("overlay");
@@ -534,27 +534,19 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  async function exportFormat(format, options, basename) {
+    if (!window.InkExportBrowser) throw new Error("Export formats failed to load.");
+    const result = await InkExportBrowser.exportCurrent(InkEngine, format, options || {});
+    const name = (basename || "drawing") + (result.extension || "");
+    download(name, new Blob([result.bytes], { type: result.mimeType }));
+    const extra = result.warnings && result.warnings.length ? " " + result.warnings[0] : "";
+    setStatus("Exported " + name + " in this browser." + extra);
+    return result;
+  }
+
   async function exportPng() {
-    const svg = await InkEngine.saveSvg();
-    const blob = new Blob([svg], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = reject;
-      img.src = url;
-    });
-    const c = document.createElement("canvas");
-    c.width = state.width;
-    c.height = state.height;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0);
-    URL.revokeObjectURL(url);
-    const png = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
-    download("drawing.png", png);
-    return png;
+    const result = await exportFormat("png", { dpi: 96, background: "#ffffff" }, "drawing");
+    return new Blob([result.bytes], { type: "image/png" });
   }
 
   async function finishPen(close) {
@@ -1188,6 +1180,7 @@
   document.getElementById("file-open").onchange = async (evt) => {
     const file = evt.target.files[0];
     if (!file) return;
+    window.InkEditorDocumentName = file.name;
     const text = await file.text();
     const ok = await InkEngine.call("loadSvg", text);
     if (!ok) {
@@ -1201,6 +1194,10 @@
     download("drawing.svg", new Blob([await InkEngine.saveSvg()], { type: "image/svg+xml" }));
   };
   document.getElementById("btn-export-png").onclick = () => exportPng().catch(() => setStatus("PNG export failed."));
+  document.getElementById("btn-export").onclick = () => {
+    const stripBtn = document.querySelector('#dialog-strip button[data-dialog="export"]');
+    if (stripBtn) stripBtn.click();
+  };
   document.getElementById("btn-undo").onclick = async () => { await InkEngine.call("undo"); await syncFromEngine(); };
   document.getElementById("btn-redo").onclick = async () => { await InkEngine.call("redo"); await syncFromEngine(); };
   document.getElementById("btn-union").onclick = () => runBool("union");
@@ -1461,8 +1458,9 @@
       scene, view, state: () => state, namedview: () => namedview,
       setNamedview: (nv) => { namedview = nv; },
       saveNamedview, syncFromEngine, setTool, paint, bboxOfSelection,
-      selectedObjects, setStatus, exportPng, runBool, pages: () => pages,
+      selectedObjects, setStatus, exportPng, exportFormat, runBool, pages: () => pages,
       preciseHit, hitSelectable, clientToDoc,
+      documentName: () => window.InkEditorDocumentName || "",
       setPages: (next) => { pages = next; },
       clipboard,
     };

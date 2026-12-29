@@ -1,0 +1,10 @@
+{
+  "version": "Inkscape 1.5-dev (5ebced1, 2026-11-26)",
+  "versionLabel": "1.5-dev (5ebced1, 2026-11-26)",
+  "commit": "5ebced1",
+  "date": "2026-11-26",
+  "appImage": "Inkscape-5ebced1.AppImage",
+  "sha256": "a2ec552107dde873d4676e2118b9a7bdf0b87e896a81aa273969615b6067dc68",
+  "rejectedVersions": ["1.2.2", "1.4.2", "1.4.4"],
+  "note": "Parity matches count only against this Inkscape 1.5-dev build. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count."
+}

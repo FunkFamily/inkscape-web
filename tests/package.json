@@ -1,0 +1,11 @@
+{
+  "name": "inkscape-web-tests",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "test": "node --test export-formats.test.js export-browser.test.js parity-harness.test.js"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.1"
+  }
+}
