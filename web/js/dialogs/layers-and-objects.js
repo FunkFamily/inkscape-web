@@ -46,6 +46,8 @@
   const expanded = new Set();
   let fadeMode = "never";
   let popupId = null;
+  let hoverId = null;
+  let altHover = false;
 
   function matchesSearch(obj, term) {
     if (!term) return true;
@@ -163,6 +165,22 @@
         else await InkEngine.call("select", obj.id, evt.shiftKey ? 1 : 0);
         await C.sync();
       });
+      li.addEventListener("mouseenter", (evt) => {
+        hoverId = obj.id;
+        altHover = !!evt.altKey;
+        applyFade();
+      });
+      li.addEventListener("mousemove", (evt) => {
+        if (altHover !== !!evt.altKey) {
+          altHover = !!evt.altKey;
+          applyFade();
+        }
+      });
+      li.addEventListener("mouseleave", () => {
+        hoverId = null;
+        altHover = false;
+        applyFade();
+      });
       li.addEventListener("contextmenu", (evt) => {
         evt.preventDefault();
         popupId = obj.id;
@@ -224,7 +242,9 @@
     if (!ed) return;
     document.body.dataset.fadeMode = fadeMode;
     window.InkLayersFade = (obj) => {
-      if (fadeMode === "never" || !obj) return 1;
+      if (!obj) return 1;
+      if (altHover && hoverId) return obj.id === hoverId ? 1 : 0.2;
+      if (fadeMode === "never") return 1;
       const st = ed.state() || {};
       const sel = st.selection || [];
       if (!sel.length) return 1;

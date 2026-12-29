@@ -330,6 +330,9 @@
     fillPatternLists("fill");
     fillPatternLists("stroke");
   });
+  fetch("color/srgb.icc").then((r) => r.ok ? r.arrayBuffer() : null).then((buf) => {
+    if (buf && window.InkIcc) state.profiles.sRGB = window.InkIcc.parse(buf);
+  }).catch(() => {});
 
   const state = {
     fillMode: "solid",
@@ -345,6 +348,7 @@
     ignore: false,
     library: [],
     profiles: { sRGB: null },
+    profileBytes: {},
   };
 
   function pane(kind) {
@@ -504,11 +508,27 @@
     const props = {};
     let paint = hex;
     if (state[kind + "Plate"] === "cms") {
-      const profile = document.querySelector(`[data-cms-profile="${kind}"]`).value;
+      const profileName = document.querySelector(`[data-cms-profile="${kind}"]`).value;
       const rgb = C.hexToRgb(hex);
-      const cmyk = window.InkColorSpaces.rgbToCmyk(rgb.r, rgb.g, rgb.b);
-      paint = window.InkColorSpaces.cmsPaint(hex, profile, cmyk);
-      await ensureProfile(profile);
+      const profile = state.profiles[profileName];
+      let screen = rgb;
+      let channels;
+      if (profile && window.InkIcc) {
+        if (profile.space === "CMYK") {
+          const cmyk = window.InkColorSpaces.rgbToCmyk(rgb.r, rgb.g, rgb.b);
+          channels = [cmyk.c / 100, cmyk.m / 100, cmyk.y / 100, cmyk.k / 100];
+          screen = window.InkIcc.toSrgb(profile, channels);
+        } else {
+          channels = window.InkIcc.fromSrgbRgb(profile, rgb);
+          screen = window.InkIcc.toSrgb(profile, channels);
+        }
+      } else {
+        const cmyk = window.InkColorSpaces.rgbToCmyk(rgb.r, rgb.g, rgb.b);
+        channels = [cmyk.c / 100, cmyk.m / 100, cmyk.y / 100, cmyk.k / 100];
+      }
+      const screenHex = C.rgbToHex(screen.r, screen.g, screen.b);
+      paint = screenHex + " icc-color(" + profileName + ", " + channels.map((v) => Number(v).toFixed(4)).join(", ") + ")";
+      await ensureProfile(profileName);
     }
     props[kind] = paint;
     props[kind === "fill" ? "fill-opacity" : "stroke-opacity"] = String(alpha);
@@ -709,10 +729,7 @@
         .replace(/stroke="[^"]*"/g, `stroke="${color}"`);
       if (!/id="/.test(xml)) xml = xml.replace("<hatch", `<hatch id="${id}"`);
     } else if (stock) {
-      const w = (stock.width || 8) + gx;
-      const h = (stock.height || 8) + gy;
       xml = stock.xml.replace(/id="[^"]+"/, `id="${id}"`);
-      xml = xml.replace(/<pattern\b/, `<pattern patternTransform="${patternTransform(kind)}" width="${w}" height="${h}"`);
       xml = xml.replace(/fill="#[0-9a-fA-F]{3,8}"/g, `fill="${color}"`).replace(/stroke="#[0-9a-fA-F]{3,8}"/g, `stroke="${color}"`);
     } else {
       const pitch = (spec && spec.pitch) || 8;
@@ -723,7 +740,41 @@
       xml = `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${pitch + gx}" height="${pitch + gy}" patternTransform="${patternTransform(kind)}">${inner}</pattern>`;
     }
     const doc = parseDefs();
-    ensureDefs(doc).insertAdjacentHTML("beforeend", xml);
+    const parsed = new DOMParser().parseFromString(
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">${xml}</svg>`,
+      "image/svg+xml"
+    );
+    const node = parsed.documentElement.firstElementChild;
+    if (!node) return;
+    if (stock && stock.kind !== "hatch") {
+      const w = (stock.width || Number(node.getAttribute("width")) || 8) + gx;
+      const h = (stock.height || Number(node.getAttribute("height")) || 8) + gy;
+      node.setAttribute("width", String(w));
+      node.setAttribute("height", String(h));
+      node.setAttribute("patternTransform", patternTransform(kind));
+      node.removeAttribute("x");
+      node.removeAttribute("y");
+    }
+    const defs = ensureDefs(doc);
+    const href = node.getAttribute("xlink:href") || node.getAttribute("href");
+    if (href && stock) {
+      const refId = href.replace(/^#/, "");
+      const ref = state.library.find((p) => p.id === refId);
+      if (ref && !doc.getElementById(refId)) {
+        const refDoc = new DOMParser().parseFromString(
+          `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">${ref.xml}</svg>`,
+          "image/svg+xml"
+        );
+        const refNode = refDoc.documentElement.firstElementChild;
+        if (refNode) {
+          refNode.removeAttribute("patternTransform");
+          refNode.removeAttribute("x");
+          refNode.removeAttribute("y");
+          defs.appendChild(doc.importNode(refNode, true));
+        }
+      }
+    }
+    defs.appendChild(doc.importNode(node, true));
     await writeDefs(doc);
     await C.setStyle({ [kind]: "url(#" + id + ")" });
   }
@@ -1150,7 +1201,10 @@
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const name = file.name.replace(/\.(icc|icm)$/i, "");
-        state.profiles[name] = await file.arrayBuffer();
+        const buf = await file.arrayBuffer();
+        state.profiles[name] = window.InkIcc.parse(buf);
+        state.profileBytes = state.profileBytes || {};
+        state.profileBytes[name] = buf;
         const sel = document.querySelector(`[data-cms-profile="${kind}"]`);
         if (![...sel.options].some((o) => o.value === name)) {
           const o = document.createElement("option");

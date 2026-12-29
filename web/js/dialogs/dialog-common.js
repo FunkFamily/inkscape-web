@@ -131,8 +131,10 @@
       if (!obj) return;
       const st = parseStyle(node.getAttribute("style"));
       obj.fillRule = st["fill-rule"] || node.getAttribute("fill-rule") || obj.fillRule || "nonzero";
-      obj.fillOpacity = num(st["fill-opacity"] || node.getAttribute("fill-opacity"), 1);
-      obj.strokeOpacity = num(st["stroke-opacity"] || node.getAttribute("stroke-opacity"), 1);
+      const fillOpacity = st["fill-opacity"] || node.getAttribute("fill-opacity");
+      const strokeOpacity = st["stroke-opacity"] || node.getAttribute("stroke-opacity");
+      obj.fillOpacity = fillOpacity == null || fillOpacity === "" ? 1 : num(fillOpacity, 1);
+      obj.strokeOpacity = strokeOpacity == null || strokeOpacity === "" ? 1 : num(strokeOpacity, 1);
       obj.strokeLinejoin = st["stroke-linejoin"] || node.getAttribute("stroke-linejoin") || "miter";
       obj.strokeLinecap = st["stroke-linecap"] || node.getAttribute("stroke-linecap") || "butt";
       obj.strokeMiterlimit = num(st["stroke-miterlimit"] || node.getAttribute("stroke-miterlimit"), 4);

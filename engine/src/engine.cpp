@@ -102,6 +102,7 @@ struct Style {
     double stroke_width = 1.5;
     double opacity = 1.0;
     std::string fill_rule = "nonzero";
+    std::string color_interpolation;
 };
 
 struct PathNode {
@@ -426,6 +427,7 @@ void parse_style_attr(Style &style, const std::string &css)
         else if (key == "stroke-width") style.stroke_width = parse_double(val, style.stroke_width);
         else if (key == "opacity") style.opacity = parse_double(val, style.opacity);
         else if (key == "fill-rule") style.fill_rule = val;
+        else if (key == "color-interpolation") style.color_interpolation = val;
     }
 }
 
@@ -439,6 +441,7 @@ void read_style(Style &style, XmlNode const &node)
     if (node.has_attr("stroke-width")) style.stroke_width = parse_double(node.attr("stroke-width"), style.stroke_width);
     if (node.has_attr("opacity")) style.opacity = parse_double(node.attr("opacity"), style.opacity);
     if (node.has_attr("fill-rule")) style.fill_rule = node.attr("fill-rule");
+    if (node.has_attr("color-interpolation")) style.color_interpolation = node.attr("color-interpolation");
     if (node.has_attr("style")) parse_style_attr(style, node.attr("style"));
 }
 
@@ -448,6 +451,7 @@ std::string style_to_css(Style const &s)
     os << "fill:" << s.fill << ";stroke:" << s.stroke << ";stroke-width:" << fmt_num(s.stroke_width)
        << ";opacity:" << fmt_num(s.opacity);
     if (s.fill_rule != "nonzero") os << ";fill-rule:" << s.fill_rule;
+    if (!s.color_interpolation.empty()) os << ";color-interpolation:" << s.color_interpolation;
     return os.str();
 }
 
@@ -945,7 +949,8 @@ Object Engine::load_object(XmlNode const &node)
         if (kv.first == "id" || kv.first == "style" || kv.first == "transform" || kv.first == "d" ||
             kv.first == "x" || kv.first == "y" || kv.first == "width" || kv.first == "height" ||
             kv.first == "cx" || kv.first == "cy" || kv.first == "rx" || kv.first == "ry" ||
-            kv.first == "r" || kv.first == "fill" || kv.first == "stroke") {
+            kv.first == "r" || kv.first == "fill" || kv.first == "stroke" ||
+            kv.first == "color-interpolation") {
             continue;
         }
         o.extra[kv.first] = kv.second;
@@ -2202,6 +2207,9 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
                 o->style.stroke = sb;
             } else if (sa == "fill-rule") {
                 o->style.fill_rule = sb;
+            } else if (sa == "color-interpolation") {
+                o->style.color_interpolation = sb;
+                o->extra.erase("color-interpolation");
             } else if (!sa.empty()) {
                 o->extra[sa] = sb;
             }

@@ -393,7 +393,8 @@
     });
     if (nodes.length < 2) return;
     const edges = [];
-    doc.querySelectorAll("[inkscape\\:connector-type], [inkscape\\:connection-start]").forEach((el) => {
+    doc.querySelectorAll("path, [inkscape\\:connector-type], [inkscape\\:connection-start]").forEach((el) => {
+      if (!el.getAttribute("inkscape:connector-type") && !el.getAttribute("inkscape:connection-start")) return;
       const a = (el.getAttribute("inkscape:connection-start") || "").replace(/^#/, "");
       const b = (el.getAttribute("inkscape:connection-end") || "").replace(/^#/, "");
       if (selected.has(a) && selected.has(b)) edges.push([a, b]);
@@ -401,32 +402,56 @@
     const pos = Object.fromEntries(nodes.map((n) => [n.id, { ...centerOf(n), item: n }]));
     const ids = nodes.map((n) => n.id);
     const ideal = 100;
-    for (let iter = 0; iter < 80; iter++) {
-      const force = Object.fromEntries(ids.map((id) => [id, { x: 0, y: 0 }]));
+    const connected = new Set(edges.map(([a, b]) => a + ":" + b).concat(edges.map(([a, b]) => b + ":" + a)));
+    // Stress majorization, the same family of layout Inkscape uses through libcola.
+    for (let iter = 0; iter < 120; iter++) {
+      const next = {};
+      ids.forEach((id) => {
+        let wx = 0, wy = 0, w = 0;
+        ids.forEach((other) => {
+          if (other === id) return;
+          const dx = pos[id].x - pos[other].x;
+          const dy = pos[id].y - pos[other].y;
+          const dist = Math.hypot(dx, dy) || 0.01;
+          const linked = connected.has(id + ":" + other);
+          const target = linked ? ideal : ideal * 1.6;
+          const weight = linked ? 1 : 0.15;
+          const scale = target / dist;
+          wx += weight * (pos[other].x + dx * scale);
+          wy += weight * (pos[other].y + dy * scale);
+          w += weight;
+        });
+        next[id] = { x: wx / w, y: wy / w, item: pos[id].item };
+      });
+      ids.forEach((id) => { pos[id] = next[id]; });
+    }
+    // Keep node boxes from overlapping, as Inkscape's avoid-overlap layout does.
+    for (let n = 0; n < 20; n++) {
+      let moved = false;
       for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) {
           const a = pos[ids[i]], b = pos[ids[j]];
-          let dx = a.x - b.x, dy = a.y - b.y;
-          let dist = Math.hypot(dx, dy) || 0.01;
-          const rep = 800 / (dist * dist);
-          dx /= dist; dy /= dist;
-          force[ids[i]].x += dx * rep; force[ids[i]].y += dy * rep;
-          force[ids[j]].x -= dx * rep; force[ids[j]].y -= dy * rep;
+          const aw = (a.item.box.x1 - a.item.box.x0) / 2 + 4;
+          const ah = (a.item.box.y1 - a.item.box.y0) / 2 + 4;
+          const bw = (b.item.box.x1 - b.item.box.x0) / 2 + 4;
+          const bh = (b.item.box.y1 - b.item.box.y0) / 2 + 4;
+          const ox = aw + bw - Math.abs(a.x - b.x);
+          const oy = ah + bh - Math.abs(a.y - b.y);
+          if (ox > 0 && oy > 0) {
+            if (ox < oy) {
+              const push = ox / 2;
+              if (a.x < b.x) { a.x -= push; b.x += push; }
+              else { a.x += push; b.x -= push; }
+            } else {
+              const push = oy / 2;
+              if (a.y < b.y) { a.y -= push; b.y += push; }
+              else { a.y += push; b.y -= push; }
+            }
+            moved = true;
+          }
         }
       }
-      edges.forEach(([a, b]) => {
-        if (!pos[a] || !pos[b]) return;
-        let dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y;
-        const dist = Math.hypot(dx, dy) || 0.01;
-        const pull = (dist - ideal) * 0.08;
-        dx /= dist; dy /= dist;
-        force[a].x += dx * pull; force[a].y += dy * pull;
-        force[b].x -= dx * pull; force[b].y -= dy * pull;
-      });
-      ids.forEach((id) => {
-        pos[id].x += Math.max(-20, Math.min(20, force[id].x));
-        pos[id].y += Math.max(-20, Math.min(20, force[id].y));
-      });
+      if (!moved) break;
     }
     await C.translateIds(nodes.map((n) => ({
       id: n.id,

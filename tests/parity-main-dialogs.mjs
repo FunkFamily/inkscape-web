@@ -528,8 +528,8 @@ await withPage(pageUrl, async ({ evaluate }) => {
   })()`);
   const webInterp = await evaluate(`InkEngine.saveSvg()`);
   const deskInterp = inkscape(SAMPLE, "select-by-id:r1; object-set-property:color-interpolation,linearRGB", "/tmp/parity/desk-interp.svg");
-  const hasInterp = (svg) => /color-interpolation[=:]["']?linearRGB/.test(svg);
-  record("FillStroke", "linearRGB interpolation matches desktop", hasInterp(webInterp) && hasInterp(deskInterp), hasInterp(webInterp) ? "web stored linearRGB" : "web missing interpolation");
+  const hasInterp = (svg) => /color-interpolation:linearRGB/.test(svg);
+  record("FillStroke", "linearRGB interpolation matches desktop", hasInterp(webInterp) && hasInterp(deskInterp), hasInterp(webInterp) ? "web stored linearRGB in style" : "web missing style interpolation");
 
   // Unclump against desktop
   await loadSample();
