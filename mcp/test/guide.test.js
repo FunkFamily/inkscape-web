@@ -36,7 +36,7 @@ const EXAMPLES = [
     file: "chart.html",
     width: 640,
     height: 400,
-    expectSvg: ["Jobs closed by quarter", "Q1", "Q4", "linearGradient"],
+    expectSvg: ["Jobs closed by quarter", "Q1", "Q3", "clip-path"],
   },
   {
     name: "edit-card",
@@ -73,6 +73,7 @@ describe("HTML drawing guide", () => {
     assert.match(instructions, /guide:\/\/html-drawing/);
     assert.match(instructions, /apply_html/);
     assert.match(instructions, /conic gradients/);
+    assert.match(instructions, /flat outline/);
     assert.match(instructions, /SVG/);
     assert.match(instructions, /PNG/);
     assert.doesNotMatch(instructions, /PDF export is available/i);
@@ -84,6 +85,8 @@ describe("HTML drawing guide", () => {
     const guide = readFullGuide();
     assert.equal(guide, fs.readFileSync(GUIDE_PATH, "utf8"));
     assert.match(guide, /conic-gradient/);
+    assert.match(guide, /inset/);
+    assert.match(guide, /flat outline/);
     assert.match(guide, /full Inkscape export list/);
     assert.match(guide, /get_svg/);
     assert.match(guide, /export_png/);
@@ -135,6 +138,10 @@ describe("HTML drawing guide", () => {
       assert.ok(data.ids.length >= 3, example.name + " created too few objects");
       for (const token of example.expectSvg) {
         assert.match(data.svg, new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      }
+      if (example.name === "chart") {
+        const paths = data.svg.match(/<path /g) || [];
+        assert.ok(paths.length >= 8, data.svg);
       }
       assert.doesNotMatch(data.svg, /conic-gradient/i);
       assert.doesNotMatch(data.svg, /<script/i);

@@ -1,6 +1,6 @@
 # Agent HTML drawing guide
 
-This guide tells an agent how to draw with the Inkscape Web MCP server. The `apply_html` tool turns HTML into editable vector objects. The rules below match the current server. Features that the tool does not convert yet are listed as unsupported.
+This guide tells an agent how to draw with the Inkscape Web MCP server. The `apply_html` tool turns HTML into editable vector objects. The rules below match the current server. Features that the tool still cannot keep exactly are listed as limited.
 
 Read the short version from the MCP initialize `instructions` field. Read this full guide as the MCP prompt `html_drawing_guide` or the resource `guide://html-drawing`. The same text lives in `docs/AGENT_HTML_GUIDE.md`.
 
@@ -56,23 +56,30 @@ Use this subset. Each item becomes a real object you can list and edit.
 
 | You write | The drawing gets |
 | --- | --- |
-| A visible element with a background color | A rectangle |
-| A visible border | The same rectangle with a stroke. Width and color come from the top border. |
+| A visible element with a background color | A rectangle, or a path when the outline is not a simple rounded rectangle |
+| A visible border | A stroke on that box. Width and color come from the top border. |
 | The same corner radius on each corner | Rectangle `rx` and `ry` |
-| `linear-gradient(...)` or `radial-gradient(...)` | A gradient definition and a rectangle filled with `url(#...)` |
-| An outward `box-shadow` | A second rectangle behind the box, offset by the shadow distance and spread |
-| A shadow blur | An SVG blur filter definition is written. The shadow rectangle itself stays a hard shape. |
-| `background-image` that is a linear or radial gradient | A gradient fill |
-| `background-image` that is a `data:image/...` URL | An image object stretched to the box |
+| A different corner radius on each corner | A path with a separate arc for each corner |
+| `linear-gradient(...)` or `radial-gradient(...)` | A gradient definition and a fill of `url(#...)` |
+| `conic-gradient(...)` | 48 clipped wedge paths. A pie chart can use this. |
+| An outward `box-shadow` | A shadow shape behind the box, offset by the shadow distance and spread |
+| A shadow blur | An SVG blur filter attached to the shadow shape |
+| An inset `box-shadow` | A clipped even-odd path inside the box |
+| CSS filters `blur`, `grayscale`, `saturate`, `hue-rotate`, `brightness`, `contrast`, `invert`, `opacity`, `sepia`, and `drop-shadow` | An SVG filter on the box |
+| `background-image` that is a linear, radial, or conic gradient | A gradient fill or conic wedges |
+| `background-image` that is a `data:image/...` URL | An image clipped to the box. Size, position, and repeat are kept. `cover` and `contain` use the picture's natural size. Repeat uses an SVG pattern. |
 | `<img src="data:image/...">` | An image object |
 | Text | A text object with font size, the first font family, and text color |
 | Inline `<svg>` | Objects loaded by the same engine SVG loader. A `<circle>` becomes an ellipse. |
 | 2D CSS transforms, including rotation | An SVG transform, when the untransformed box can be measured |
+| A 3D CSS transform, including a parent `perspective` | The flat outline visible on the page, plus a warning. SVG cannot store a live 3D transform. |
 | Flexbox, grid, padding, and absolute positioning | Used for layout. The objects keep the laid-out positions. |
 | `data:` URLs and fragment `#` URLs | Allowed |
 | Body background color or gradient | A page-sized rectangle |
 
 Give text an explicit `font-family`, such as `sans-serif`. If you omit it, the layout browser may use its default serif font.
+
+A cone gradient creates many wedge objects. Count those wedges against the 1500-object limit.
 
 A 1×1 PNG as a `data:` URL, for tests and tiny marks:
 
@@ -94,21 +101,17 @@ These are removed or refused so a drawing page cannot run code or fetch files:
 
 A blocked picture is skipped. The rest of the page can still become objects. Check the `warnings` and `blocked` lists in the `apply_html` result.
 
-## What is not converted yet
+## What is still limited
 
-These CSS or HTML features do not become matching vector effects today:
+These CSS or HTML features still do not become a matching live effect:
 
-- Inset shadows. The tool warns `Inset shadows are not converted.`
-- Cone gradients (`conic-gradient`). A box that uses only a cone gradient can disappear, because the gradient is skipped and no fill remains. Use solid bars, a linear gradient, a radial gradient, or an SVG path.
-- Repeating gradients
-- CSS filters such as `filter: blur(...)`
-- Background image size, position, and repeat. A data-image background is stretched to the box.
-- 3D transforms
-- Different corner radii on each corner. The top-left radius is used for the whole rectangle.
+- A live 3D transform. The saved drawing keeps the flat outline visible on the page, including parent `perspective`, and the tool warns `A 3D transform was saved as the flat outline visible on the page, because SVG cannot store a 3D transform.`
+- A CSS filter name the tool does not know. That filter is skipped, and a warning such as `CSS filter url cannot become a vector object.` is returned.
+- Repeating gradients such as `repeating-linear-gradient(...)`. Use a plain `linear-gradient`, `radial-gradient`, or `conic-gradient`.
 - Borders that differ by side. The top border is used for the stroke.
 - Bold, italic, and letter spacing. The text stays regular.
 - Multi-line wrapping is approximate. Prefer short lines, or one text block per line.
-- CSS rotation on an `<img>`. The image is placed on its unrotated box.
+- CSS rotation on an `<img>`. The image is placed on its laid-out box, without the CSS turn.
 - HTML `id`, `class`, and `data-*` on ordinary elements. Those names are not copied onto the created rectangles and text.
 
 If a requested look needs one of these, rebuild it with supported shapes, inline SVG, or the direct drawing tools.
@@ -144,7 +147,7 @@ The MCP server has `group` and `ungroup`. It does not yet have tools to add, ren
 
 ## When to use HTML versus direct tools
 
-Use `apply_html` when the drawing is a laid-out page: a logo lockup, a flyer, a card, a bar chart, or a row of icons. HTML is the faster way to place boxes, text, linear gradients, and inline SVG.
+Use `apply_html` when the drawing is a laid-out page: a logo lockup, a flyer, a card, a pie or bar chart, or a row of icons. HTML is the faster way to place boxes, text, gradients, filters, and inline SVG.
 
 Use the direct tools when you need exact geometry or a later edit:
 
@@ -170,7 +173,7 @@ Limits:
 | `HTML is empty.` | Send a real HTML fragment or page. |
 | `HTML is larger than 262144 bytes.` | Split the page into sections and append them. Shrink embedded `data:` images. |
 | `HTML rendering timed out after 8000 ms.` | Simplify the page. Remove huge images and very deep nesting. |
-| `HTML produced more than 1500 objects.` | Split the drawing. Avoid one element per letter or per tiny decoration. |
+| `HTML produced more than 1500 objects.` | Split the drawing. Avoid one element per letter or per tiny decoration. A cone gradient adds 48 wedges. |
 | `HTML layout did not return drawable objects.` | Check that the page has visible boxes, text, images, or inline SVG. |
 | `SVG still contained script or event handlers after sanitizing.` | Remove scripts and `on*` attributes from inline SVG and try again. |
 | `No document is open. Call create_document or open_document first.` | Create or open a drawing, then retry the tool. |
@@ -178,11 +181,12 @@ Limits:
 
 Also read `warnings`. Typical warnings:
 
-- `Inset shadows are not converted.`
+- `A 3D transform was saved as the flat outline visible on the page, because SVG cannot store a 3D transform.`
+- `CSS filter <name> cannot become a vector object.`
 - `A background image was skipped because it was not a data: URI or a CSS gradient.`
 - `An image was skipped because it was not a data: URI.`
 
-If a cone gradient, outside image, or inset shadow was requested, rebuild that part with a supported fill, a `data:` image, or a direct tool, then export a PNG again.
+If an outside image, repeating gradient, or unknown filter was requested, rebuild that part with a supported fill, a `data:` image, or a direct tool, then export a PNG again. If a 3D turn was requested, check the PNG of the saved outline.
 
 ## Worked examples
 
@@ -236,7 +240,7 @@ After `apply_html`, `list_objects` should include `NORTHLINE`, `Field studio`, `
 
 ### 2. Business flyer
 
-Page: `600` by `800`. The header uses a linear gradient. The offer card uses a uniform corner radius and an outward hard shadow. A cone gradient is not used.
+Page: `600` by `800`. The header uses a linear gradient. The offer card uses a uniform corner radius and an outward hard shadow.
 
 ```html
 <!DOCTYPE html>
@@ -355,7 +359,7 @@ Use `width: 400` and `height: 140`. After listing, you can group each icon's obj
 
 ### 4. Infographic chart
 
-Page: `640` by `400`. A cone-gradient pie is not supported. This chart uses bars. Three bars are solid colors. The Q3 bar uses a linear gradient, which the tool does convert.
+Page: `640` by `400`. This pie uses a cone gradient. The tool turns that gradient into clipped wedge paths. A live 3D transform is still not stored; this chart stays flat.
 
 ```html
 <!DOCTYPE html>
@@ -366,40 +370,35 @@ Page: `640` by `400`. A cone-gradient pie is not supported. This chart uses bars
     html, body { margin: 0; padding: 0; }
     body { width: 640px; height: 400px; background: #ffffff; font-family: sans-serif; color: #1b1b1b; }
     h1 { margin: 24px 28px 8px 28px; font-size: 22px; }
-    .note { margin: 0 28px 16px 28px; font-size: 13px; color: #555555; }
-    .chart { display: flex; align-items: flex-end; gap: 18px; height: 220px; padding: 0 28px; }
-    .bar-wrap { width: 72px; text-align: center; }
-    .bar { width: 72px; border-radius: 8px 8px 0 0; }
-    .q1 { height: 80px; background: #4f8cc9; }
-    .q2 { height: 120px; background: #2f6f4e; }
-    .q3 { height: 160px; background: linear-gradient(180deg, #e85d4c, #a33b30); }
-    .q4 { height: 200px; background: #1b1b1b; }
-    .label { margin-top: 8px; font-size: 13px; }
-    .value { font-size: 12px; color: #555555; }
-    .legend { display: flex; gap: 16px; margin: 20px 28px 0 28px; font-size: 13px; }
-    .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; }
+    .note { margin: 0 28px 20px 28px; font-size: 13px; color: #555555; }
+    .row { display: flex; align-items: center; gap: 36px; padding: 0 28px; }
+    .pie {
+      width: 180px;
+      height: 180px;
+      border-radius: 90px;
+      background: conic-gradient(#4f8cc9 0 40%, #2f6f4e 40% 70%, #e85d4c 70% 100%);
+    }
+    .legend { font-size: 15px; }
+    .legend div { margin: 0 0 10px 0; }
+    .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 8px; }
   </style>
 </head>
 <body>
   <h1>Jobs closed by quarter</h1>
-  <p class="note">Closed jobs, counted at the end of each quarter.</p>
-  <div class="chart" id="jobs-chart" data-role="chart">
-    <div class="bar-wrap"><div class="bar q1" id="bar-q1"></div><div class="label">Q1</div><div class="value">8</div></div>
-    <div class="bar-wrap"><div class="bar q2" id="bar-q2"></div><div class="label">Q2</div><div class="value">12</div></div>
-    <div class="bar-wrap"><div class="bar q3" id="bar-q3"></div><div class="label">Q3</div><div class="value">16</div></div>
-    <div class="bar-wrap"><div class="bar q4" id="bar-q4"></div><div class="label">Q4</div><div class="value">20</div></div>
-  </div>
-  <div class="legend">
-    <div><span class="swatch" style="background:#4f8cc9"></span>Q1</div>
-    <div><span class="swatch" style="background:#2f6f4e"></span>Q2</div>
-    <div><span class="swatch" style="background:#e85d4c"></span>Q3</div>
-    <div><span class="swatch" style="background:#1b1b1b"></span>Q4</div>
+  <p class="note">Share of closed jobs across the first three quarters.</p>
+  <div class="row" id="jobs-chart" data-role="chart">
+    <div class="pie" id="jobs-pie"></div>
+    <div class="legend">
+      <div><span class="swatch" style="background:#4f8cc9"></span>Q1 · 40%</div>
+      <div><span class="swatch" style="background:#2f6f4e"></span>Q2 · 30%</div>
+      <div><span class="swatch" style="background:#e85d4c"></span>Q3 · 30%</div>
+    </div>
   </div>
 </body>
 </html>
 ```
 
-Use `width: 640` and `height: 400`. The SVG should contain the title, the quarter labels, and a `linearGradient` for Q3.
+Use `width: 640` and `height: 400`. The SVG should contain the title, the legend text, clipped wedge paths, and no leftover `conic-gradient` CSS.
 
 ### 5. Editing an existing drawing
 
