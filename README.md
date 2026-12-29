@@ -19,7 +19,27 @@ Open the editor in a browser and:
 - Open and save SVG files that Inkscape can open
 - Export PNG and SVG
 
-The editor runs entirely in the browser. Your files stay on your computer.
+The editor runs entirely in the browser. Your files stay on your computer. PNG and SVG export happen in the browser. The editor does not send drawings to the MCP server to export them.
+
+## MCP server
+
+The MCP server lets another program make the same kind of drawing. It uses the same WebAssembly drawing engine as the editor.
+
+1. Install Node.js 22 or newer, and Chrome or Chromium.
+2. In the `mcp` folder, run `npm install`.
+3. Choose a private token. Do not commit it.
+4. Start the server:
+
+```bash
+export MCP_TOKEN='choose-a-private-token'
+bash scripts/run-mcp.sh
+```
+
+The server listens on `http://127.0.0.1:3333/mcp`. Every request needs the header `Authorization: Bearer` followed by your token.
+
+A Docker image for the MCP server is in `Dockerfile`. Pass the token when the container starts. Do not put the token in the image.
+
+PNG export from MCP is a picture of the SVG made by the shared engine. The browser editor still makes its own PNG in the browser.
 
 ## How to try the editor
 

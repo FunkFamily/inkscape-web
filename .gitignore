@@ -1,3 +1,6 @@
+# Local MCP document output
+mcp-documents/
+
 # Secrets and local credentials. This repository is public.
 .env
 .env.*
