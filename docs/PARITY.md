@@ -25,9 +25,9 @@ These counts are for this menus-and-shortcuts build, started from the tools-and-
 |---|---:|---:|---:|---:|---:|
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
-| Menu items | 226 | 22 | 204 | 103 | 101 |
-| Actions | 349 | 25 | 324 | 76 | 248 |
-| Shortcuts | 280 | 22 | 258 | 130 | 128 |
+| Menu items | 226 | 24 | 202 | 101 | 101 |
+| Actions | 349 | 31 | 318 | 72 | 246 |
+| Shortcuts | 280 | 27 | 253 | 125 | 128 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
 Honest notes:
@@ -37,7 +37,7 @@ Honest notes:
 - Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - Every Inkscape menu item, action name, and default shortcut row is now listed. Gray menu items are present, but their commands are not implemented yet.
-- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, Create Clone, Hide selection, Lock selection, and Unlock selection save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
+- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, Create Clone, Hide selection, Lock selection, Unlock selection, Unhide selection, Unhide All, Unlock All, Swap fill and stroke, Unhide descendents, and Unlock descendents save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
 - The drawing check keeps group mode and labels. Page settings and XML formatting stay out of that check.
 - The saved file still differs in document chrome such as namedview and XML formatting. The drawing objects, ids, styles, and path data match for the commands marked parity.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
@@ -276,8 +276,8 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Object | Rotate 90° CCW | `app.object-rotate-90-ccw` | parity | Rotate 90° CCW turns the selection around its center. The saved drawing matches desktop Inkscape 1.5. |
 | Object | Flip Horizontal | `app.object-flip-horizontal` | parity | Flip Horizontal mirrors the selection. The saved drawing matches desktop Inkscape 1.5. |
 | Object | Flip Vertical | `app.object-flip-vertical` | parity | Flip Vertical mirrors the selection. The saved drawing matches desktop Inkscape 1.5. |
-| Object | Unhide All | `app.unhide-all` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
-| Object | Unlock All | `app.unlock-all` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
+| Object | Unhide All | `app.unhide-all` | parity | Unhide All shows hidden objects. The saved drawing matches desktop Inkscape 1.5. |
+| Object | Unlock All | `app.unlock-all` | parity | Unlock All unlocks locked objects. The saved drawing matches desktop Inkscape 1.5. |
 | Object | Transform... | `win.dialog-open` | simplified | Opens Transform with Move, Scale, Rotate, and Skew. |
 | Object | Align and Distribute... | `win.dialog-open` | simplified | Opens Align and Distribute with working buttons. |
 | Path | Object to Path | `app.object-to-path` | parity | Object to Path converts the selection. The saved drawing matches desktop Inkscape 1.5. |
@@ -647,14 +647,14 @@ These are the current Gio action names. Labels come from the action data tables 
 | `selection-top` | Raise to Top | Home, KP_Home | parity | Raise to Top moves the selection to the top. The saved drawing matches desktop Inkscape 1.5. |
 | `selection-ungroup` | Ungroup | <primary><shift>g, <primary>u | parity | Ungroup releases the group. The saved drawing matches desktop Inkscape 1.5. |
 | `selection-ungroup-pop` | Pop Selected Objects out of Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `selection-unhide` | Unhide selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
-| `selection-unhide-below` | Unhide descendents |  | not started | Listed in the action catalog. The command is not implemented yet. |
+| `selection-unhide` | Unhide selection |  | parity | Unhide selection shows the selected objects. The saved drawing matches desktop Inkscape 1.5. |
+| `selection-unhide-below` | Unhide descendents |  | parity | Unhide descendents shows hidden items in the selection. The saved drawing matches desktop Inkscape 1.5. |
 | `selection-unlock` | Unlock selection |  | parity | Unlock selection unlocks the selected objects. The saved drawing matches desktop Inkscape 1.5. |
-| `selection-unlock-below` | Unlock descendents |  | not started | Listed in the action catalog. The command is not implemented yet. |
+| `selection-unlock-below` | Unlock descendents |  | parity | Unlock descendents unlocks items in the selection. The saved drawing matches desktop Inkscape 1.5. |
 | `set-inkscape-version` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `set-svg-version-1` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `set-svg-version-2` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `swap-fill-and-stroke` | Swap fill and stroke | <Shift>x | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
+| `swap-fill-and-stroke` | Swap fill and stroke | <Shift>x | parity | Swap fill and stroke exchanges the selection colors. The saved drawing matches desktop Inkscape 1.5. |
 | `system-data-directory` | System Directory |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `tab-next` | Next Tab | <ctrl>Tab | not started | Listed in the action catalog. The command is not implemented yet. |
 | `tab-previous` | Previous Tab | <ctrl><shift>Tab | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -688,8 +688,8 @@ These are the current Gio action names. Labels come from the action data tables 
 | `tutorial-tracing` | Inkscape: Tracing |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `tutorial-tracing-pixelart` | Inkscape: Tracing Pixel Art |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `undo` |  |  | simplified | Undo button, Edit menu, Ctrl+Z. |
-| `unhide-all` | Unhide All |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
-| `unlock-all` | Unlock All |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
+| `unhide-all` | Unhide All |  | parity | Unhide All shows hidden objects. The saved drawing matches desktop Inkscape 1.5. |
+| `unlock-all` | Unlock All |  | parity | Unlock All unlocks locked objects. The saved drawing matches desktop Inkscape 1.5. |
 | `user-data-directory` | User Directory |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `vacuum-defs` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `view-focus-toggle` | Focus Mode | <shift>F11 | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -809,7 +809,7 @@ Action count: 349.
 | <alt>b | `app.selection-make-bitmap-copy` | not started | Shortcut is bound. The command is not implemented yet. |
 | Delete, KP_Delete, BackSpace | `app.delete` | parity | Delete removes the selection. The saved drawing matches desktop Inkscape 1.5. |
 | <primary><shift>r | `app.page-fit-to-selection` | not started | Shortcut is bound. The command is not implemented yet. |
-| <Shift>x | `app.swap-fill-and-stroke` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
+| <Shift>x | `app.swap-fill-and-stroke` | parity | Swap fill and stroke exchanges the selection colors. The saved drawing matches desktop Inkscape 1.5. |
 | <primary>a | `win.select-all` | simplified | Ctrl+A selects objects in the current layer. |
 | <primary><alt>a | `win.select-all-layers` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 |  | `win.select-same-fill-and-stroke` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
@@ -900,9 +900,9 @@ Action count: 349.
 | <primary><shift>g, <primary>u | `app.selection-ungroup` | parity | Ungroup releases the group. The saved drawing matches desktop Inkscape 1.5. |
 |  | `app.selection-ungroup-pop` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `app.selection-lock` | parity | Lock selection locks the selected objects. The saved drawing matches desktop Inkscape 1.5. |
-|  | `app.unlock-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
+|  | `app.unlock-all` | parity | Unlock All unlocks locked objects. The saved drawing matches desktop Inkscape 1.5. |
 |  | `app.selection-hide` | parity | Hide selection hides the selected objects. The saved drawing matches desktop Inkscape 1.5. |
-|  | `app.unhide-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
+|  | `app.unhide-all` | parity | Unhide All shows hidden objects. The saved drawing matches desktop Inkscape 1.5. |
 | <primary>m | `app.object-set-clip` | not started | Shortcut is bound. The command is not implemented yet. |
 | <primary><alt>m | `app.object-set-inverse-clip` | not started | Shortcut is bound. The command is not implemented yet. |
 | <alt>m | `app.object-release-clip` | not started | Shortcut is bound. The command is not implemented yet. |
@@ -942,8 +942,8 @@ Action count: 349.
 | bracketleft | `app.transform-rotate-step(-180.0)` | not started | Shortcut is bound. The command is not implemented yet. |
 | <alt>bracketright | `win.transform-rotate-screen(1.0)` | not started | Shortcut is bound. The command is not implemented yet. |
 | <alt>bracketleft | `win.transform-rotate-screen(-1.0)` | not started | Shortcut is bound. The command is not implemented yet. |
-|  | `win.unhide-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
-|  | `win.unlock-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
+|  | `win.unhide-all` | parity | Unhide All shows hidden objects. The saved drawing matches desktop Inkscape 1.5. |
+|  | `win.unlock-all` | parity | Unlock All unlocks locked objects. The saved drawing matches desktop Inkscape 1.5. |
 | <primary><shift>c | `app.object-to-path` | parity | Object to Path converts the selection. The saved drawing matches desktop Inkscape 1.5. |
 | <primary><alt>c | `app.object-stroke-to-path` | not started | Shortcut is bound. The command is not implemented yet. |
 | <primary>plus, <primary><shift>plus, <primary>KP_Add | `app.path-union` | parity | Union keeps the bottom object id and style. The saved drawing matches desktop Inkscape 1.5. |

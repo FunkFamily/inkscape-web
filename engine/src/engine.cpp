@@ -155,6 +155,7 @@ struct Object {
     Style style;
     Geom::Affine transform = Geom::Affine::identity();
     bool visible = true;
+    bool display_inline = false;
     bool locked = false;
     std::map<std::string, std::string> extra;
 
@@ -902,7 +903,7 @@ void Engine::commit_undo()
     stored.next_id_after = entry.next_id_after;
 
     auto objects_differ = [](Object const &a, Object const &b) {
-        if (a.type != b.type || a.label != b.label || a.visible != b.visible || a.locked != b.locked) return true;
+        if (a.type != b.type || a.label != b.label || a.visible != b.visible || a.display_inline != b.display_inline || a.locked != b.locked) return true;
         if (a.style.fill != b.style.fill || a.style.stroke != b.style.stroke) return true;
         if (a.style.stroke_width != b.style.stroke_width || a.style.opacity != b.style.opacity) return true;
         if (a.style.fill_rule != b.style.fill_rule) return true;
@@ -971,6 +972,8 @@ Object Engine::load_object(XmlNode const &node)
         css.erase(std::remove(css.begin(), css.end(), ' '), css.end());
         if (css.find("display:none") != std::string::npos || css.find("visibility:hidden") != std::string::npos) {
             o.visible = false;
+        } else if (css.find("display:inline") != std::string::npos) {
+            o.display_inline = true;
         }
     }
     o.locked = node.attr("sodipodi:insensitive") == "true";
@@ -1104,6 +1107,7 @@ XmlNode Engine::save_object(Object const &o) const
             n.set_attr("inkscape:label", o.label.empty() ? o.id : o.label);
         }
         if (!o.visible) n.set_attr("style", "display:none");
+        else if (o.display_inline) n.set_attr("style", "display:inline");
         if (o.locked) n.set_attr("sodipodi:insensitive", "true");
         std::string tf = affine_to_svg(o.transform);
         if (!tf.empty()) n.set_attr("transform", tf);
@@ -1152,6 +1156,7 @@ XmlNode Engine::save_object(Object const &o) const
         std::string tf = affine_to_svg(o.transform);
         if (!tf.empty()) n.set_attr("transform", tf);
         if (!o.visible) n.set_attr("style", "display:none");
+        else if (o.display_inline) n.set_attr("style", "display:inline");
         if (o.locked) n.set_attr("sodipodi:insensitive", "true");
         return n;
     } else if (o.type == "text") {
@@ -1172,6 +1177,7 @@ XmlNode Engine::save_object(Object const &o) const
     n.set_attr("id", o.id);
     std::string css = style_to_css(o.style);
     if (!o.visible) css = "display:none;" + css;
+    else if (o.display_inline) css = "display:inline;" + css;
     n.set_attr("style", css);
     std::string tf = affine_to_svg(o.transform);
     if (!tf.empty()) n.set_attr("transform", tf);
@@ -2165,7 +2171,13 @@ int ink_engine_toggle_layer_visibility(void *engine, const char *id)
     Object *o = id ? e->find(id) : nullptr;
     if (!o) return 0;
     e->push_undo();
-    o->visible = !o->visible;
+    if (o->visible) {
+        o->visible = false;
+        o->display_inline = false;
+    } else {
+        o->visible = true;
+        o->display_inline = true;
+    }
     e->end_change();
     return 1;
 }
@@ -2334,6 +2346,29 @@ static void collect_drawables(std::vector<Object> const &objs, std::vector<Objec
         if (o.type == "layer" || o.type == "group") collect_drawables(o.children, out);
         else out.push_back(&o);
     }
+}
+
+static void show_object(Object &o)
+{
+    if (!o.visible) {
+        o.visible = true;
+        o.display_inline = true;
+    }
+}
+
+static void walk_objects(std::vector<Object> &objs, const std::function<void(Object &)> &fn)
+{
+    for (auto &o : objs) {
+        fn(o);
+        walk_objects(o.children, fn);
+    }
+}
+
+static std::string swapped_paint(std::string const &paint)
+{
+    if (paint.empty() || paint == "none") return paint.empty() ? "none" : paint;
+    if (paint.size() == 7 && paint[0] == '#') return paint + "ff";
+    return paint;
 }
 
 const char *ink_engine_query(void *engine, const char *op, const char *a)
@@ -2542,7 +2577,14 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
             } else if (sa == "locked") {
                 o->locked = sb == "true" || sb == "1";
             } else if (sa == "visible") {
-                o->visible = sb != "false" && sb != "0";
+                bool next = sb != "false" && sb != "0";
+                if (!next) {
+                    o->visible = false;
+                    o->display_inline = false;
+                } else if (!o->visible) {
+                    o->visible = true;
+                    o->display_inline = true;
+                }
             } else if (sa == "fill") {
                 o->style.fill = sb;
             } else if (sa == "stroke") {
@@ -2926,6 +2968,47 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         layer->locked = !layer->locked;
         e->end_change();
         return remember_id(e, layer->id);
+    }
+    if (name == "unhideAll") {
+        e->push_undo();
+        walk_objects(e->doc.layers, [](Object &o) { show_object(o); });
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "unlockAll") {
+        e->push_undo();
+        walk_objects(e->doc.layers, [](Object &o) { o.locked = false; });
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "unhideBelow") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            show_object(*o);
+            walk_objects(o->children, [](Object &child) { show_object(child); });
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "unlockBelow") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            o->locked = false;
+            walk_objects(o->children, [](Object &child) { child.locked = false; });
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "swapFillStroke") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            std::string fill = swapped_paint(o->style.fill);
+            std::string stroke = swapped_paint(o->style.stroke);
+            o->style.fill = stroke;
+            o->style.stroke = fill;
+        }
+        e->end_change();
+        return remember_id(e, "");
     }
 
     e->error = "unknown command";

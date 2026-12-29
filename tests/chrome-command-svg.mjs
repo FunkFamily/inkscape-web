@@ -88,6 +88,13 @@ async function main() {
     ["hide", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide');"],
     ["lock", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock');"],
     ["unlock", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock'); await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unlock');"],
+    ["unhide", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide'); await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unhide');"],
+    ["unhide-all", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide'); await InkActions.activate('app.unhide-all');"],
+    ["unlock-all", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock'); await InkActions.activate('app.unlock-all');"],
+    ["swap", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.swap-fill-and-stroke');"],
+    ["swap-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.swap-fill-and-stroke');"],
+    ["unhide-below", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide'); await InkEngine.call('select','layer1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unhide-below');"],
+    ["unlock-below", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock'); await InkEngine.call('select','layer1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unlock-below');"],
   ];
   for (const [name, script] of cases) {
     await evaluate(`

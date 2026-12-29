@@ -364,13 +364,7 @@
     "object-flip-vertical": async () => run("flip", "vertical"),
     "object-rotate-90-cw": async () => run("rotate90", "cw"),
     "object-rotate-90-ccw": async () => run("rotate90", "ccw"),
-    "swap-fill-and-stroke": async () => {
-      const item = selectionBoxes()[0];
-      if (!item) return;
-      await InkEngine.call("setFill", item.stroke || "none");
-      await InkEngine.call("setStroke", item.fill || "none");
-      await sync();
-    },
+    "swap-fill-and-stroke": async () => run("swapFillStroke"),
     "edit-remove-filter": async () => clickId("filter-remove"),
     "canvas-zoom-in": async () => clickId("btn-zoom-in"),
     "canvas-zoom-out": async () => clickId("btn-zoom-out"),
@@ -520,28 +514,12 @@
     },
     "selection-hide": async () => run("setAttr", "visible", "false"),
     "selection-unhide": async () => run("setAttr", "visible", "true"),
+    "selection-unhide-below": async () => run("unhideBelow"),
     "selection-lock": async () => run("setAttr", "locked", "true"),
     "selection-unlock": async () => run("setAttr", "locked", "false"),
-    "unhide-all": async () => {
-      const ed = editor();
-      const ids = (ed.scene.drawList || []).map((item) => item.id);
-      if (!ids.length) return;
-      const keep = (ed.state().selection || []).slice();
-      await InkEngine.call("select", ids.join(","), 0);
-      await InkEngine.run("setAttr", "visible", "true");
-      await InkEngine.call("select", keep.join(","), 0);
-      await sync();
-    },
-    "unlock-all": async () => {
-      const ed = editor();
-      const ids = (ed.scene.drawList || []).map((item) => item.id);
-      if (!ids.length) return;
-      const keep = (ed.state().selection || []).slice();
-      await InkEngine.call("select", ids.join(","), 0);
-      await InkEngine.run("setAttr", "locked", "false");
-      await InkEngine.call("select", keep.join(","), 0);
-      await sync();
-    },
+    "selection-unlock-below": async () => run("unlockBelow"),
+    "unhide-all": async () => run("unhideAll"),
+    "unlock-all": async () => run("unlockAll"),
     "object-align": async (arg) => alignSelection(arg),
     "transform-rotate": async (arg) => transformSelection("rotate", Number(arg) || 0),
     "transform-scale": async (arg) => transformSelection("scale", Number(arg) || 1),

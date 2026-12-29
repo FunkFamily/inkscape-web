@@ -51,6 +51,13 @@ CASES = [
     ("hide", "select-by-id:r1;selection-hide", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide');"),
     ("lock", "select-by-id:r1;selection-lock", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock');"),
     ("unlock", "select-by-id:r1;selection-lock;select-by-id:r1;selection-unlock", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock'); await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unlock');"),
+    ("unhide", "select-by-id:r1;selection-hide;select-by-id:r1;selection-unhide", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide'); await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unhide');"),
+    ("unhide-all", "select-by-id:r1;selection-hide;unhide-all", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide'); await InkActions.activate('app.unhide-all');"),
+    ("unlock-all", "select-by-id:r1;selection-lock;unlock-all", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock'); await InkActions.activate('app.unlock-all');"),
+    ("swap", "select-by-id:r1;swap-fill-and-stroke", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.swap-fill-and-stroke');"),
+    ("swap-all", "select-all;swap-fill-and-stroke", "await InkActions.activate('win.select-all'); await InkActions.activate('app.swap-fill-and-stroke');"),
+    ("unhide-below", "select-by-id:r1;selection-hide;select-by-id:layer1;selection-unhide-below", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-hide'); await InkEngine.call('select','layer1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unhide-below');"),
+    ("unlock-below", "select-by-id:r1;selection-lock;select-by-id:layer1;selection-unlock-below", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lock'); await InkEngine.call('select','layer1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-unlock-below');"),
 ]
 
 
