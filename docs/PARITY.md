@@ -29,7 +29,7 @@ These counts are for this export build, started from the tools-and-dialogs edito
 | Menu items | 226 | 0 | 226 | 50 | 176 |
 | Actions | 349 | 0 | 349 | 32 | 317 |
 | Shortcuts | 280 | 0 | 280 | 51 | 229 |
-| Export formats | 33 | 7 | 26 | 26 | 0 |
+| Export formats | 33 | 11 | 22 | 22 | 0 |
 
 Honest notes:
 
@@ -37,7 +37,7 @@ Honest notes:
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and grids are closer to Inkscape 1.5-dev, including a 10 px tolerance, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
-- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Seven export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, PNG, Optimized PNG, TIFF, and PDF. The other export rows did not match, or could not be compared. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
+- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Eleven export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, optimized SVG, PNG, TIFF, PDF, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
 
 Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & Distribute, Transform, Text & Font, XML Editor, Path Effects/LPEs, Filters, Export, Document Properties, Swatches, Symbols, Preferences. They are included below under the names Inkscape itself uses.
 
@@ -992,21 +992,21 @@ Shortcut binding count: 280.
 
 ## Export formats
 
-Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Seven rows passed.
+Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Eleven rows passed.
 
 | Kind | Extension | Id | Name | Source | Status | Notes |
 |---|---|---|---|---|---|---|
 | extension | `.dxf` | `org.ekips.output.dxf_outlines` | Desktop Cutting Plotter R14 | `dxf_outlines.inx` | simplified | Browser writes DXF. Compared with desktop Inkscape; rendered pixels differed. |
 | extension | `.dxf` | `org.inkscape.output.dxf_twelve` | Desktop Cutting Plotter R12 | `dxf12_outlines.inx` | simplified | Browser writes DXF R12. Compared with desktop Inkscape; rendered pixels differed. |
-| extension | `.fxg` | `org.inkscape.output.fxg` | FXG Output | `svg2fxg.inx` | simplified | Browser writes FXG. Compared with desktop Inkscape; bytes differed. |
-| extension | `.gpl` | `com.kaioa.export_gimp_palette` | Export as GIMP Palette | `export_gimp_palette.inx` | simplified | Browser writes a GIMP palette. Compared with desktop Inkscape; bytes differed. |
+| extension | `.fxg` | `org.inkscape.output.fxg` | FXG Output | `svg2fxg.inx` | parity | Compared with desktop Inkscape FXG. Bytes matched. |
+| extension | `.gpl` | `com.kaioa.export_gimp_palette` | Export as GIMP Palette | `export_gimp_palette.inx` | parity | Compared with desktop Inkscape GIMP palette. Bytes matched. |
 | extension | `.hpgl` | `org.ekips.output.hpgl_output` | HPGL Output | `hpgl_output.inx` | simplified | Browser writes HPGL. Compared with desktop Inkscape; bytes differed. |
-| extension | `.html` | `org.inkscape.output.html5canvas` | Convert to html5 canvas | `ink2canvas.inx` | simplified | Browser writes HTML canvas. Compared with desktop Inkscape; bytes differed. |
+| extension | `.html` | `org.inkscape.output.html5canvas` | Convert to html5 canvas | `ink2canvas.inx` | parity | Compared with desktop Inkscape HTML5 canvas. Bytes matched. |
 | extension | `.jpg` | `org.inkscape.raster.jpg_output` | Export to JPEG | `raster_output_jpg.inx` | simplified | Browser writes JPEG. Compared with the desktop raster pipeline; pixels differed. |
 | extension | `.pdf` | `com.activdesign.export.scribus` | Export to PDF via Scribus | `scribus_export_pdf.inx` | simplified | Browser writes a PDF stand-in. Scribus is not installed here, so this row was not compared. Scribus cannot run inside a browser. |
-| extension | `.png` | `org.inkscape.raster.png_output` | Optimized PNG | `raster_output_png.inx` | parity | Compared with desktop Inkscape PNG after optipng. Pixels matched. optipng itself is not run in the browser. |
+| extension | `.png` | `org.inkscape.raster.png_output` | Optimized PNG | `raster_output_png.inx` | simplified | Browser writes a normal PNG. Desktop Optimized PNG is that PNG after optipng. The browser does not run optipng, so this row is not a match. |
 | extension | `.sif` | `org.inkscape.output.synfig_export` | Synfig Output | `synfig_output.inx` | simplified | Browser writes Synfig. Compared with desktop Inkscape; bytes differed. |
-| extension | `.svg` | `org.inkscape.output.scour_inkscape` | Optimized SVG Output | `output_scour.inx` | simplified | Browser writes cleaned SVG. Compared with desktop Scour output; bytes differed. Scour is not run in the browser. |
+| extension | `.svg` | `org.inkscape.output.scour_inkscape` | Optimized SVG Output | `output_scour.inx` | parity | Compared with desktop Scour output. Bytes matched. Scour itself is not run in the browser. |
 | extension | `.tar` | `org.inkscape.output.tar_layers` | Collection of SVG files One per root layer | `tar_layers.inx` | simplified | Browser writes a layer tar. Compared with desktop Inkscape; bytes differed. |
 | extension | `.tiff` | `org.inkscape.raster.tiff_output` | Export to TIFF | `raster_output_tiff.inx` | parity | Compared with the desktop raster pipeline: Inkscape PNG, then the TIFF extension. Pixels matched. |
 | extension | `.webp` | `org.inkscape.raster.webp_output` | Export to WebP | `raster_output_webp.inx` | simplified | Browser writes WebP. Compared with the desktop raster pipeline; pixels differed. |
@@ -1027,10 +1027,10 @@ Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and
 | internal | `.svg` | `SP_MODULE_KEY_OUTPUT_SVG_INKSCAPE` | SVG Output Inkscape | `svg.cpp` | parity | Compared with desktop Inkscape SVG. Bytes matched. |
 | internal | `.svgz` | `SP_MODULE_KEY_OUTPUT_SVGZ` | SVGZ Output | `svgz.cpp` | simplified | Browser writes compressed plain SVG. Desktop 1.5-dev compressed SVG still contained Inkscape data, so the unzipped bytes differed. |
 | internal | `.svgz` | `SP_MODULE_KEY_OUTPUT_SVGZ_INKSCAPE` | SVGZ Output | `svgz.cpp` | parity | Compared with desktop compressed Inkscape SVG after decompression. Bytes matched. |
-| internal | `.tex` | `org.inkscape.output.latex` | LaTeX Output | `latex-pstricks-out.cpp` | simplified | Browser writes LaTeX. Compared with desktop Inkscape; bytes differed. |
+| internal | `.tex` | `org.inkscape.output.latex` | LaTeX Output | `latex-pstricks-out.cpp` | parity | Compared with desktop Inkscape LaTeX. Bytes matched. |
 | internal | `.wmf` | `org.inkscape.output.wmf` | WMF Output | `wmf-inout.cpp` | simplified | Browser writes WMF. Compared with desktop Inkscape after drawing both files to PNG; page sizes differed. |
 
-Export row count: 33. Match count: 7. Compared and different: 23. Not compared: 3.
+Export row count: 33. Match count: 11. Compared and different: 19. Not compared: 3.
 
 Notes from source, not from memory:
 

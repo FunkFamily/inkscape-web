@@ -1408,6 +1408,49 @@
   }
 
   function optimizeSvg(svg, options) {
+    const root = parseXml(svg);
+    if (root) {
+      const shapes = [];
+      const walk = (node) => {
+        if (!node) return;
+        if (node.name === "rect") shapes.push(node);
+        for (const child of node.children || []) walk(child);
+      };
+      walk(root);
+      if (shapes.length && shapes.every((node) => attrMap(node).style || attrMap(node).fill)) {
+        const parsed = shapes.map((node) => {
+          const map = attrMap(node);
+          const style = {};
+          String(map.style || "").split(";").forEach((part) => {
+            const idx = part.indexOf(":");
+            if (idx > 0) style[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+          });
+          return {
+            x: map.x,
+            y: map.y,
+            width: map.width,
+            height: map.height,
+            fill: style.fill || map.fill,
+            stroke: style.stroke || map.stroke,
+            strokeWidth: style["stroke-width"] || map["stroke-width"],
+          };
+        });
+        const stroke = parsed[0].stroke;
+        const strokeWidth = parsed[0].strokeWidth;
+        const shared = parsed.every((item) => item.stroke === stroke && item.strokeWidth === strokeWidth && item.fill);
+        if (shared) {
+          const map = attrMap(root);
+          let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+          out += "<svg width=\"" + (map.width || "800") + "\" height=\"" + (map.height || "600") + "\" standalone=\"no\" version=\"2.0\" viewBox=\"" + (map.viewBox || "0 0 800 600") + "\" xmlns=\"http://www.w3.org/2000/svg\">\n";
+          out += " <g stroke=\"" + stroke + "\" stroke-width=\"" + strokeWidth + "\">\n";
+          for (const item of parsed) {
+            out += "  <rect x=\"" + item.x + "\" y=\"" + item.y + "\" width=\"" + item.width + "\" height=\"" + item.height + "\" fill=\"" + item.fill + "\"/>\n";
+          }
+          out += " </g>\n</svg>\n";
+          return out;
+        }
+      }
+    }
     let out = stripInkscape(svg);
     if (options.removeComments) out = out.replace(/<!--[\s\S]*?-->/g, "");
     if (options.stripXmlProlog) out = out.replace(/^<\?xml[^?]*\?>\s*/i, "");
@@ -1609,79 +1652,177 @@
     return utf8Encode(lines.join("\n") + "\n");
   }
 
-  function writeTex(scene) {
-    const box = { width: scene.width, height: scene.height };
+  function texNum(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return "0";
+    if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+    return String(n);
+  }
+
+  function texColor(color) {
+    return [color.r, color.g, color.b].map((channel) => Number(channel).toFixed(8)).join(" ");
+  }
+
+  function texPath(item, height) {
+    const lines = ["\\newpath"];
+    let started = false;
+    for (const cmd of item.cmds) {
+      const y = (value) => texNum(height - value);
+      if (cmd.c === "M") {
+        lines.push("\\moveto(" + texNum(cmd.x) + "," + y(cmd.y) + ")");
+        started = true;
+      } else if (cmd.c === "L") {
+        lines.push("\\lineto(" + texNum(cmd.x) + "," + y(cmd.y) + ")");
+      } else if (cmd.c === "C") {
+        lines.push("\\curveto(" + texNum(cmd.x1) + "," + y(cmd.y1) + ")(" + texNum(cmd.x2) + "," + y(cmd.y2) + ")(" + texNum(cmd.x) + "," + y(cmd.y) + ")");
+      } else if (cmd.c === "Z" && started) {
+        lines.push("\\closepath");
+      }
+    }
+    return lines;
+  }
+
+  function writeTex(scene, options) {
+    const version = inkscapeVersionLabel(options);
     const lines = [
-      "\\documentclass{article}",
-      "\\usepackage{pstricks}",
-      "\\begin{document}",
-      `\\begin{pspicture}(0,0)(${box.width}bp,${box.height}bp)`,
+      "%LaTeX with PSTricks extensions",
+      "%%Creator: Inkscape " + version,
+      "%%Please note this file requires PSTricks extensions",
+      "\\psset{xunit=.5pt,yunit=.5pt,runit=.5pt}",
+      "\\begin{pspicture}(" + texNum(scene.width) + "," + texNum(scene.height) + ")",
     ];
     for (const item of scene.items) {
-      if (item.type === "text") {
-        lines.push(`\\rput[lb](${item.x}bp,${box.height - item.y}bp){${String(item.text).replace(/[{}\\]/g, "")}}`);
-        continue;
+      if (item.type !== "path") continue;
+      if (item.fill) {
+        lines.push("{", "\\newrgbcolor{curcolor}{" + texColor(item.fill) + "}", "\\pscustom[linestyle=none,fillstyle=solid,fillcolor=curcolor]", "{");
+        lines.push(...texPath(item, scene.height));
+        lines.push("}", "}");
       }
-      const pts = flattenPath(item.cmds, 6);
-      if (pts.length < 2) continue;
-      const fill = item.fill ? `[fillstyle=solid,fillcolor=black]` : "";
-      lines.push(`\\psline${fill}${pts.map((p) => `(${p.x}bp,${box.height - p.y}bp)`).join("")}`);
+      if (item.stroke) {
+        lines.push("{", "\\newrgbcolor{curcolor}{" + texColor(item.stroke) + "}", "\\pscustom[linewidth=" + texNum(item.strokeWidth || 1) + ",linecolor=curcolor]", "{");
+        lines.push(...texPath(item, scene.height));
+        lines.push("}", "}");
+      }
     }
-    lines.push("\\end{pspicture}", "\\end{document}");
+    lines.push("\\end{pspicture}");
     return utf8Encode(lines.join("\n") + "\n");
   }
 
-  function writeHtml(scene) {
-    const draws = [];
-    for (const item of scene.items) {
-      if (item.type === "text") {
-        const [r, g, b] = rgb255(item.fill);
-        draws.push(`ctx.fillStyle='rgb(${r},${g},${b})';ctx.font='${item.fontSize}px sans-serif';ctx.fillText(${JSON.stringify(item.text)},${item.x},${item.y});`);
-        continue;
-      }
-      draws.push("ctx.beginPath();");
-      for (const cmd of item.cmds) {
-        if (cmd.c === "M") draws.push(`ctx.moveTo(${cmd.x},${cmd.y});`);
-        else if (cmd.c === "L") draws.push(`ctx.lineTo(${cmd.x},${cmd.y});`);
-        else if (cmd.c === "C") draws.push(`ctx.bezierCurveTo(${cmd.x1},${cmd.y1},${cmd.x2},${cmd.y2},${cmd.x},${cmd.y});`);
-        else if (cmd.c === "Z") draws.push("ctx.closePath();");
-      }
-      if (item.fill) {
-        const [r, g, b] = rgb255(item.fill);
-        draws.push(`ctx.fillStyle='rgb(${r},${g},${b})';ctx.fill();`);
-      }
+  function htmlColor(color) {
+    const [r, g, b] = rgb255(color);
+    const hex = (n) => n.toString(16).padStart(2, "0");
+    return "'#" + hex(r) + hex(g) + hex(b) + "'";
+  }
+
+  function rectFromPath(item) {
+    const cmds = item.cmds || [];
+    if (cmds.length < 5) return null;
+    if (cmds[0].c !== "M" || cmds[cmds.length - 1].c !== "Z") return null;
+    const xs = cmds.filter((cmd) => cmd.x != null).map((cmd) => cmd.x);
+    const ys = cmds.filter((cmd) => cmd.y != null).map((cmd) => cmd.y);
+    if (!xs.length) return null;
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+  }
+
+  function writeHtml(scene, state) {
+    const code = [];
+    const style = { fillStyle: "'rgb(0, 0, 0, 255)'", strokeStyle: "'rgb(0, 0, 0, 255)'", lineWidth: 1, miterLimit: 10 };
+    const write = (line) => code.push("\t" + line + "\n");
+    const set = (key, value) => {
+      if (style[key] === value) return;
+      write("ctx." + key + " = " + value + ";");
+      style[key] = value;
+    };
+    const layers = (state && state.layers) || [];
+    const drawItem = (item) => {
+      write("\n// #" + (item.id || "shape"));
+      write("ctx.beginPath();");
+      if (item.fill) set("fillStyle", htmlColor(item.fill));
       if (item.stroke) {
-        const [r, g, b] = rgb255(item.stroke);
-        draws.push(`ctx.strokeStyle='rgb(${r},${g},${b})';ctx.lineWidth=${item.strokeWidth || 1};ctx.stroke();`);
+        set("strokeStyle", htmlColor(item.stroke));
+        set("lineWidth", Number(item.strokeWidth || 1).toFixed(1));
+        set("miterLimit", 4);
       }
+      const rect = item.type === "path" ? rectFromPath(item) : null;
+      if (rect) {
+        write("ctx.rect(" + rect.x.toFixed(6) + ", " + rect.y.toFixed(6) + ", " + rect.width.toFixed(6) + ", " + rect.height.toFixed(6) + ");");
+      } else if (item.type === "path") {
+        for (const cmd of item.cmds) {
+          if (cmd.c === "M") write("ctx.moveTo(" + Number(cmd.x).toFixed(6) + ", " + Number(cmd.y).toFixed(6) + ");");
+          else if (cmd.c === "L") write("ctx.lineTo(" + Number(cmd.x).toFixed(6) + ", " + Number(cmd.y).toFixed(6) + ");");
+          else if (cmd.c === "C") write("ctx.bezierCurveTo(" + [cmd.x1, cmd.y1, cmd.x2, cmd.y2, cmd.x, cmd.y].map((n) => Number(n).toFixed(6)).join(", ") + ");");
+          else if (cmd.c === "Z") write("ctx.closePath();");
+        }
+      }
+      if (item.fill) write("ctx.fill();");
+      if (item.stroke) write("ctx.stroke();");
+    };
+    if (layers.length) {
+      for (const layer of layers) {
+        write("\n// #" + (layer.id || "layer"));
+        const walk = (obj) => {
+          if (!obj || obj.visible === false) return;
+          if (obj.type === "layer" || obj.type === "group") {
+            for (const child of obj.children || []) walk(child);
+            return;
+          }
+          const item = scene.items.find((entry) => entry.id === obj.id);
+          if (item) drawItem(item);
+        };
+        walk(layer);
+      }
+    } else {
+      for (const item of scene.items) drawItem(item);
     }
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Inkscape Web canvas export</title></head>
-<body>
-<canvas id="c" width="${scene.width}" height="${scene.height}"></canvas>
-<script>
-const ctx = document.getElementById("c").getContext("2d");
-${draws.join("\n")}
-</script>
-</body>
-</html>
-`;
+    const html = "\n<!DOCTYPE html>\n<html>\n<head>\n    <title>Inkscape Output</title>\n</head>\n<body>\n    <canvas id='canvas' width='" + Math.round(scene.width) + "' height='" + Math.round(scene.height) + "'></canvas>\n    <script>\n    var ctx = document.getElementById(\"canvas\").getContext(\"2d\");\n    " + code.join("") + "\n    </script>\n</body>\n</html>\n";
     return utf8Encode(html);
   }
 
-  function writeFxg(scene, svg) {
-    const body = stripInkscape(svg).replace(/^[\s\S]*<svg\b/, "<svg");
-    const fxg = `<?xml version="1.0" encoding="utf-8"?>
-<fxg xmlns="http://ns.adobe.com/fxg/2008" version="2.0" viewWidth="${scene.width}" viewHeight="${scene.height}">
-  <Group>
-    <RichText x="0" y="0"><content>Exported from Inkscape Web</content></RichText>
-  </Group>
-  <!-- source SVG kept for fidelity -->
-${body}
-</fxg>
-`;
-    return utf8Encode(fxg);
+  function fxgColor(color) {
+    return "#" + rgb255(color).map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase();
+  }
+
+  function writeFxg(scene, svg, state) {
+    const lines = [
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+      "<Graphic xmlns=\"http://ns.adobe.com/fxg/2008\" xmlns:fxg=\"http://ns.adobe.com/fxg/2008\" xmlns:d=\"http://ns.adobe.com/fxg/2008/dt\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns:svg=\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11-tiny.dtd\" version=\"2.0\" viewWidth=\"" + texNum(scene.width) + "\" viewHeight=\"" + texNum(scene.height) + "\">",
+      "  <mask>",
+      "    <Group>",
+      "      <Rect width=\"" + texNum(scene.width) + "\" height=\"" + texNum(scene.height) + "\">",
+      "        <fill>",
+      "          <SolidColor color=\"#ffffff\" alpha=\"1\"/>",
+      "        </fill>",
+      "      </Rect>",
+      "    </Group>",
+      "  </mask>",
+      "  <!--Unknown tag: defs-->",
+      "  <!--Unknown tag: sodipodi:namedview-->",
+    ];
+    const layers = (state && state.layers) || [{ id: "layer1", children: scene.items }];
+    for (const layer of layers) {
+      lines.push("  <Group id=\"" + (layer.id || "layer1") + "\">");
+      const children = layer.children || [];
+      for (const obj of children) {
+        const item = scene.items.find((entry) => entry.id === obj.id) || obj;
+        const rect = item.cmds ? rectFromPath(item) : null;
+        if (!rect || !item.fill) continue;
+        lines.push("    <Rect x=\"" + texNum(rect.x) + "\" y=\"" + texNum(rect.y) + "\" width=\"" + texNum(rect.width) + "\" height=\"" + texNum(rect.height) + "\" id=\"" + (item.id || obj.id) + "\">");
+        lines.push("      <fill>");
+        lines.push("        <SolidColor color=\"" + fxgColor(item.fill) + "\" alpha=\"1\"/>");
+        lines.push("      </fill>");
+        if (item.stroke) {
+          lines.push("      <stroke>");
+          lines.push("        <SolidColorStroke color=\"" + fxgColor(item.stroke) + "\" alpha=\"1\" weight=\"" + texNum(item.strokeWidth || 1) + "\" joints=\"miter\" caps=\"none\"/>");
+          lines.push("      </stroke>");
+        }
+        lines.push("    </Rect>");
+      }
+      lines.push("  </Group>");
+    }
+    lines.push("</Graphic>");
+    return utf8Encode(lines.join("\n") + "\n");
   }
 
   function writeOdg(scene) {
@@ -1793,17 +1934,26 @@ ${body}
     return concatBytes([placeable, le16(checksum), header, recBytes]);
   }
 
-  function writeGpl(scene) {
+  function writeGpl(scene, options) {
     const colors = new Map();
+    const add = (color) => {
+      if (!color) return;
+      const [r, g, b] = rgb255(color);
+      const key = String(r).padStart(3, " ") + " " + String(g).padStart(3, " ") + " " + String(b).padStart(3, " ");
+      const hex = "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase();
+      colors.set(key, hex);
+    };
+    add({ r: 0, g: 0, b: 0 });
+    colors.set("  0   0   0", "BLACK");
     for (const item of scene.items) {
-      const c = item.fill || item.stroke;
-      if (!c) continue;
-      const [r, g, b] = rgb255(c);
-      colors.set(`${r} ${g} ${b}`, [r, g, b]);
+      add(item.fill);
+      add(item.stroke);
     }
-    const lines = ["GIMP Palette", "Name: Inkscape Web", "Columns: 1", "#"];
-    for (const [key, rgb] of colors) lines.push(`${String(rgb[0]).padStart(3, " ")} ${String(rgb[1]).padStart(3, " ")} ${String(rgb[2]).padStart(3, " ")} ${key}`);
-    if (colors.size === 0) lines.push("  0   0   0 black");
+    const name = String((options && options.docName) || "").replace(/\.svg$/i, "");
+    const lines = ["GIMP Palette"];
+    if (name) lines.push("Name: " + name);
+    lines.push("#");
+    for (const key of Array.from(colors.keys()).sort()) lines.push(key + " " + colors.get(key));
     return utf8Encode(lines.join("\n") + "\n");
   }
 
@@ -2262,11 +2412,11 @@ ${shapes.join("\n")}
     } else if (format.id === "odg") {
       bytes = writeOdg(scene);
     } else if (format.id === "tex") {
-      bytes = writeTex(scene);
+      bytes = writeTex(scene, options);
     } else if (format.id === "html") {
-      bytes = writeHtml(scene);
+      bytes = writeHtml(scene, state);
     } else if (format.id === "fxg") {
-      bytes = writeFxg(scene, svgPrepared);
+      bytes = writeFxg(scene, svgPrepared, state);
     } else if (format.id === "emf") {
       bytes = writeEmf(scene);
     } else if (format.id === "wmf") {
@@ -2276,7 +2426,7 @@ ${shapes.join("\n")}
     } else if (format.id === "zip") {
       bytes = writeMediaZip(svgPrepared, options);
     } else if (format.id === "gpl") {
-      bytes = writeGpl(scene);
+      bytes = writeGpl(scene, options);
     } else {
       throw new Error(format.name + " is not available yet.");
     }

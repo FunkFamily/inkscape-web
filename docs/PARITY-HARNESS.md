@@ -57,7 +57,7 @@ A JSON report is written to the `--out` folder as `export-parity.json`. The repo
 
 - Pictures such as PNG and TIFF are compared pixel by pixel. Every channel value must match.
 - JPEG, TIFF, and WebP desktop files are made by exporting a PNG from the pinned Inkscape, then running the same raster extension from that 1.5-dev build. The command line otherwise hands those extensions an SVG, and they fail.
-- Optimized PNG is compared after desktop Inkscape writes a PNG and optipng runs, which is what that extension does.
+- Optimized PNG is compared as the optimized file. Desktop Inkscape writes a PNG and optipng runs, which is what that extension does. A pixel match after optipng is not enough, because the browser does not run optipng.
 - PDF, PostScript, and EPS are drawn to PNG first, then compared the same way.
 - SVGZ files are unzipped, then the SVG bytes are compared.
 - Other files are compared as raw bytes.

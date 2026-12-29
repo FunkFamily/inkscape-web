@@ -19,7 +19,7 @@ const CASES = [
   { id: "svgz", parityId: "SP_MODULE_KEY_OUTPUT_SVGZ_INKSCAPE", desktop: { filenameExt: ".svgz" }, ext: ".svgz" },
   { id: "svgz-plain", parityId: "SP_MODULE_KEY_OUTPUT_SVGZ", desktop: { filenameExt: ".svgz", plain: true }, ext: ".svgz" },
   { id: "png", parityId: "SP_MODULE_KEY_RASTER_PNG", desktop: { args: ["--export-type=png"] }, ext: ".png", compare: "png" },
-  { id: "png-optimized", parityId: "org.inkscape.raster.png_output", desktop: { pipeline: "optipng" }, ext: ".png", compare: "png" },
+  { id: "png-optimized", parityId: "org.inkscape.raster.png_output", desktop: { pipeline: "optipng" }, ext: ".png", compare: "bytes" },
   { id: "jpeg", parityId: "org.inkscape.raster.jpg_output", desktop: { pipeline: "raster", script: "raster_output_jpg.py", scriptArgs: ["--quality=90"] }, ext: ".jpg", compare: "image" },
   { id: "tiff", parityId: "org.inkscape.raster.tiff_output", desktop: { pipeline: "raster", script: "raster_output_tiff.py" }, ext: ".tiff", compare: "image" },
   { id: "webp", parityId: "org.inkscape.raster.webp_output", desktop: { pipeline: "raster", script: "raster_output_webp.py" }, ext: ".webp", compare: "image" },
@@ -49,9 +49,10 @@ const CASES = [
 ];
 
 function parseArgs(argv) {
-  const out = { dir: "" };
+  const out = { dir: "", only: [] };
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === "--out") out.dir = argv[++i];
+    if (argv[i] === "--only") out.only = String(argv[++i] || "").split(",").map((item) => item.trim()).filter(Boolean);
   }
   return out;
 }
@@ -176,7 +177,8 @@ async function main() {
   const inkscapeVersion = String(version || "").replace(/^Inkscape\s+/, "");
 
   try {
-    for (const item of CASES) {
+    const cases = args.only.length ? CASES.filter((item) => args.only.includes(item.id)) : CASES;
+    for (const item of cases) {
       const row = {
         id: item.id,
         parityId: item.parityId,
