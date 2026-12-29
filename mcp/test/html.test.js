@@ -121,6 +121,83 @@ describe("apply_html", () => {
     assert.doesNotMatch(svg, /<script/i);
   });
 
+  it("turns an inset shadow into a clipped path", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="margin:16px;width:80px;height:40px;background:#ffffff;box-shadow:inset 4px 4px 0 #1b1b1b"></div>`,
+      mode: "replace", target: "new", width: 140, height: 100,
+    }, 26);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    assert.match(svg, /clip-path="url\(#htmlclip/);
+    assert.match(svg, /fill-rule:evenodd|fill-rule="evenodd"/);
+  });
+
+  it("turns a conic gradient into wedge paths", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:60px;height:60px;background:conic-gradient(#e85d4c, #4f8cc9)"></div>`,
+      mode: "replace", target: "new", width: 80, height: 80,
+    }, 27);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    const paths = svg.match(/<path /g) || [];
+    assert.ok(paths.length >= 8, svg);
+    assert.match(svg, /clip-path="url\(#htmlclip/);
+  });
+
+  it("turns a CSS filter into an SVG filter", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:50px;height:30px;background:#e85d4c;filter:grayscale(1)"></div>`,
+      mode: "replace", target: "new", width: 80, height: 60,
+    }, 28);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    assert.match(svg, /<feColorMatrix /);
+    assert.match(svg, /filter="url\(#htmlfilter/);
+  });
+
+  it("keeps background image size, position, and repeat", async () => {
+    const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const placed = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:80px;height:40px;background-image:url('${pixel}');background-size:20px 10px;background-position:8px 6px;background-repeat:no-repeat"></div>`,
+      mode: "replace", target: "new", width: 100, height: 60,
+    }, 29);
+    assert.equal(placed.json.result.isError, undefined, JSON.stringify(placed.json));
+    const placedSvg = placed.json.result.structuredContent.svg;
+    assert.match(placedSvg, /<image /);
+    assert.match(placedSvg, /width="20"/);
+    assert.match(placedSvg, /height="10"/);
+    assert.match(placedSvg, /clip-path="url\(#htmlclip/);
+
+    const repeated = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:80px;height:40px;background-image:url('${pixel}');background-size:20px 10px;background-repeat:repeat"></div>`,
+      mode: "replace", target: "new", width: 100, height: 60,
+    }, 30);
+    assert.equal(repeated.json.result.isError, undefined, JSON.stringify(repeated.json));
+    assert.match(repeated.json.result.structuredContent.svg, /<pattern /);
+  });
+
+  it("saves a 3D transform as the visible outline", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="margin:30px;width:80px;height:40px;background:#e85d4c;transform:rotateY(35deg)"></div>`,
+      mode: "replace", target: "new", width: 180, height: 120,
+    }, 31);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const data = res.json.result.structuredContent;
+    assert.match(data.svg, /<path /);
+    assert.ok(data.warnings.some((warning) => /3D transform/.test(warning)));
+  });
+
+  it("turns non-uniform corner radii into a path", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:80px;height:40px;background:#4f8cc9;border-radius:4px 16px 8px 20px"></div>`,
+      mode: "replace", target: "new", width: 100, height: 60,
+    }, 32);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    assert.match(svg, /<path /);
+    assert.match(svg, /A 16 /);
+  });
+
   it("blocks script and external fetches", async () => {
     const res = await callTool(server.port, session, "apply_html", {
       html: MALICIOUS, mode: "replace", target: "new", width: 120, height: 80,

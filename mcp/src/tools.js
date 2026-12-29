@@ -244,57 +244,279 @@ function gradientDef(css, id) {
 }
 
 function applyTransform(engine, id, transform) {
+  if (!transform || transform.flat3d) return;
   const value = svgTransform(transform);
   if (!value) return;
   engine.select([id]);
   engine.setTransform(value);
 }
 
-function paintRect(engine, item, created, seq) {
+function radiiOf(item) {
+  if (item.radii) return item.radii;
+  const rx = item.rx || 0;
+  const ry = item.ry || rx;
+  return { tl: { rx, ry }, tr: { rx, ry }, br: { rx, ry }, bl: { rx, ry } };
+}
+
+function uniformRadii(radii) {
+  const corners = [radii.tl, radii.tr, radii.br, radii.bl];
+  return corners.every((corner) => corner.rx === corners[0].rx && corner.ry === corners[0].ry);
+}
+
+function roundedPath(x, y, w, h, radii) {
+  const tl = radii.tl, tr = radii.tr, br = radii.br, bl = radii.bl;
+  return [
+    `M ${x + tl.rx} ${y}`,
+    `H ${x + w - tr.rx}`,
+    `A ${tr.rx} ${tr.ry} 0 0 1 ${x + w} ${y + tr.ry}`,
+    `V ${y + h - br.ry}`,
+    `A ${br.rx} ${br.ry} 0 0 1 ${x + w - br.rx} ${y + h}`,
+    `H ${x + bl.rx}`,
+    `A ${bl.rx} ${bl.ry} 0 0 1 ${x} ${y + h - bl.ry}`,
+    `V ${y + tl.ry}`,
+    `A ${tl.rx} ${tl.ry} 0 0 1 ${x + tl.rx} ${y}`,
+    "Z",
+  ].join(" ");
+}
+
+function quadPath(quad) {
+  return quad.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ") + " Z";
+}
+
+function xmlEscape(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+function parseRgb(color) {
+  const text = String(color || "").trim();
+  const rgb = text.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!hex) return [0, 0, 0];
+  const raw = hex[1].length === 3 ? hex[1].split("").map((ch) => ch + ch).join("") : hex[1];
+  return [parseInt(raw.slice(0, 2), 16), parseInt(raw.slice(2, 4), 16), parseInt(raw.slice(4, 6), 16)];
+}
+
+function mixColor(a, b, t) {
+  const ca = parseRgb(a);
+  const cb = parseRgb(b);
+  const mix = ca.map((value, index) => Math.round(value + (cb[index] - value) * t));
+  return `rgb(${mix[0]}, ${mix[1]}, ${mix[2]})`;
+}
+
+function conicWedges(css, item) {
+  const inner = css.replace(/^conic-gradient\(/i, "").replace(/\)$/, "");
+  const parts = splitComma(inner);
+  let from = 0;
+  if (/^from\s+/i.test(parts[0])) {
+    const angle = parts.shift().match(/(-?\d*\.?\d+)deg/i);
+    from = angle ? Number(angle[1]) : 0;
+  }
+  if (/^at\s+/i.test(parts[0])) parts.shift();
+  const stops = parts.map((stop, index) => {
+    const match = stop.match(/^(.*?)(?:\s+(-?\d*\.?\d+)(deg|%)?)?$/);
+    return {
+      color: (match ? match[1] : stop).trim(),
+      pos: match && match[2] != null ? Number(match[2]) : (parts.length === 1 ? 0 : (index / (parts.length - 1)) * 360),
+    };
+  });
+  const cx = item.x + item.w / 2;
+  const cy = item.y + item.h / 2;
+  const radius = Math.hypot(item.w, item.h) / 2;
+  const steps = 48;
+  const wedges = [];
+  for (let i = 0; i < steps; i++) {
+    const a0 = from + (i * 360) / steps;
+    const a1 = from + ((i + 1) * 360) / steps;
+    const mid = ((i + 0.5) * 360) / steps;
+    let color = stops[0] ? stops[0].color : "#000";
+    for (let s = 0; s < stops.length - 1; s++) {
+      if (mid >= stops[s].pos && mid <= stops[s + 1].pos) {
+        const span = Math.max(0.001, stops[s + 1].pos - stops[s].pos);
+        color = mixColor(stops[s].color, stops[s + 1].color, (mid - stops[s].pos) / span);
+      }
+    }
+    const p0 = polar(cx, cy, radius, a0);
+    const p1 = polar(cx, cy, radius, a1);
+    wedges.push({ d: `M ${cx} ${cy} L ${p0.x} ${p0.y} L ${p1.x} ${p1.y} Z`, fill: color });
+  }
+  return wedges;
+}
+
+function polar(cx, cy, radius, deg) {
+  const rad = ((deg - 90) * Math.PI) / 180;
+  return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
+}
+
+function filterMarkup(filters, id, warnings) {
+  const parts = [];
+  for (const filter of filters || []) {
+    const arg = filter.args;
+    if (filter.name === "blur") {
+      parts.push(`<feGaussianBlur stdDeviation="${Math.max(0, parseFloat(arg) || 0)}"/>`);
+    } else if (filter.name === "grayscale") {
+      const amount = Math.min(1, Math.max(0, parseFloat(arg) || 0));
+      parts.push(`<feColorMatrix type="saturate" values="${1 - amount}"/>`);
+    } else if (filter.name === "saturate") {
+      parts.push(`<feColorMatrix type="saturate" values="${parseFloat(arg) || 0}"/>`);
+    } else if (filter.name === "hue-rotate") {
+      parts.push(`<feColorMatrix type="hueRotate" values="${parseFloat(arg) || 0}"/>`);
+    } else if (filter.name === "brightness") {
+      const slope = parseFloat(arg) || 0;
+      parts.push(`<feComponentTransfer><feFuncR type="linear" slope="${slope}"/><feFuncG type="linear" slope="${slope}"/><feFuncB type="linear" slope="${slope}"/></feComponentTransfer>`);
+    } else if (filter.name === "contrast") {
+      const slope = parseFloat(arg) || 0;
+      const intercept = 0.5 - slope / 2;
+      parts.push(`<feComponentTransfer><feFuncR type="linear" slope="${slope}" intercept="${intercept}"/><feFuncG type="linear" slope="${slope}" intercept="${intercept}"/><feFuncB type="linear" slope="${slope}" intercept="${intercept}"/></feComponentTransfer>`);
+    } else if (filter.name === "invert") {
+      const amount = Math.min(1, Math.max(0, parseFloat(arg) || 0));
+      parts.push(`<feComponentTransfer><feFuncR type="table" tableValues="${amount} ${1 - amount}"/><feFuncG type="table" tableValues="${amount} ${1 - amount}"/><feFuncB type="table" tableValues="${amount} ${1 - amount}"/></feComponentTransfer>`);
+    } else if (filter.name === "opacity") {
+      parts.push(`<feComponentTransfer><feFuncA type="linear" slope="${parseFloat(arg) || 0}"/></feComponentTransfer>`);
+    } else if (filter.name === "sepia") {
+      parts.push(`<feColorMatrix type="matrix" values="0.393 0.769 0.189 0 0 0.349 0.686 0.168 0 0 0.272 0.534 0.131 0 0 0 0 0 1 0"/>`);
+    } else if (filter.name === "drop-shadow") {
+      const nums = arg.match(/-?\d*\.?\d+px/g) || [];
+      const color = (arg.match(/rgba?\([^)]+\)|#[0-9a-fA-F]{3,8}/) || ["#000"])[0];
+      parts.push(`<feDropShadow dx="${parseFloat(nums[0]) || 0}" dy="${parseFloat(nums[1]) || 0}" stdDeviation="${(parseFloat(nums[2]) || 0) / 2}" flood-color="${color}"/>`);
+    } else {
+      warnings.push("CSS filter " + filter.name + " cannot become a vector object.");
+    }
+  }
+  if (!parts.length) return "";
+  return `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${parts.join("")}</filter>`;
+}
+
+function lengthPx(token, size, fallback) {
+  const value = String(token || "").trim();
+  if (!value || value === "auto") return fallback;
+  if (value.endsWith("%")) return (parseFloat(value) / 100) * size;
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function backgroundBox(layer, item) {
+  const sizeParts = String(layer.size || "auto").trim().split(/\s+/);
+  let w = item.w;
+  let h = item.h;
+  if (sizeParts[0] === "contain" || sizeParts[0] === "cover") {
+    w = item.w;
+    h = item.h;
+  } else {
+    w = lengthPx(sizeParts[0], item.w, item.w);
+    h = lengthPx(sizeParts[1] || "auto", item.h, sizeParts[0] && sizeParts[0] !== "auto" ? w : item.h);
+  }
+  const pos = String(layer.position || "0% 0%").trim().split(/\s+/);
+  const x = item.x + lengthPx(pos[0], item.w - w, 0);
+  const y = item.y + lengthPx(pos[1] || pos[0], item.h - h, 0);
+  return { x, y, w, h };
+}
+
+function importShape(engine, markup) {
+  return engine.importFragment(markup);
+}
+
+function paintRect(engine, item, created, seq, warnings) {
+  const radii = radiiOf(item);
+  const shapePath = item.transform && item.transform.quad
+    ? quadPath(item.transform.quad)
+    : (!uniformRadii(radii) ? roundedPath(item.x, item.y, item.w, item.h, radii) : "");
+  const clipId = "htmlclip" + seq.n++;
+  engine.importFragment(`<defs><clipPath id="${clipId}">${shapePath ? `<path d="${shapePath}"/>` : `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" rx="${radii.tl.rx}" ry="${radii.tl.ry}"/>`}</clipPath></defs>`);
+
+  let filterId = "";
+  const filterXml = filterMarkup(item.filters, "htmlfilter" + seq.n, warnings);
+  if (filterXml) {
+    filterId = "htmlfilter" + seq.n++;
+    engine.importFragment(`<defs>${filterXml}</defs>`);
+  }
+
   for (const shadow of item.shadows || []) {
-    const id = engine.addRect(
-      item.x + shadow.dx - shadow.spread,
-      item.y + shadow.dy - shadow.spread,
-      item.w + shadow.spread * 2,
-      item.h + shadow.spread * 2,
-    );
-    engine.select([id]);
-    engine.setFill(shadow.color || "rgba(0,0,0,0.35)");
-    engine.setStroke("none");
-    engine.setStrokeWidth(0);
-    engine.setOpacity(item.opacity == null ? 1 : item.opacity);
-    if (item.rx || item.ry) engine.setCornerRadius((item.rx || 0) + shadow.spread, (item.ry || item.rx || 0) + shadow.spread);
-    applyTransform(engine, id, item.transform);
-    created.push(id);
+    let blurAttr = "";
     if (shadow.blur > 0) {
-      const filterId = "htmlblur" + seq.n++;
-      engine.importFragment(`<defs><filter id="${filterId}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${Math.max(0.1, shadow.blur / 2)}"/></filter></defs>`);
+      const blurId = "htmlblur" + seq.n++;
+      engine.importFragment(`<defs><filter id="${blurId}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${Math.max(0.1, shadow.blur / 2)}"/></filter></defs>`);
+      blurAttr = ` filter="url(#${blurId})"`;
+    }
+    if (shadow.inset) {
+      const outer = shapePath || roundedPath(item.x, item.y, item.w, item.h, radii);
+      const inner = roundedPath(
+        item.x + shadow.dx + shadow.spread,
+        item.y + shadow.dy + shadow.spread,
+        Math.max(0, item.w - shadow.spread * 2),
+        Math.max(0, item.h - shadow.spread * 2),
+        radii,
+      );
+      const ids = importShape(engine, `<path d="${outer} ${inner}" fill-rule="evenodd" clip-path="url(#${clipId})"${blurAttr} style="fill:${shadow.color};stroke:none"/>`);
+      created.push(...ids);
+    } else {
+      const id = engine.addRect(
+        item.x + shadow.dx - shadow.spread,
+        item.y + shadow.dy - shadow.spread,
+        item.w + shadow.spread * 2,
+        item.h + shadow.spread * 2,
+      );
+      engine.select([id]);
+      engine.setFill(shadow.color || "rgba(0,0,0,0.35)");
+      engine.setStroke("none");
+      engine.setStrokeWidth(0);
+      if (uniformRadii(radii)) engine.setCornerRadius(radii.tl.rx + shadow.spread, radii.tl.ry + shadow.spread);
+      applyTransform(engine, id, item.transform);
+      created.push(id);
+    }
+  }
+
+  const conic = (item.backgrounds || []).find((layer) => layer.type === "gradient" && /^conic-gradient/i.test(layer.css));
+  if (conic) {
+    for (const wedge of conicWedges(conic.css, item)) {
+      const ids = importShape(engine, `<path d="${wedge.d}" clip-path="url(#${clipId})" style="fill:${wedge.fill};stroke:none"/>`);
+      created.push(...ids);
     }
   }
 
   let fill = item.fill || "none";
-  const gradient = (item.backgrounds || []).find((layer) => layer.type === "gradient");
+  const gradient = (item.backgrounds || []).find((layer) => layer.type === "gradient" && !/^conic-gradient/i.test(layer.css));
   if (gradient) {
     const gradId = "htmlgrad" + seq.n++;
     engine.importFragment(`<defs>${gradientDef(gradient.css, gradId)}</defs>`);
     fill = `url(#${gradId})`;
   }
-  const id = engine.addRect(item.x, item.y, item.w, item.h);
-  engine.select([id]);
-  engine.setFill(fill);
-  engine.setStroke(item.stroke || "none");
-  engine.setStrokeWidth(item.strokeWidth || 0);
-  engine.setOpacity(item.opacity == null ? 1 : item.opacity);
-  if (item.rx || item.ry) engine.setCornerRadius(item.rx || 0, item.ry || item.rx || 0);
-  applyTransform(engine, id, item.transform);
-  created.push(id);
+
+  const filterAttr = filterId ? ` filter="url(#${filterId})"` : "";
+  let id;
+  if (shapePath || filterAttr) {
+    const d = shapePath || roundedPath(item.x, item.y, item.w, item.h, radii);
+    const ids = importShape(engine, `<path d="${d}"${filterAttr} style="fill:${fill};stroke:${item.stroke || "none"};stroke-width:${item.strokeWidth || 0};opacity:${item.opacity == null ? 1 : item.opacity}"/>`);
+    id = ids[0];
+    created.push(...ids);
+    if (!item.transform || !item.transform.quad) applyTransform(engine, id, item.transform);
+  } else {
+    id = engine.addRect(item.x, item.y, item.w, item.h);
+    engine.select([id]);
+    engine.setFill(fill);
+    engine.setStroke(item.stroke || "none");
+    engine.setStrokeWidth(item.strokeWidth || 0);
+    engine.setOpacity(item.opacity == null ? 1 : item.opacity);
+    if (radii.tl.rx || radii.tl.ry) engine.setCornerRadius(radii.tl.rx, radii.tl.ry);
+    applyTransform(engine, id, item.transform);
+    created.push(id);
+  }
 
   for (const layer of item.backgrounds || []) {
     if (layer.type !== "image" || !/^data:image\//i.test(layer.href)) continue;
-    const ids = engine.importFragment(
-      `<image href="${layer.href}" x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" opacity="${item.opacity == null ? 1 : item.opacity}"/>`,
-    );
-    created.push(...ids);
+    const box = backgroundBox(layer, item);
+    const repeat = String(layer.repeat || "repeat");
+    if (repeat !== "no-repeat") {
+      const patternId = "htmlpat" + seq.n++;
+      const tileW = repeat === "repeat-y" ? item.w : box.w;
+      const tileH = repeat === "repeat-x" ? item.h : box.h;
+      engine.importFragment(`<defs><pattern id="${patternId}" patternUnits="userSpaceOnUse" x="${box.x}" y="${box.y}" width="${tileW}" height="${tileH}"><image href="${xmlEscape(layer.href)}" width="${box.w}" height="${box.h}"/></pattern></defs>`);
+      const ids = importShape(engine, `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" clip-path="url(#${clipId})" style="fill:url(#${patternId});stroke:none"/>`);
+      created.push(...ids);
+    } else {
+      const ids = importShape(engine, `<image href="${xmlEscape(layer.href)}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" clip-path="url(#${clipId})" opacity="${item.opacity == null ? 1 : item.opacity}"/>`);
+      created.push(...ids);
+    }
   }
   return id;
 }
@@ -444,7 +666,7 @@ async function callTool(engine, name, args) {
       try {
         for (const item of rendered.items) {
           if (item.kind === "rect") {
-            paintRect(engine, item, created, seq);
+            paintRect(engine, item, created, seq, rendered.warnings);
           } else if (item.kind === "text") {
             const id = engine.addText(item.x, item.y, item.text);
             engine.select([id]);
