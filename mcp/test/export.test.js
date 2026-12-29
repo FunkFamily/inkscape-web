@@ -157,4 +157,13 @@ describe("export formats", () => {
       assertValid(format.id, bytes);
     }
   });
+
+  it("exports JessyInk layers as PNG files in a zip", async () => {
+    const res = await callTool(server.port, session, "export", { format: "zip-jessyink", type: "png", resolution: 96 }, 90);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json.result));
+    const bytes = Buffer.from(res.json.result.structuredContent.base64, "base64");
+    assert.equal(bytes.subarray(0, 2).toString("ascii"), "PK");
+    assert.match(bytes.toString("latin1"), /\.png/);
+    assert.equal(bytes.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47])), true);
+  });
 });

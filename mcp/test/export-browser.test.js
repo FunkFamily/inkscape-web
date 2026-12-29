@@ -146,6 +146,8 @@ describe("browser export", () => {
         assert.match(item.ascii, /Canvas/);
       } else if (item.id === "xcf") {
         assert.equal(item.ascii.slice(0, 9), "gimp xcf ");
+      } else {
+        throw new Error("No browser validator for " + item.id);
       }
     }
   });

@@ -161,6 +161,9 @@ const TOOLS = [
       psLevel: { type: "string" },
       textToPath: { type: "string" },
       quality: { type: "number" },
+      type: { type: "string", description: "JessyInk zip contents: pdf or png." },
+      resolution: { type: "number" },
+      title: { type: "string" },
     }, ["format"]),
   },
   {
