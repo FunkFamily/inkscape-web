@@ -54,11 +54,8 @@
     </aside>
 
     <main class="canvas-wrap" id="canvas-wrap">
-      <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
-        <rect id="page" x="0" y="0" width="800" height="600" fill="#ffffff" stroke="#c8c8c8"></rect>
-        <g id="scene"></g>
-        <g id="overlay"></g>
-      </svg>
+      <canvas id="gpu-canvas"></canvas>
+      <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="text-editor" hidden>
         <input id="text-input" type="text" value="Text">
       </div>
@@ -97,7 +94,9 @@
     </aside>
   </div>
 
-  <script src="engine/inkscape-engine.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/canvas-gpu.js"></script>
+  <script src="js/renderer.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/editor.js"></script>
 </body>

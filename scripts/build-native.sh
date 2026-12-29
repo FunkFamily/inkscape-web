@@ -61,3 +61,9 @@ if [[ -f "$ROOT/engine/src/native_smoke.cpp" ]]; then
     -lgsl -lgslcblas -ldouble-conversion -lm -o "$OUT/engine-smoke"
   echo "Built $OUT/engine-smoke"
 fi
+if [[ -f "$ROOT/engine/src/scene_smoke.cpp" ]]; then
+  g++ -std=c++20 -O2 -DINKSCAPE_UNIT_TEST "${INCLUDES[@]}" \
+    "$ROOT/engine/src/scene_smoke.cpp" "${OBJS[@]}" "$OUT/lib2geom.a" \
+    -lgsl -lgslcblas -ldouble-conversion -lm -o "$OUT/scene-smoke"
+  echo "Built $OUT/scene-smoke"
+fi

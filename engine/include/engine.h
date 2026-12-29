@@ -62,6 +62,12 @@ int ink_engine_redo(void *engine);
 int ink_engine_begin_undo_group(void *engine);
 int ink_engine_end_undo_group(void *engine);
 
+int ink_engine_revision(void *engine);
+const char *ink_engine_hit_test(void *engine, double x, double y);
+const char *ink_engine_changes_json(void *engine);
+int ink_engine_undo_depth(void *engine);
+int ink_engine_undo_bytes(void *engine);
+
 #ifdef __cplusplus
 }
 #endif

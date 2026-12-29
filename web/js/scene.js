@@ -1,0 +1,265 @@
+/* In-memory scene graph with a uniform spatial hash for hit-testing. */
+(function (global) {
+  const CELL = 64;
+
+  function parseMatrix(transform) {
+    if (!transform) return [1, 0, 0, 1, 0, 0];
+    const m = /matrix\(([^)]+)\)/.exec(transform);
+    if (!m) return [1, 0, 0, 1, 0, 0];
+    const p = m[1].split(/[\s,]+/).map(Number);
+    return p.length === 6 ? p : [1, 0, 0, 1, 0, 0];
+  }
+
+  function apply(m, x, y) {
+    return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
+  }
+
+  function multiply(a, b) {
+    return [
+      a[0] * b[0] + a[2] * b[1],
+      a[1] * b[0] + a[3] * b[1],
+      a[0] * b[2] + a[2] * b[3],
+      a[1] * b[2] + a[3] * b[3],
+      a[0] * b[4] + a[2] * b[5] + a[4],
+      a[1] * b[4] + a[3] * b[5] + a[5],
+    ];
+  }
+
+  function bboxFromPath(d, stroke) {
+    if (!d) return null;
+    const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+    if (!nums || nums.length < 2) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const x = Number(nums[i]);
+      const y = Number(nums[i + 1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    if (!Number.isFinite(x0)) return null;
+    const pad = Math.max(1, stroke || 1);
+    return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+  }
+
+  function transformBox(box, m) {
+    const pts = [
+      apply(m, box.x0, box.y0),
+      apply(m, box.x1, box.y0),
+      apply(m, box.x0, box.y1),
+      apply(m, box.x1, box.y1),
+    ];
+    return {
+      x0: Math.min(pts[0].x, pts[1].x, pts[2].x, pts[3].x),
+      y0: Math.min(pts[0].y, pts[1].y, pts[2].y, pts[3].y),
+      x1: Math.max(pts[0].x, pts[1].x, pts[2].x, pts[3].x),
+      y1: Math.max(pts[0].y, pts[1].y, pts[2].y, pts[3].y),
+    };
+  }
+
+  class SceneGraph {
+    constructor() {
+      this.width = 800;
+      this.height = 600;
+      this.layers = [];
+      this.selection = [];
+      this.currentLayer = "";
+      this.canUndo = false;
+      this.canRedo = false;
+      this.revision = 0;
+      this.byId = new Map();
+      this.drawList = [];
+      this.hash = new Map();
+      this.dirtyIds = new Set();
+      this.fullDirty = true;
+    }
+
+    key(cx, cy) {
+      return cx + "," + cy;
+    }
+
+    clearHash() {
+      this.hash.clear();
+    }
+
+    insertHash(item) {
+      const x0 = Math.floor(item.box.x0 / CELL);
+      const y0 = Math.floor(item.box.y0 / CELL);
+      const x1 = Math.floor(item.box.x1 / CELL);
+      const y1 = Math.floor(item.box.y1 / CELL);
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let cx = x0; cx <= x1; cx++) {
+          const k = this.key(cx, cy);
+          let bucket = this.hash.get(k);
+          if (!bucket) {
+            bucket = [];
+            this.hash.set(k, bucket);
+          }
+          bucket.push(item);
+        }
+      }
+    }
+
+    indexObject(obj, parentM, visible, z) {
+      const local = parseMatrix(obj.transform);
+      const world = multiply(parentM, local);
+      obj._world = world;
+      obj._z = z.n;
+      z.n += 1;
+      this.byId.set(obj.id, obj);
+      const vis = visible && obj.visible !== false;
+      if (obj.type === "layer" || obj.type === "group") {
+        (obj.children || []).forEach((child) => this.indexObject(child, world, vis, z));
+        return;
+      }
+      if (!vis) return;
+      let box = null;
+      if (obj.type === "text") {
+        const w = Math.max(8, (obj.text || "").length * (obj.fontSize || 24) * 0.6);
+        const h = obj.fontSize || 24;
+        box = transformBox({ x0: obj.x, y0: obj.y - h, x1: obj.x + w, y1: obj.y + h * 0.3 }, world);
+      } else {
+        const raw = bboxFromPath(obj.d, obj.strokeWidth);
+        if (raw) box = transformBox(raw, world);
+      }
+      if (!box) return;
+      const item = { id: obj.id, obj, box, z: obj._z };
+      this.drawList.push(item);
+      this.insertHash(item);
+    }
+
+    rebuildIndex() {
+      this.byId.clear();
+      this.drawList = [];
+      this.clearHash();
+      const z = { n: 0 };
+      (this.layers || []).forEach((layer) => this.indexObject(layer, [1, 0, 0, 1, 0, 0], true, z));
+    }
+
+    loadState(state) {
+      this.width = state.width;
+      this.height = state.height;
+      this.layers = state.layers || [];
+      this.selection = state.selection || [];
+      this.currentLayer = state.currentLayer || "";
+      this.canUndo = !!state.canUndo;
+      this.canRedo = !!state.canRedo;
+      this.revision = state.revision || this.revision + 1;
+      this.fullDirty = true;
+      this.dirtyIds.clear();
+      this.rebuildIndex();
+    }
+
+    find(id, nodes) {
+      if (!nodes) return this.byId.get(id) || null;
+      for (const obj of nodes) {
+        if (obj.id === id) return obj;
+        const child = this.find(id, obj.children || []);
+        if (child) return child;
+      }
+      return null;
+    }
+
+    replaceInTree(updated, nodes) {
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].id === updated.id) {
+          nodes[i] = updated;
+          return true;
+        }
+        if (nodes[i].children && this.replaceInTree(updated, nodes[i].children)) return true;
+      }
+      return false;
+    }
+
+    removeFromTree(id, nodes) {
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].id === id) {
+          nodes.splice(i, 1);
+          return true;
+        }
+        if (nodes[i].children && this.removeFromTree(id, nodes[i].children)) return true;
+      }
+      return false;
+    }
+
+    applyChanges(changes) {
+      this.width = changes.width;
+      this.height = changes.height;
+      this.selection = changes.selection || [];
+      this.currentLayer = changes.currentLayer || "";
+      this.canUndo = !!changes.canUndo;
+      this.canRedo = !!changes.canRedo;
+      this.revision = changes.revision || this.revision + 1;
+      if (changes.full) {
+        this.layers = changes.layers || changes.dirty || [];
+        this.fullDirty = true;
+        this.dirtyIds.clear();
+        this.rebuildIndex();
+        return;
+      }
+      (changes.removed || []).forEach((id) => {
+        this.removeFromTree(id, this.layers);
+        this.dirtyIds.add(id);
+      });
+      (changes.dirty || []).forEach((obj) => {
+        if (!this.replaceInTree(obj, this.layers)) {
+          const layer = this.find(this.currentLayer) || this.layers[0];
+          if (layer) {
+            layer.children = layer.children || [];
+            layer.children.push(obj);
+          }
+        }
+        this.dirtyIds.add(obj.id);
+      });
+      this.rebuildIndex();
+    }
+
+    queryBox(x0, y0, x1, y1) {
+      const seen = new Set();
+      const out = [];
+      const cx0 = Math.floor(x0 / CELL);
+      const cy0 = Math.floor(y0 / CELL);
+      const cx1 = Math.floor(x1 / CELL);
+      const cy1 = Math.floor(y1 / CELL);
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const bucket = this.hash.get(this.key(cx, cy));
+          if (!bucket) continue;
+          bucket.forEach((item) => {
+            if (seen.has(item.id)) return;
+            if (item.box.x1 < x0 || item.box.x0 > x1 || item.box.y1 < y0 || item.box.y0 > y1) return;
+            seen.add(item.id);
+            out.push(item);
+          });
+        }
+      }
+      out.sort((a, b) => a.z - b.z);
+      return out;
+    }
+
+    hit(x, y) {
+      const items = this.queryBox(x, y, x, y);
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i];
+        if (x >= item.box.x0 && x <= item.box.x1 && y >= item.box.y0 && y <= item.box.y1) return item.id;
+      }
+      return null;
+    }
+
+    toState() {
+      return {
+        width: this.width,
+        height: this.height,
+        layers: this.layers,
+        selection: this.selection,
+        currentLayer: this.currentLayer,
+        canUndo: this.canUndo,
+        canRedo: this.canRedo,
+        revision: this.revision,
+      };
+    }
+  }
+
+  global.SceneGraph = SceneGraph;
+  global.SceneMath = { parseMatrix, apply, multiply };
+})(window);
