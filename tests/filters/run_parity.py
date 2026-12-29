@@ -13,11 +13,11 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path("/tmp/filter-parity")
+APPIMAGE_15 = Path("/tmp/inkscape-15/Inkscape-5ebced1.AppImage")
 PLAIN = """<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
      width="200" height="200" viewBox="0 0 200 200">
@@ -33,20 +33,41 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=False, text=True, capture_output=True, **kw)
 
 
-def inkscape_version():
-    exe = shutil.which("inkscape")
-    if not exe:
-        return None, "desktop Inkscape is not installed"
-    proc = run(["inkscape", "--version"])
+def find_inkscape():
+    candidates = []
+    env = os.environ.get("INKSCAPE_BIN")
+    if env:
+        candidates.append(env)
+    if APPIMAGE_15.exists():
+        candidates.append(str(APPIMAGE_15))
+    which = shutil.which("inkscape")
+    if which:
+        candidates.append(which)
+    for exe in candidates:
+        if not exe or not Path(exe).exists():
+            continue
+        version, err = inkscape_version(exe)
+        if err or not version:
+            continue
+        if "1.5" in version:
+            return exe
+    return None
+
+
+def inkscape_version(exe: str):
+    proc = run([exe, "--version"])
     if proc.returncode != 0:
         return None, (proc.stderr or proc.stdout or "inkscape --version failed").strip()
-    return proc.stdout.strip(), None
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("Inkscape "):
+            return line.strip(), None
+    return (proc.stdout or "").strip(), None
 
 
-def inkscape_actions(src: Path, actions: str, dest: Path):
+def inkscape_actions(exe: str, src: Path, actions: str, dest: Path):
     dest.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
-        "xvfb-run", "-a", "inkscape", str(src),
+        "xvfb-run", "-a", exe, str(src),
         "--batch-process",
         f"--actions={actions};export-filename:{dest};export-overwrite;export-do",
     ]
@@ -55,8 +76,8 @@ def inkscape_actions(src: Path, actions: str, dest: Path):
         raise RuntimeError(f"Inkscape actions failed: {proc.stderr or proc.stdout}")
 
 
-def inkscape_png(src: Path, dest: Path):
-    proc = run(["xvfb-run", "-a", "inkscape", str(src), f"--export-filename={dest}", "--export-dpi=96"])
+def inkscape_png(exe: str, src: Path, dest: Path):
+    proc = run(["xvfb-run", "-a", exe, str(src), f"--export-filename={dest}", "--export-dpi=96"])
     if proc.returncode != 0 or not dest.exists():
         raise RuntimeError(f"Inkscape PNG export failed: {proc.stderr or proc.stdout}")
 
@@ -73,8 +94,16 @@ def parse_filter_block(svg: str):
     return {"attrs": attrs, "prims": prims}
 
 
-def object_has_filter(svg: str) -> bool:
-    return bool(re.search(r'filter\s*[:=]\s*"?url\(#', svg))
+def object_filter_value(svg: str):
+    # Look at the first shape after defs, not the unused filter definition.
+    body = svg.split("</defs>", 1)[-1]
+    m = re.search(r'filter\s*[:=]\s*"?(url\([^)]+\))"?', body)
+    return m.group(1) if m else None
+
+
+def object_has_empty_filter(svg: str) -> bool:
+    body = svg.split("</defs>", 1)[-1]
+    return bool(re.search(r'filter\s*[:=]\s*""', body) or re.search(r'\sfilter=""', body))
 
 
 def strip_ids(prims):
@@ -85,10 +114,15 @@ def strip_ids(prims):
     return out
 
 
-def compare_png(a: Path, b: Path):
+def on_white(path: Path):
     from PIL import Image
-    ia = Image.open(a).convert("RGBA")
-    ib = Image.open(b).convert("RGBA")
+    im = Image.open(path).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    return Image.alpha_composite(bg, im)
+
+
+def compare_png(a: Path, b: Path):
+    ia, ib = on_white(a), on_white(b)
     if ia.size != ib.size:
         return {"match": False, "reason": f"size {ia.size} vs {ib.size}"}
     pa, pb = ia.load(), ib.load()
@@ -100,7 +134,7 @@ def compare_png(a: Path, b: Path):
         for x in range(w):
             da = pa[x, y]
             db = pb[x, y]
-            d = max(abs(da[i] - db[i]) for i in range(4))
+            d = max(abs(da[i] - db[i]) for i in range(3))
             if d:
                 diff += 1
                 maxd = max(maxd, d)
@@ -113,8 +147,11 @@ def compare_png(a: Path, b: Path):
     }
 
 
-def chrome_render(svg_path: Path, png_path: Path, port: int):
-    html = f"""<!DOCTYPE html><html><body style="margin:0;background:#fff">
+def browser_render(svg_path: Path, png_path: Path):
+    from playwright.sync_api import sync_playwright
+    import base64
+
+    html = f"""<!DOCTYPE html><html><body style="margin:0">
 <canvas id="c" width="200" height="200"></canvas>
 <script>
 const svg = {json.dumps(svg_path.read_text())};
@@ -122,30 +159,146 @@ const img = new Image();
 img.onload = () => {{
   const c = document.getElementById('c');
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0,0,200,200);
+  ctx.clearRect(0,0,200,200);
   ctx.drawImage(img, 0, 0, 200, 200);
+  window.__png = c.toDataURL('image/png');
   document.body.dataset.ready = '1';
 }};
 img.src = URL.createObjectURL(new Blob([svg], {{type:'image/svg+xml'}}));
 </script></body></html>"""
-    page = OUT / (svg_path.stem + "-render.html")
-    page.write_text(html)
-    shot = OUT / (svg_path.stem + "-chrome.png")
-    proc = run([
-        "timeout", "20",
-        "google-chrome", "--headless=new", "--disable-gpu", "--no-sandbox",
-        "--user-data-dir=/tmp/filter-parity-chrome",
-        "--virtual-time-budget=3000",
-        f"--screenshot={shot}", "--window-size=200,200",
-        page.as_uri(),
-    ])
-    if not shot.exists():
-        raise RuntimeError(f"Chrome render failed: {proc.stderr or proc.stdout}")
-    # Chrome screenshot includes extra chrome; crop to 200x200 if needed
+    page_path = OUT / (svg_path.stem + "-render.html")
+    page_path.write_text(html)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 200, "height": 200})
+        page.goto(page_path.as_uri())
+        page.wait_for_function("() => document.body.dataset.ready === '1'")
+        data = page.evaluate("() => window.__png")
+        browser.close()
+    png_path.write_bytes(base64.b64decode(data.split(",", 1)[1]))
+
+
+def display_env():
+    env = os.environ.copy()
+    if not env.get("DISPLAY"):
+        env["DISPLAY"] = ":1"
+    return env
+
+
+def xdotool(*args):
+    proc = subprocess.run(["xdotool", *args], check=False, text=True, capture_output=True, env=display_env())
+    return proc.stdout.strip()
+
+
+def wait_for_window(name: str, timeout=12.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        found = xdotool("search", "--name", name)
+        if found:
+            return found.splitlines()[0]
+        time.sleep(0.2)
+    raise RuntimeError(f"Inkscape window {name!r} did not appear")
+
+
+def click_blur_apply(dialog_id: str):
     from PIL import Image
-    im = Image.open(shot).convert("RGBA")
-    im.crop((0, 0, 200, 200)).save(png_path)
+    geo = {}
+    for line in xdotool("getwindowgeometry", "--shell", dialog_id).splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            geo[key] = int(value)
+    shot = OUT / "blur-dialog-screen.png"
+    subprocess.run(["import", "-window", "root", str(shot)], check=True, env=display_env())
+    im = Image.open(shot).convert("RGB")
+    x0, y0, w, h = geo["X"], geo["Y"], geo["WIDTH"], geo["HEIGHT"]
+    # Apply and Close are short gray buttons. Ignore long light strips.
+    rows = []
+    for y in range(y0 + h - 55, y0 + h - 8):
+        buttons = []
+        run = 0
+        start = None
+        for x in range(x0, x0 + w):
+            r, g, b = im.getpixel((x, y))
+            light = r > 90 and abs(r - g) < 18 and abs(g - b) < 18
+            if light:
+                if start is None:
+                    start = x
+                run += 1
+            else:
+                if 40 <= run <= 90:
+                    buttons.append((start, x - 1))
+                run = 0
+                start = None
+        if 40 <= run <= 90:
+            buttons.append((start, x0 + w - 1))
+        if len(buttons) >= 2:
+            rows.append((y, buttons))
+    if not rows:
+        raise RuntimeError("Could not find the Apply button on the Inkscape Blur dialog")
+    row_y, buttons = rows[len(rows) // 2]
+    left, right = buttons[-1]
+    cx = (left + right) // 2
+    cy = row_y
+    subprocess.run(["xdotool", "windowactivate", "--sync", dialog_id], check=False, env=display_env())
+    time.sleep(0.15)
+    subprocess.run(["xdotool", "mousemove", "--sync", str(cx), str(cy)], check=True, env=display_env())
+    subprocess.run(["xdotool", "mousedown", "1"], check=True, env=display_env())
+    time.sleep(0.08)
+    subprocess.run(["xdotool", "mouseup", "1"], check=True, env=display_env())
+
+
+def inkscape_apply_blur_gui(exe: str, src: Path, dest: Path):
+    """Inkscape 1.5 opens the Blur prefs dialog even for the noprefs action.
+
+    Apply the default 2 px blur in the desktop window, then save.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    work = OUT / "ink-blur-gui.svg"
+    work.write_text(src.read_text())
+    env = display_env()
+    proc = subprocess.Popen(
+        [exe, "--with-gui", f"--actions=select-by-id:r1;org.inkscape.effect.filter.Blur", str(work)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
+    try:
+        dialog = wait_for_window("^Blur$")
+        time.sleep(0.5)
+        click_blur_apply(dialog)
+        time.sleep(0.8)
+        if xdotool("search", "--name", "^Blur$"):
+            subprocess.run(["xdotool", "key", "Escape"], check=False, env=env)
+            time.sleep(0.3)
+        main = wait_for_window("ink-blur-gui.svg")
+        subprocess.run(["xdotool", "windowactivate", "--sync", main], check=False, env=env)
+        subprocess.run(["xdotool", "key", "ctrl+s"], check=True, env=env)
+        time.sleep(1.0)
+        subprocess.run(["xdotool", "key", "ctrl+q"], check=False, env=env)
+        time.sleep(0.6)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    text = work.read_text()
+    if "feGaussianBlur" not in text or "filter:url(" not in text:
+        raise RuntimeError("Inkscape 1.5 GUI did not write a Blur filter")
+    dest.write_text(text)
+
+
+def apply_reference_filters(exe: str, report: dict):
+    plain = OUT / "plain.svg"
+    inkscape_apply_blur_gui(exe, plain, OUT / "ink-blur.svg")
+    inkscape_actions(exe, OUT / "ink-blur.svg", "select-by-id:r1;edit-remove-filter", OUT / "ink-nofilter.svg")
+    inkscape_actions(exe, plain, "select-by-id:r1;org.inkscape.effect.filter.f031.noprefs", OUT / "ink-inset.svg")
+    report["reference_apply"] = inkscape_version(exe)[0]
+    report["reference_apply_note"] = (
+        "Inkscape 1.5-dev Blur opens a prefs dialog on the command line, so Blur was applied in the desktop window. "
+        "Inset and Remove Filters ran from the 1.5 command line."
+    )
 
 
 def main():
@@ -155,31 +308,40 @@ def main():
         "inkscape_error": None,
         "checks": {},
     }
-    version, err = inkscape_version()
+    exe = find_inkscape()
+    if not exe:
+        report["inkscape_error"] = "desktop Inkscape 1.5 is not installed"
+        print(json.dumps(report, indent=2))
+        (OUT / "report.json").write_text(json.dumps(report, indent=2))
+        return 2
+    version, err = inkscape_version(exe)
     report["inkscape"] = version
+    report["inkscape_bin"] = exe
     report["inkscape_error"] = err
     if err:
         print(json.dumps(report, indent=2))
         (OUT / "report.json").write_text(json.dumps(report, indent=2))
         return 2
 
-    plain = OUT / "plain.svg"
-    plain.write_text(PLAIN)
+    (OUT / "plain.svg").write_text(PLAIN)
 
     node = run(["node", str(ROOT / "tests/filters/apply_web_filters.js"), str(OUT)])
     if node.returncode != 0:
         raise RuntimeError(node.stderr or node.stdout)
 
-    inkscape_actions(plain, "select-by-id:r1;org.inkscape.effect.filter.Blur.noprefs", OUT / "ink-blur.svg")
-    inkscape_actions(OUT / "ink-blur.svg", "select-by-id:r1;edit-remove-filter", OUT / "ink-nofilter.svg")
-    inkscape_actions(plain, "select-by-id:r1;org.inkscape.effect.filter.f031.noprefs", OUT / "ink-inset.svg")
+    apply_reference_filters(exe, report)
 
     web_blur = (OUT / "web-blur.svg").read_text()
     ink_blur = (OUT / "ink-blur.svg").read_text()
     web_inset = (OUT / "web-inset.svg").read_text()
     ink_inset = (OUT / "ink-inset.svg").read_text()
     web_none = (OUT / "web-nofilter.svg").read_text()
-    ink_none = (OUT / "ink-nofilter.svg").read_text()
+
+    # Remove Filters on our saved file, using the comparison Inkscape.
+    web_id = re.search(r'<rect\b[^>]*\bid="([^"]+)"', web_blur)
+    rect_id = web_id.group(1) if web_id else "rect2"
+    inkscape_actions(exe, OUT / "web-blur.svg", f"select-by-id:{rect_id};edit-remove-filter", OUT / "ink-removed-web-blur.svg")
+    ink_removed = (OUT / "ink-removed-web-blur.svg").read_text()
 
     wb, ib = parse_filter_block(web_blur), parse_filter_block(ink_blur)
     wi, ii = parse_filter_block(web_inset), parse_filter_block(ink_inset)
@@ -189,10 +351,13 @@ def main():
     blur_prim_match = bool(wb and ib) and strip_ids(wb["prims"]) == strip_ids(ib["prims"])
     inset_prim_match = bool(wi and ii) and strip_ids(wi["prims"]) == strip_ids(ii["prims"])
     inset_label_match = bool(wi and ii) and wi["attrs"].get("inkscape:label") == ii["attrs"].get("inkscape:label")
-    web_filter_attr = re.search(r'\sfilter="[^"]*"', web_none)
-    ink_filter_attr = re.search(r'filter\s*[:=]', ink_none)
-    remove_match = (not object_has_filter(web_none)) and (not object_has_filter(ink_none))
-    remove_identity = (web_filter_attr is None) and (ink_filter_attr is None)
+
+    web_filter = object_filter_value(web_none)
+    ink_filter = object_filter_value(ink_removed)
+    remove_match = web_filter is None and ink_filter is None
+    remove_identity = remove_match and not object_has_empty_filter(web_none) and not object_has_empty_filter(ink_removed)
+    web_style_filter = "filter:url(" in web_blur
+    ink_style_filter = "filter:url(" in ink_blur
 
     report["checks"]["blur_region"] = {
         "pass": blur_region_match,
@@ -210,11 +375,19 @@ def main():
         "inkscape": strip_ids(ii["prims"]) if ii else None,
     }
     report["checks"]["inset_label"] = {"pass": inset_label_match}
+    report["checks"]["filter_written_in_style"] = {
+        "pass": web_style_filter and ink_style_filter,
+        "web": web_style_filter,
+        "inkscape": ink_style_filter,
+    }
 
-    inkscape_png(OUT / "web-blur.svg", OUT / "web-blur-inkscape.png")
-    inkscape_png(OUT / "ink-blur.svg", OUT / "ink-blur-inkscape.png")
-    inkscape_png(OUT / "web-inset.svg", OUT / "web-inset-inkscape.png")
-    inkscape_png(OUT / "ink-inset.svg", OUT / "ink-inset-inkscape.png")
+    inkscape_png(exe, OUT / "web-blur.svg", OUT / "web-blur-inkscape.png")
+    inkscape_png(exe, OUT / "ink-blur.svg", OUT / "ink-blur-inkscape.png")
+    inkscape_png(exe, OUT / "web-inset.svg", OUT / "web-inset-inkscape.png")
+    inkscape_png(exe, OUT / "ink-inset.svg", OUT / "ink-inset-inkscape.png")
+    inkscape_png(exe, OUT / "web-nofilter.svg", OUT / "web-nofilter-inkscape.png")
+    inkscape_png(exe, OUT / "ink-removed-web-blur.svg", OUT / "ink-removed-web-blur.png")
+
     report["checks"]["blur_png_inkscape_identity"] = compare_png(
         OUT / "web-blur-inkscape.png", OUT / "ink-blur-inkscape.png"
     )
@@ -223,47 +396,54 @@ def main():
         OUT / "web-inset-inkscape.png", OUT / "ink-inset-inkscape.png"
     )
     report["checks"]["inset_png_inkscape_identity"]["pass"] = report["checks"]["inset_png_inkscape_identity"]["match"]
+    report["checks"]["remove_png_inkscape_identity"] = compare_png(
+        OUT / "web-nofilter-inkscape.png", OUT / "ink-removed-web-blur.png"
+    )
+    report["checks"]["remove_png_inkscape_identity"]["pass"] = report["checks"]["remove_png_inkscape_identity"]["match"]
     report["checks"]["remove_filters"] = {
         "pass": remove_match,
-        "web_has_filter": object_has_filter(web_none),
-        "inkscape_has_filter": object_has_filter(ink_none),
+        "web_filter": web_filter,
+        "inkscape_filter": ink_filter,
         "identity_pass": remove_identity,
-        "web_filter_attr": web_filter_attr.group(0).strip() if web_filter_attr else None,
-        "note": "Inkscape removes the filter property. This engine currently leaves filter=\"\" because the WASM build cannot be rebuilt here.",
+        "web_empty_filter": object_has_empty_filter(web_none),
+        "inkscape_empty_filter": object_has_empty_filter(ink_removed),
     }
 
-    # Visual compare: same SVG rendered by desktop Inkscape and by Chrome.
     try:
-        chrome_render(OUT / "web-blur.svg", OUT / "web-blur-chrome.png", 0)
-        report["checks"]["blur_png_chrome_vs_inkscape"] = compare_png(
-            OUT / "web-blur-chrome.png", OUT / "web-blur-inkscape.png"
+        browser_render(OUT / "web-blur.svg", OUT / "web-blur-browser.png")
+        report["checks"]["blur_png_browser_vs_inkscape"] = compare_png(
+            OUT / "web-blur-browser.png", OUT / "web-blur-inkscape.png"
         )
-        report["checks"]["blur_png_chrome_vs_inkscape"]["pass"] = report["checks"]["blur_png_chrome_vs_inkscape"]["match"]
+        report["checks"]["blur_png_browser_vs_inkscape"]["pass"] = report["checks"]["blur_png_browser_vs_inkscape"]["match"]
     except Exception as exc:
-        report["checks"]["blur_png_chrome_vs_inkscape"] = {"pass": False, "error": str(exc)}
+        report["checks"]["blur_png_browser_vs_inkscape"] = {"pass": False, "error": str(exc)}
 
     try:
-        chrome_render(OUT / "web-inset.svg", OUT / "web-inset-chrome.png", 0)
-        report["checks"]["inset_png_chrome_vs_inkscape"] = compare_png(
-            OUT / "web-inset-chrome.png", OUT / "web-inset-inkscape.png"
+        browser_render(OUT / "web-inset.svg", OUT / "web-inset-browser.png")
+        report["checks"]["inset_png_browser_vs_inkscape"] = compare_png(
+            OUT / "web-inset-browser.png", OUT / "web-inset-inkscape.png"
         )
-        report["checks"]["inset_png_chrome_vs_inkscape"]["pass"] = report["checks"]["inset_png_chrome_vs_inkscape"]["match"]
+        report["checks"]["inset_png_browser_vs_inkscape"]["pass"] = report["checks"]["inset_png_browser_vs_inkscape"]["match"]
     except Exception as exc:
-        report["checks"]["inset_png_chrome_vs_inkscape"] = {"pass": False, "error": str(exc)}
+        report["checks"]["inset_png_browser_vs_inkscape"] = {"pass": False, "error": str(exc)}
 
-    # Filter Editor / Gallery / Remove Filters parity gates.
     report["parity"] = {
         "FilterEffects": bool(
             report["checks"]["blur_primitives"]["pass"]
             and report["checks"]["blur_region"]["pass"]
-            and report["checks"].get("blur_png_chrome_vs_inkscape", {}).get("pass")
+            and report["checks"].get("blur_png_browser_vs_inkscape", {}).get("pass")
         ),
         "FilterGallery": bool(
             report["checks"]["inset_primitives"]["pass"]
             and report["checks"]["inset_label"]["pass"]
-            and report["checks"].get("inset_png_chrome_vs_inkscape", {}).get("pass")
+            and report["checks"].get("inset_png_browser_vs_inkscape", {}).get("pass")
         ),
-        "RemoveFilters": bool(report["checks"]["remove_filters"]["pass"] and report["checks"]["remove_filters"]["identity_pass"]),
+        "RemoveFilters": bool(
+            report["checks"]["remove_filters"]["pass"]
+            and report["checks"]["remove_filters"]["identity_pass"]
+            and report["checks"]["remove_png_inkscape_identity"]["pass"]
+            and report["checks"]["filter_written_in_style"]["pass"]
+        ),
     }
 
     (OUT / "report.json").write_text(json.dumps(report, indent=2))

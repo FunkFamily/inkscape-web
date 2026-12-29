@@ -73,7 +73,8 @@ def main():
         page.wait_for_timeout(300)
         svg = page.evaluate("() => InkEngine.saveSvg()")
         (OUT / "editor-nofilter.svg").write_text(svg)
-        assert "url(#" not in svg.split("<g", 1)[-1]
+        body = svg.split("</defs>", 1)[-1]
+        assert "filter:url(" not in body and 'filter="' not in body and 'filter=""' not in svg
         page.screenshot(path=str(OUT / "filter-removed.png"), full_page=True)
         page.screenshot(path=str(MEDIA / "filter-removed.png"), full_page=True)
 
