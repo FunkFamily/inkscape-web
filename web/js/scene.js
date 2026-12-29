@@ -141,7 +141,7 @@
       z.n += 1;
       this.byId.set(obj.id, obj);
       const vis = visible && obj.visible !== false;
-      if (obj.type === "layer" || obj.type === "group") {
+      if (obj.type === "layer" || obj.type === "group" || obj.type === "box3d") {
         (obj.children || []).forEach((child) => this.indexObject(child, world, vis, z));
         return;
       }
@@ -269,8 +269,18 @@
         this.removeFromTree(id, this.layers);
         this.dirtyIds.add(id);
       });
+      const nested = new Set();
+      const collectNested = (obj) => {
+        (obj.children || []).forEach((child) => {
+          nested.add(child.id);
+          collectNested(child);
+        });
+      };
+      (changes.dirty || []).forEach(collectNested);
       (changes.dirty || []).forEach((obj) => {
-        if (!this.replaceInTree(obj, this.layers)) {
+        if (nested.has(obj.id)) {
+          this.replaceInTree(obj, this.layers);
+        } else if (!this.replaceInTree(obj, this.layers)) {
           const layer = this.find(this.currentLayer) || this.layers[0];
           if (layer) {
             layer.children = layer.children || [];

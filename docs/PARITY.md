@@ -3,7 +3,7 @@
 This list is generated from current Inkscape source, not from memory.
 
 - Inkscape commit: `4c39eccb3adaa568a8b535c4a522058c57405a65` (`1.5.0-dev`)
-- Desktop comparison baseline for Select, Node, snapping, guides, and grids: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Checks against 1.2.2, 1.4.2, or 1.4.4 do not count.
+- Desktop comparison baseline: `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Shape-tool parity checks use this build, the same one as the shared harness on PR #14. Select, Node, snapping, guides, and grids use the same build. Matches against 1.2.2, 1.4.2, or 1.4.4 are not counted.
 - Tools: `src/ui/tools/tool-data.cpp`
 - Dialogs: `src/ui/dialog/dialog-data.cpp`
 - Actions: `add_action` / `add_action_with_parameter` in `src/actions/*.cpp`. Current Inkscape uses Gio actions. Older verbs were converted to these actions (`src/actions/README`).
@@ -16,7 +16,7 @@ Status values:
 
 - `not started` — not in the web app yet
 - `simplified` — a stand-in exists, but it is not one-for-one Inkscape
-- `parity` — matches desktop Inkscape. Nothing is in this state yet.
+- `parity` — matches desktop Inkscape. A row is marked parity only after its comparison with the desktop baseline passes.
 
 ## Current counts
 
@@ -34,6 +34,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 Honest notes:
 
 - All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
+- Rectangle, ellipse, star, spiral, and 3D box stay `simplified`. A row may be marked `parity` only after a check compares the shape the browser tool actually draws with desktop Inkscape 1.5-dev (`5ebced1`, 2026-11-26). That check must cover drag, Ctrl, Shift, the on-canvas handles, and the toolbar controls that change the shape. One saved sample is not enough. `tests/shape_parity.py` can pass without proving the browser tool matches: if the saved file has no path data, it compares Inkscape's own Object to Path of the original shape with Inkscape's Object to Path of the saved file. `tests/shape_modifiers.js` only checks the web helper against itself, not against desktop Inkscape.
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and grids were rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). They are closer, including intersection snap, grid-guide intersection snap, cubic path snap, snap marks, and status text. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
@@ -49,11 +50,11 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 | Node | `TOOLS_NODES` | simplified | Rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). Handle drags now move the matching Bézier control, smooth/symmetric handles keep the opposite handle, and more than one selected path can be edited. Alt-drag sculpting applies the desktop local affine approximation to node handles. Alt-drag keeps handle length, and Ctrl-drag snaps the handle to 15 degree steps. Still not the desktop Node GUI. |
 | Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
 | Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
-| Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
-| Arc | `TOOLS_SHAPES_ARC` | simplified | Drag to draw an ellipse. Arc and segment handles are not the Inkscape ones. |
-| Star | `TOOLS_SHAPES_STAR` | simplified | Drag to draw a star or polygon. On-canvas star handles are missing. |
-| 3DBox | `TOOLS_SHAPES_3DBOX` | simplified | Drag to draw a simple 3D box group. Not Inkscape's perspective box. |
-| Spiral | `TOOLS_SHAPES_SPIRAL` | simplified | Drag to draw a spiral path. Not sodipodi spiral editing. |
+| Rect | `TOOLS_SHAPES_RECT` | simplified | Drag, Ctrl, Shift, corner handles, and toolbar controls exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| Arc | `TOOLS_SHAPES_ARC` | simplified | Ellipse, slice, chord, and arc drawing exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| Star | `TOOLS_SHAPES_STAR` | simplified | Star and polygon drawing, handles, and toolbar controls exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| 3DBox | `TOOLS_SHAPES_3DBOX` | simplified | Perspective box drawing and corner handles exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| Spiral | `TOOLS_SHAPES_SPIRAL` | simplified | Spiral drawing, handles, and toolbar controls exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
 | Pencil | `TOOLS_FREEHAND_PENCIL` | simplified | Freehand drag with smoothing. Not Inkscape pencil modes. |
 | Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
 | Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |

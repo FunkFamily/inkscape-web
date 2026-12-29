@@ -6,6 +6,7 @@
  */
 #include "engine.h"
 #include "xml.h"
+#include "shapes.h"
 
 #include <2geom/affine.h>
 #include <2geom/bezier-curve.h>
@@ -39,6 +40,14 @@
 namespace {
 
 constexpr double PI = 3.14159265358979323846;
+
+std::string precise_num(double v)
+{
+    if (!std::isfinite(v)) return "0";
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.12g", v);
+    return buf;
+}
 
 std::string fmt_num(double v)
 {
@@ -126,6 +135,9 @@ struct Object {
     double r1 = 0, r2 = 0;
     int sides = 5;
     double arg = -PI / 2;
+    double arg2 = 0;
+    double rounded = 0;
+    double randomized = 0;
     std::string d;
     std::string text;
     std::string font_family = "sans-serif";
@@ -302,9 +314,44 @@ std::string object_path_d(Object const &o)
     if (o.type == "path") return o.d;
     if (o.type == "rect") return rect_path(o.x, o.y, o.w, o.h, o.rx, o.ry);
     if (o.type == "ellipse") return ellipse_path(o.cx, o.cy, o.rx, o.ry);
-    if (o.type == "star") return star_path(o.cx, o.cy, o.r1, o.r2, o.sides, o.arg, true);
-    if (o.type == "polygon") return star_path(o.cx, o.cy, o.r1, o.r1, o.sides, o.arg, false);
-    return "";
+    if (o.type == "star" || o.type == "polygon") {
+        ShapeStar star;
+        star.cx = o.cx;
+        star.cy = o.cy;
+        star.r1 = o.r1;
+        star.r2 = o.type == "polygon" ? o.r1 : o.r2;
+        star.sides = o.sides;
+        star.arg1 = o.arg;
+        star.arg2 = o.arg2 != 0 || o.extra.count("sodipodi:arg2") ? o.arg2 : o.arg + PI / std::max(1, o.sides);
+        star.flatsided = o.type == "polygon";
+        star.rounded = o.rounded;
+        star.randomized = o.randomized;
+        return shape_star_path(star);
+    }
+    if (o.type == "arc") {
+        ShapeArc arc;
+        arc.cx = o.cx;
+        arc.cy = o.cy;
+        arc.rx = o.rx;
+        arc.ry = o.ry;
+        arc.start = parse_double(o.extra.count("sodipodi:start") ? o.extra.at("sodipodi:start") : "0");
+        arc.end = parse_double(o.extra.count("sodipodi:end") ? o.extra.at("sodipodi:end") : "6.283185307179586", 6.283185307179586);
+        arc.arc_type = o.extra.count("sodipodi:arc-type") ? o.extra.at("sodipodi:arc-type") : "slice";
+        return shape_arc_path(arc);
+    }
+    if (o.type == "spiral") {
+        ShapeSpiral sp;
+        sp.cx = o.cx;
+        sp.cy = o.cy;
+        sp.rad = o.r1;
+        sp.revo = o.extra.count("sodipodi:revolution") ? parse_double(o.extra.at("sodipodi:revolution"), 3) : 3;
+        sp.exp = o.extra.count("sodipodi:expansion") ? parse_double(o.extra.at("sodipodi:expansion"), 1) : 1;
+        sp.arg = o.arg;
+        sp.t0 = o.extra.count("sodipodi:t0") ? parse_double(o.extra.at("sodipodi:t0")) : 0;
+        return shape_spiral_path(sp);
+    }
+    if (o.type == "path") return o.d;
+    return o.d;
 }
 
 Geom::PathVector parse_path(const std::string &d)
@@ -795,6 +842,7 @@ void Engine::commit_undo()
         if (a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h) return true;
         if (a.rx != b.rx || a.ry != b.ry || a.cx != b.cx || a.cy != b.cy) return true;
         if (a.r1 != b.r1 || a.r2 != b.r2 || a.sides != b.sides || a.arg != b.arg) return true;
+        if (a.arg2 != b.arg2 || a.rounded != b.rounded || a.randomized != b.randomized) return true;
         if (a.d != b.d || a.text != b.text || a.font_family != b.font_family || a.font_size != b.font_size) return true;
         if (a.raw_xml != b.raw_xml || a.extra != b.extra) return true;
         if (a.children.size() != b.children.size()) return true;
@@ -854,8 +902,9 @@ Object Engine::load_object(XmlNode const &node)
 
     if (tag == "g") {
         bool layer = node.attr("inkscape:groupmode") == "layer";
-        o.type = layer ? "layer" : "group";
-        if (o.label.empty()) o.label = layer ? "Layer" : "Group";
+        bool box = node.attr("sodipodi:type") == "inkscape:box3d";
+        o.type = layer ? "layer" : (box ? "box3d" : "group");
+        if (o.label.empty()) o.label = layer ? "Layer" : (box ? "3D Box" : "Group");
         for (auto const &child : node.children) {
             if (child.is_text || child.is_comment) continue;
             o.children.push_back(load_object(child));
@@ -884,12 +933,27 @@ Object Engine::load_object(XmlNode const &node)
         if (sodipodi == "star") {
             bool is_star = node.attr("inkscape:flatsided", "false") != "true";
             o.type = is_star ? "star" : "polygon";
-            o.sides = std::max(3, static_cast<int>(parse_double(node.attr("sodipodi:sides"), 5)));
+            o.sides = std::max(is_star ? 2 : 3, static_cast<int>(parse_double(node.attr("sodipodi:sides"), 5)));
             o.cx = parse_double(node.attr("sodipodi:cx"));
             o.cy = parse_double(node.attr("sodipodi:cy"));
             o.r1 = parse_double(node.attr("sodipodi:r1"));
             o.r2 = parse_double(node.attr("sodipodi:r2"), o.r1 * 0.5);
             o.arg = parse_double(node.attr("sodipodi:arg1"), -PI / 2);
+            o.arg2 = parse_double(node.attr("sodipodi:arg2"), o.arg + PI / std::max(1, o.sides));
+            o.rounded = parse_double(node.attr("inkscape:rounded"));
+            o.randomized = parse_double(node.attr("inkscape:randomized"));
+        } else if (sodipodi == "arc") {
+            o.type = "arc";
+            o.cx = parse_double(node.attr("sodipodi:cx"));
+            o.cy = parse_double(node.attr("sodipodi:cy"));
+            o.rx = parse_double(node.attr("sodipodi:rx"));
+            o.ry = parse_double(node.attr("sodipodi:ry"), o.rx);
+        } else if (sodipodi == "spiral") {
+            o.type = "spiral";
+            o.cx = parse_double(node.attr("sodipodi:cx"));
+            o.cy = parse_double(node.attr("sodipodi:cy"));
+            o.r1 = parse_double(node.attr("sodipodi:radius"), 1);
+            o.arg = parse_double(node.attr("sodipodi:argument"));
         } else {
             o.type = "path";
         }
@@ -965,13 +1029,14 @@ XmlNode Engine::save_object(Object const &o) const
         n.set_attr("id", o.id);
         return n;
     }
-    if (o.type == "layer" || o.type == "group") {
+    if (o.type == "layer" || o.type == "group" || o.type == "box3d") {
         n.name = "g";
         n.set_attr("id", o.id);
         if (o.type == "layer") {
             n.set_attr("inkscape:groupmode", "layer");
             n.set_attr("inkscape:label", o.label.empty() ? o.id : o.label);
         }
+        if (o.type == "box3d") n.set_attr("sodipodi:type", "inkscape:box3d");
         if (!o.visible) n.set_attr("display", "none");
         if (o.locked) n.set_attr("sodipodi:insensitive", "true");
         std::string tf = affine_to_svg(o.transform);
@@ -998,15 +1063,34 @@ XmlNode Engine::save_object(Object const &o) const
         n.name = "path";
         n.set_attr("sodipodi:type", "star");
         n.set_attr("sodipodi:sides", std::to_string(o.sides));
+        n.set_attr("sodipodi:cx", shape_fmt(o.cx));
+        n.set_attr("sodipodi:cy", shape_fmt(o.cy));
+        n.set_attr("sodipodi:r1", shape_fmt(o.r1));
+        n.set_attr("sodipodi:r2", shape_fmt(o.type == "star" ? o.r2 : o.r1));
+        n.set_attr("sodipodi:arg1", precise_num(o.arg));
+        n.set_attr("sodipodi:arg2", precise_num(o.arg2 != 0 || o.extra.count("sodipodi:arg2") ? o.arg2 : o.arg + PI / std::max(1, o.sides)));
+        n.set_attr("inkscape:flatsided", o.type == "polygon" ? "true" : "false");
+        n.set_attr("inkscape:rounded", precise_num(o.rounded));
+        n.set_attr("inkscape:randomized", precise_num(o.randomized));
+        n.set_attr("d", object_path_d(o));
+    } else if (o.type == "arc") {
+        n.name = "path";
+        n.set_attr("sodipodi:type", "arc");
         n.set_attr("sodipodi:cx", fmt_num(o.cx));
         n.set_attr("sodipodi:cy", fmt_num(o.cy));
-        n.set_attr("sodipodi:r1", fmt_num(o.r1));
-        n.set_attr("sodipodi:r2", fmt_num(o.type == "star" ? o.r2 : o.r1));
-        n.set_attr("sodipodi:arg1", fmt_num(o.arg));
-        n.set_attr("sodipodi:arg2", fmt_num(o.arg + PI / std::max(1, o.sides)));
-        n.set_attr("inkscape:flatsided", o.type == "polygon" ? "true" : "false");
-        n.set_attr("inkscape:rounded", "0");
-        n.set_attr("inkscape:randomized", "0");
+        n.set_attr("sodipodi:rx", fmt_num(o.rx));
+        n.set_attr("sodipodi:ry", fmt_num(o.ry));
+        n.set_attr("d", object_path_d(o));
+    } else if (o.type == "spiral") {
+        n.name = "path";
+        n.set_attr("sodipodi:type", "spiral");
+        n.set_attr("sodipodi:cx", fmt_num(o.cx));
+        n.set_attr("sodipodi:cy", fmt_num(o.cy));
+        n.set_attr("sodipodi:radius", fmt_num(o.r1));
+        n.set_attr("sodipodi:argument", fmt_num(o.arg));
+        if (!o.extra.count("sodipodi:revolution")) n.set_attr("sodipodi:revolution", "3");
+        if (!o.extra.count("sodipodi:expansion")) n.set_attr("sodipodi:expansion", "1");
+        if (!o.extra.count("sodipodi:t0")) n.set_attr("sodipodi:t0", "0");
         n.set_attr("d", object_path_d(o));
     } else if (o.type == "path") {
         n.name = "path";
@@ -1083,6 +1167,8 @@ static void json_object(std::ostringstream &os, Object const &o)
        << ",\"fontFamily\":\"" << json_escape(o.font_family) << "\""
        << ",\"locked\":" << (o.locked ? "true" : "false")
        << ",\"sides\":" << o.sides << ",\"r1\":" << fmt_num(o.r1) << ",\"r2\":" << fmt_num(o.r2)
+       << ",\"arg\":" << fmt_num(o.arg) << ",\"arg2\":" << fmt_num(o.arg2)
+       << ",\"rounded\":" << fmt_num(o.rounded) << ",\"randomized\":" << fmt_num(o.randomized)
        << ",\"clipPath\":\"" << json_escape(o.extra.count("clip-path") ? o.extra.at("clip-path") : "") << "\""
        << ",\"mask\":\"" << json_escape(o.extra.count("mask") ? o.extra.at("mask") : "") << "\""
        << ",\"pathEffect\":\"" << json_escape(o.extra.count("inkscape:path-effect") ? o.extra.at("inkscape:path-effect") : "") << "\""
@@ -1173,7 +1259,7 @@ void Engine::rebuild_spatial()
                 Geom::Affine world = o.transform * parent;
                 bool vis = visible && o.visible;
                 z_order[o.id] = z++;
-                if (o.type == "layer" || o.type == "group") {
+                if (o.type == "layer" || o.type == "group" || o.type == "box3d") {
                     walk(o.children, world, vis);
                     continue;
                 }
@@ -1206,6 +1292,72 @@ Geom::Affine Engine::world_transform(const std::string &id) const
     Geom::Affine out = Geom::Affine::identity();
     walk(doc.layers, Geom::Affine::identity(), out);
     return out;
+}
+
+static std::string xml_attr_value(std::string const &xml, std::string const &key)
+{
+    std::string pat = key + "=\"";
+    auto pos = xml.find(pat);
+    if (pos == std::string::npos) return "";
+    pos += pat.size();
+    auto end = xml.find('"', pos);
+    if (end == std::string::npos) return "";
+    return xml.substr(pos, end - pos);
+}
+
+static void parse_proj_pt(std::string const &text, double out[3], double dx, double dy, double dw)
+{
+    out[0] = dx; out[1] = dy; out[2] = dw;
+    if (text.empty()) return;
+    std::stringstream ss(text);
+    char colon;
+    if (ss >> out[0] >> colon >> out[1] >> colon >> out[2]) return;
+}
+
+static void parse_proj_pt4(std::string const &text, double out[4])
+{
+    out[0] = out[1] = out[2] = 0;
+    out[3] = 1;
+    if (text.empty()) return;
+    std::stringstream ss(text);
+    char colon;
+    ss >> out[0] >> colon >> out[1] >> colon >> out[2] >> colon >> out[3];
+}
+
+static ShapePersp perspective_from_defs(Engine *e)
+{
+    ShapePersp persp = shape_default_perspective(e->doc.width, e->doc.height);
+    std::string defs = e->doc.defs_xml;
+    if (defs.find("inkscape:perspective") == std::string::npos) return persp;
+    parse_proj_pt(xml_attr_value(defs, "inkscape:vp_x"), persp.vpx, 0, e->doc.height / 2, 1);
+    parse_proj_pt(xml_attr_value(defs, "inkscape:vp_y"), persp.vpy, 0, 1000, 0);
+    parse_proj_pt(xml_attr_value(defs, "inkscape:vp_z"), persp.vpz, e->doc.width, e->doc.height / 2, 1);
+    parse_proj_pt(xml_attr_value(defs, "inkscape:persp3d-origin"), persp.origin, e->doc.width / 2, e->doc.height / 3, 1);
+    return persp;
+}
+
+static void refresh_box3d_object(Object &o, ShapePersp const &persp, double height)
+{
+    if (o.type == "box3d") {
+        ShapeBox box;
+        parse_proj_pt4(o.extra["inkscape:corner0"], box.corner0);
+        parse_proj_pt4(o.extra["inkscape:corner7"], box.corner7);
+        auto faces = shape_box_face_paths(box, persp, height);
+        auto types = shape_box_face_types();
+        for (size_t i = 0; i < o.children.size() && i < faces.size(); ++i) {
+            o.children[i].d = faces[i];
+            o.children[i].type = "path";
+            o.children[i].extra["sodipodi:type"] = "inkscape:box3dside";
+            o.children[i].extra["inkscape:box3dsidetype"] = std::to_string(types[i]);
+        }
+    }
+    for (auto &child : o.children) refresh_box3d_object(child, persp, height);
+}
+
+static void refresh_box3d_document(Engine *e)
+{
+    ShapePersp persp = perspective_from_defs(e);
+    for (auto &layer : e->doc.layers) refresh_box3d_object(layer, persp, e->doc.height);
 }
 
 extern "C" {
@@ -1296,6 +1448,7 @@ int ink_engine_load_svg(void *engine, const char *svg)
     e->ensure_layer();
     if (e->doc.namedview_xml.empty()) e->doc.namedview_xml = default_namedview();
     if (e->doc.defs_xml.empty()) e->doc.defs_xml = default_defs();
+    refresh_box3d_document(e);
     e->error.clear();
     e->mark_all_dirty();
     return 1;
@@ -1575,7 +1728,7 @@ int ink_engine_set_text(void *engine, const char *text)
 
 static void convert_object_to_path(Object &o)
 {
-    if (o.type == "path" || o.type == "layer" || o.type == "group" || o.type == "raw" || o.type == "text") return;
+    if (o.type == "path" || o.type == "layer" || o.type == "group" || o.type == "box3d" || o.type == "raw" || o.type == "text") return;
     o.d = object_path_d(o);
     o.type = "path";
 }
@@ -2130,7 +2283,7 @@ static Object clone_tree(Engine *e, Object const &src)
 static void collect_drawables(std::vector<Object> const &objs, std::vector<Object *> &out)
 {
     for (auto &o : const_cast<std::vector<Object> &>(objs)) {
-        if (o.type == "layer" || o.type == "group") collect_drawables(o.children, out);
+        if (o.type == "layer" || o.type == "group" || o.type == "box3d") collect_drawables(o.children, out);
         else out.push_back(&o);
     }
 }
@@ -2160,6 +2313,15 @@ const char *ink_engine_query(void *engine, const char *op, const char *a)
         std::ostringstream os;
         json_object(os, *o);
         e->id_cache = os.str();
+        return e->id_cache.c_str();
+    }
+    if (name == "spiralPath") {
+        ShapeSpiral sp;
+        std::stringstream ss(a ? a : "");
+        char comma;
+        ss >> sp.cx >> comma >> sp.cy >> comma >> sp.rad >> comma >> sp.revo >> comma >> sp.exp >> comma >> sp.arg >> comma >> sp.t0;
+        if (sp.revo <= 0) sp.revo = 3;
+        e->id_cache = shape_spiral_path(sp);
         return e->id_cache.c_str();
     }
     if (name == "history") {
@@ -2375,6 +2537,12 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
             if (n2 > 0) o->r1 = n2;
             if (n3 > 0) o->r2 = n3;
             o->arg = n4;
+            o->arg2 = n4 + PI / std::max(1, o->sides);
+            if (!sb.empty()) {
+                std::stringstream ss(sb);
+                char comma;
+                ss >> o->rounded >> comma >> o->randomized >> comma >> o->arg2;
+            }
             if (sa == "polygon") o->type = "polygon";
             if (sa == "star") o->type = "star";
         }
@@ -2413,6 +2581,7 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
         e->push_undo();
         Object o = e->load_object(node);
         e->current_layer()->children.push_back(o);
+        refresh_box3d_document(e);
         e->doc.selection = {o.id};
         e->end_change();
         return remember_id(e, o.id);
