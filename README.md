@@ -18,8 +18,11 @@ Open the editor in a browser and:
 - Combine shapes with Union, Difference, and Intersection
 - Open and save SVG files that Inkscape can open
 - Export PNG and SVG
+- Use an Inkscape-like window: menus, toolbox, right-hand dialog dock, floating panels, colour palette, and status bar
 
 The editor runs entirely in the browser. Your files stay on your computer.
+
+Fill and Stroke and Layers still change the drawing. Other dialogs, such as Align and Distribute, can open, dock, and float, but their insides are placeholders until a later phase.
 
 ## How to try the editor
 
@@ -51,6 +54,11 @@ A sample file is in `web/samples/two-rects.svg`. Use **Open SVG** to load it.
 - Mouse wheel zooms. Hold Space and drag to pan.
 - **Nodes** lets you drag path points.
 - **Undo** is Ctrl+Z.
+- Drag a dialog tab off the right dock to float it. Drag the floating window back onto the dock to attach it.
+- Use the icon strip on the far right, or the **Object** menu, to open more dialogs.
+- **F12** hides or shows the dialogs.
+- Click a colour on the bottom palette to set fill. Shift-click sets stroke.
+- **View → Reset Window Layout** puts the docks back to the starting arrangement.
 
 ## How to rebuild the browser engine
 
@@ -67,7 +75,7 @@ bash scripts/build-wasm.sh
 
 ## What comes from Inkscape
 
-Path Union, Difference, and Intersection use Inkscape's livarot boolean code and lib2geom, compiled to WebAssembly. The document engine and web screens are new code written for this project. Desktop Inkscape's GTK windows are not used.
+Path Union, Difference, and Intersection use Inkscape's livarot boolean code and lib2geom, compiled to WebAssembly. The document engine and web screens are new code written for this project. The window layout copies Inkscape's docks and floating dialogs in the browser. Desktop Inkscape's GTK windows are not used.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the plan, and [`third_party/NOTICE.md`](third_party/NOTICE.md) for the vendored Inkscape files.
 
