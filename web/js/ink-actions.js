@@ -362,8 +362,8 @@
     "path-break-apart": async () => run("breakApart"),
     "object-flip-horizontal": async () => run("flip", "horizontal"),
     "object-flip-vertical": async () => run("flip", "vertical"),
-    "object-rotate-90-cw": async () => transformSelection("rotate", 90),
-    "object-rotate-90-ccw": async () => transformSelection("rotate", -90),
+    "object-rotate-90-cw": async () => run("rotate90", "cw"),
+    "object-rotate-90-ccw": async () => run("rotate90", "ccw"),
     "swap-fill-and-stroke": async () => {
       const item = selectionBoxes()[0];
       if (!item) return;

@@ -1,7 +1,6 @@
-"""Compare the drawing tree of two SVG files, ignoring document chrome."""
+"""Compare the drawing tree of two SVG files, ignoring page settings and XML formatting."""
 from __future__ import annotations
 
-import re
 import xml.etree.ElementTree as ET
 
 
@@ -10,10 +9,7 @@ def _local(tag: str) -> str:
 
 
 def drawing_tree(svg_text: str):
-    text = re.sub(r'\sxmlns(:\w+)?="[^"]*"', "", svg_text)
-    text = re.sub(r"([</])[\w.-]+:", r"\1", text)
-    text = re.sub(r"\s[\w.-]+:([\w.-]+)=", r" \1=", text)
-    root = ET.fromstring(text)
+    root = ET.fromstring(svg_text)
     layers = []
     for child in list(root):
         name = _local(child.tag)
@@ -22,12 +18,7 @@ def drawing_tree(svg_text: str):
         layers.append(child)
 
     def node_sig(el):
-        attrs = {}
-        for key, value in el.attrib.items():
-            local = _local(key)
-            if local in ("groupmode", "label"):
-                continue
-            attrs[local] = value
+        attrs = {_local(key): value for key, value in el.attrib.items()}
         kids = [node_sig(child) for child in list(el)]
         return (_local(el.tag), tuple(sorted(attrs.items())), tuple(kids))
 

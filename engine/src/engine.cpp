@@ -20,9 +20,13 @@
 #include <2geom/transforms.h>
 
 #include "livarot/LivarotDefs.h"
+#include "livarot/Path.h"
+#include "livarot/Shape.h"
 #include "path-boolop.h"
+#include "svg/stringstream.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -55,6 +59,39 @@ std::string fmt_num(double v)
     }
     if (s == "-0") return "0";
     return s.empty() ? "0" : s;
+}
+
+std::string desktop_svg_number(double v)
+{
+    // Desktop Inkscape on this comparison machine writes SVG numbers with precision 8.
+    Inkscape::SVGOStringStream os;
+    os.precision(8);
+    os << v;
+    return os.str();
+}
+
+std::string desktop_svg_path(std::string const &d)
+{
+    std::string out;
+    size_t i = 0;
+    while (i < d.size()) {
+        unsigned char c = static_cast<unsigned char>(d[i]);
+        if (std::isalpha(c)) {
+            out.push_back(d[i++]);
+            continue;
+        }
+        if (c == '-' || c == '+' || c == '.' || std::isdigit(c)) {
+            char *end = nullptr;
+            double v = std::strtod(d.c_str() + i, &end);
+            if (end != d.c_str() + i) {
+                out += desktop_svg_number(v);
+                i = static_cast<size_t>(end - d.c_str());
+                continue;
+            }
+        }
+        out.push_back(d[i++]);
+    }
+    return out;
 }
 
 double parse_double(const std::string &s, double fallback = 0)
@@ -148,9 +185,19 @@ struct Document {
     int next_id = 1;
 };
 
+bool affine_near(Geom::Affine const &a, double c0, double c1, double c2, double c3, double c4, double c5)
+{
+    return std::abs(a[0] - c0) < 1e-9 && std::abs(a[1] - c1) < 1e-9 && std::abs(a[2] - c2) < 1e-9 &&
+           std::abs(a[3] - c3) < 1e-9 && std::abs(a[4] - c4) < 1e-9 && std::abs(a[5] - c5) < 1e-9;
+}
+
 std::string affine_to_svg(Geom::Affine const &a)
 {
     if (a.isIdentity()) return "";
+    if (affine_near(a, -1, 0, 0, 1, 0, 0)) return "scale(-1,1)";
+    if (affine_near(a, 1, 0, 0, -1, 0, 0)) return "scale(1,-1)";
+    if (affine_near(a, 0, 1, -1, 0, 0, 0)) return "rotate(90)";
+    if (affine_near(a, 0, -1, 1, 0, 0, 0)) return "rotate(-90)";
     std::ostringstream os;
     os << "matrix(" << fmt_num(a[0]) << "," << fmt_num(a[1]) << "," << fmt_num(a[2]) << ","
        << fmt_num(a[3]) << "," << fmt_num(a[4]) << "," << fmt_num(a[5]) << ")";
@@ -390,6 +437,24 @@ std::string write_path_inkscape_bool(Geom::PathVector const &pv)
     std::string out = os.str();
     if (!out.empty() && out.back() != ' ') out.push_back(' ');
     return out;
+}
+
+std::vector<std::string> split_subpath_text(std::string const &d)
+{
+    std::vector<std::string> parts;
+    std::string cur;
+    for (size_t i = 0; i < d.size(); ++i) {
+        char c = d[i];
+        if ((c == 'M' || c == 'm') && !cur.empty()) {
+            while (!cur.empty() && std::isspace(static_cast<unsigned char>(cur.back()))) cur.pop_back();
+            if (!cur.empty()) parts.push_back(cur);
+            cur.clear();
+        }
+        cur.push_back(c);
+    }
+    while (!cur.empty() && std::isspace(static_cast<unsigned char>(cur.back()))) cur.pop_back();
+    if (!cur.empty()) parts.push_back(cur);
+    return parts;
 }
 
 std::string rect_path_inkscape(double x, double y, double w, double h)
@@ -1653,8 +1718,8 @@ int ink_engine_boolean(void *engine, const char *op)
     else if (name == "intersection") bop = bool_op_inters;
     else if (name == "union") bop = bool_op_union;
     else if (name == "exclusion") bop = bool_op_symdiff;
-    else if (name == "cut") bop = bool_op_cut;
-    else if (name == "division") bop = bool_op_slice;
+    else if (name == "cut") bop = bool_op_slice;
+    else if (name == "division") bop = bool_op_cut;
     else {
         e->error = "unknown boolean operation";
         return 0;
@@ -1691,6 +1756,120 @@ int ink_engine_boolean(void *engine, const char *op)
     };
 
     e->push_undo();
+    if (bop == bool_op_cut || bop == bool_op_slice) {
+        if (items.size() != 2) {
+            e->error = "select exactly two objects";
+            e->restore_capture(e->group_before);
+            return 0;
+        }
+        Object &bottom = *items.front().obj;
+        Object &top = *items.back().obj;
+        Geom::PathVector path_bottom = world_pv(bottom);
+        Geom::PathVector path_top = world_pv(top);
+        FillRule fill_bottom = bottom.style.fill_rule == "evenodd" ? fill_oddEven : fill_nonZero;
+
+        std::vector<Geom::PathVectorTime> cuts_bottom, cuts_top;
+        distribute_intersection_times(cuts_top, cuts_bottom, path_top.intersect(path_bottom));
+        distribute_intersection_times(cuts_bottom, cuts_bottom, path_bottom.intersectSelf());
+        distribute_intersection_times(cuts_top, cuts_top, path_top.intersectSelf());
+        sort_and_clean_intersection_times(cuts_bottom);
+        sort_and_clean_intersection_times(cuts_top);
+
+        Path liv_bottom, liv_top, result;
+        liv_bottom.LoadPathVector(path_bottom, cuts_bottom);
+        liv_top.LoadPathVector(path_top, cuts_top);
+        liv_bottom.ConvertWithBackData(RELATIVE_THRESHOLD, true);
+        liv_top.ConvertWithBackData(RELATIVE_THRESHOLD, true);
+
+        int nest_count = 0;
+        int *nesting = nullptr;
+        int *conts = nullptr;
+        try {
+            if (bop == bool_op_cut) {
+                Shape shape_a, shape_b, shape;
+                liv_bottom.Fill(&shape, 0);
+                shape_a.ConvertToShape(&shape, fill_bottom);
+                liv_top.Fill(&shape, 1, false, is_line(liv_top), false);
+                shape_b.ConvertToShape(&shape, fill_justDont);
+                shape.Booleen(&shape_b, &shape_a, bool_op_cut, 1);
+                Path *sources[2] = {&liv_bottom, &liv_top};
+                shape.ConvertToFormeNested(&result, 2, sources, nest_count, nesting, conts, true);
+            } else {
+                Shape shape_a, shape;
+                liv_bottom.Fill(&shape_a, 0, false, false, false);
+                liv_top.Fill(&shape_a, 1, true, false, false);
+                shape.ConvertToShape(&shape_a, fill_justDont);
+                std::vector<Path::cut_position> to_cut;
+                if (shape.hasBackData()) {
+                    for (int i = 0; i < shape.numberOfPoints(); ++i) {
+                        if (shape.getPoint(i).totalDegree() <= 2) continue;
+                        int edge = shape.getPoint(i).incidentEdge[FIRST];
+                        int from_source = 0, from_cut = 0, piece = -1;
+                        float t = 0;
+                        while (edge >= 0 && edge < shape.numberOfEdges()) {
+                            if (shape.ebData[edge].pathID == 0) {
+                                piece = shape.ebData[edge].pieceID;
+                                t = shape.getEdge(edge).st == i ? shape.ebData[edge].tSt : shape.ebData[edge].tEn;
+                                from_source++;
+                            }
+                            if (shape.ebData[edge].pathID == 1) from_cut++;
+                            edge = shape.NextAt(i, edge);
+                        }
+                        if (from_source > 0 && from_cut > 0) to_cut.push_back({piece, t});
+                    }
+                }
+                result.Copy(&liv_bottom);
+                result.ConvertPositionsToMoveTo(static_cast<int>(to_cut.size()), to_cut.data());
+            }
+        } catch (...) {
+            free(nesting);
+            free(conts);
+            e->error = "boolean operation failed";
+            e->restore_capture(e->group_before);
+            return 0;
+        }
+
+        int piece_count = 0;
+        Path **pieces = (bop == bool_op_slice)
+            ? result.SubPaths(piece_count, false)
+            : result.SubPathsWithNesting(piece_count, true, nest_count, nesting, conts);
+        free(nesting);
+        free(conts);
+        if (!pieces || piece_count < 1) {
+            e->error = "boolean operation produced no path";
+            e->restore_capture(e->group_before);
+            return 0;
+        }
+
+        Style style = bottom.style;
+        if (bop == bool_op_slice) style.fill = "none";
+        std::string keep_id = items.front().id;
+        auto *list = parent_list(e->doc.layers, keep_id);
+        int insert_at = list ? index_of(*list, keep_id) : -1;
+        for (auto const &item : items) remove_in(e->doc.layers, item.id);
+        if (!list) list = &e->current_layer()->children;
+        if (insert_at < 0 || insert_at > static_cast<int>(list->size())) insert_at = static_cast<int>(list->size());
+
+        std::vector<std::string> created;
+        // Inkscape inserts each piece at the original position, so the last piece keeps the source id
+        // and ends up first in the drawing.
+        for (int i = 0; i < piece_count; ++i) {
+            Object out;
+            out.id = (i + 1 == piece_count) ? keep_id : e->new_id("path");
+            out.type = "path";
+            out.d = desktop_svg_path(pieces[i]->svg_dump_path());
+            out.style = style;
+            list->insert(list->begin() + insert_at, out);
+            created.push_back(out.id);
+            delete pieces[i];
+        }
+        free(pieces);
+        e->doc.selection = created;
+        e->error.clear();
+        e->end_change();
+        return 1;
+    }
+
     // Inkscape Difference subtracts the top object from the bottom object.
     // Livarot's difference is ordered the other way, so start from the top for that op.
     size_t start = (bop == bool_op_diff) ? items.size() - 1 : 0;
@@ -2448,15 +2627,77 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
     }
     if (name == "flip") {
         e->push_undo();
+        double sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0;
+        bool have = false;
         for (auto *o : selected()) {
             double x0, y0, x1, y1;
             if (!e->object_bbox(*o, e->world_transform(o->id), x0, y0, x1, y1)) continue;
-            double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-            if (sa == "vertical") {
-                o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Scale(1, -1) * Geom::Translate(cx, cy);
+            if (!have) {
+                sx0 = x0; sy0 = y0; sx1 = x1; sy1 = y1; have = true;
             } else {
-                o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Scale(-1, 1) * Geom::Translate(cx, cy);
+                sx0 = std::min(sx0, x0); sy0 = std::min(sy0, y0);
+                sx1 = std::max(sx1, x1); sy1 = std::max(sy1, y1);
             }
+        }
+        double cx = (sx0 + sx1) / 2, cy = (sy0 + sy1) / 2;
+        for (auto *o : selected()) {
+            if (o->type == "rect") {
+                if (sa == "vertical") o->y = o->y - 2 * cy;
+                else o->x = o->x - 2 * cx;
+                o->transform = (sa == "vertical") ? Geom::Scale(1, -1) : Geom::Scale(-1, 1);
+            } else {
+                double x0, y0, x1, y1;
+                if (!e->object_bbox(*o, e->world_transform(o->id), x0, y0, x1, y1)) continue;
+                if (sa == "vertical") {
+                    o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Scale(1, -1) * Geom::Translate(cx, cy);
+                } else {
+                    o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Scale(-1, 1) * Geom::Translate(cx, cy);
+                }
+            }
+            e->mark_dirty(o->id);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "rotate90") {
+        e->push_undo();
+        double sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0;
+        bool have = false;
+        for (auto *o : selected()) {
+            double x0, y0, x1, y1;
+            if (!e->object_bbox(*o, e->world_transform(o->id), x0, y0, x1, y1)) continue;
+            if (!have) {
+                sx0 = x0; sy0 = y0; sx1 = x1; sy1 = y1; have = true;
+            } else {
+                sx0 = std::min(sx0, x0); sy0 = std::min(sy0, y0);
+                sx1 = std::max(sx1, x1); sy1 = std::max(sy1, y1);
+            }
+        }
+        double cx = (sx0 + sx1) / 2, cy = (sy0 + sy1) / 2;
+        bool cw = sa != "ccw";
+        for (auto *o : selected()) {
+            if (o->type == "rect") {
+                double dx = o->x - cx, dy = o->y - cy;
+                if (cw) {
+                    // SVG rotate(90) around the selection center, then store the inverse of rotate(90).
+                    double vx = cx - dy;
+                    double vy = cy + dx;
+                    o->x = vy;
+                    o->y = -vx;
+                    o->transform = Geom::Rotate(PI / 2);
+                } else {
+                    // SVG rotate(-90) around the selection center, then store the inverse of rotate(-90).
+                    double vx = cx + dy;
+                    double vy = cy - dx;
+                    o->x = -vy;
+                    o->y = vx;
+                    o->transform = Geom::Rotate(-PI / 2);
+                }
+            } else {
+                o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Rotate(cw ? PI / 2 : -PI / 2) *
+                               Geom::Translate(cx, cy);
+            }
+            e->mark_dirty(o->id);
         }
         e->end_change();
         return remember_id(e, "");
@@ -2541,24 +2782,26 @@ const char *ink_engine_run(void *engine, const char *op, const char *a, const ch
             Object *o = e->find(id);
             if (!o) continue;
             convert_object_to_path(*o);
-            Geom::PathVector pv = parse_path(o->d);
-            if (pv.size() <= 1) {
+            auto parts = split_subpath_text(o->d);
+            if (parts.size() <= 1) {
                 created.push_back(id);
                 continue;
             }
             Style style = o->style;
             Geom::Affine tf = o->transform;
+            auto *list = parent_list(e->doc.layers, id);
+            int insert_at = list ? index_of(*list, id) : -1;
             remove_in(e->doc.layers, id);
-            for (auto const &path : pv) {
+            if (!list) list = &e->current_layer()->children;
+            if (insert_at < 0 || insert_at > static_cast<int>(list->size())) insert_at = static_cast<int>(list->size());
+            for (size_t i = 0; i < parts.size(); ++i) {
                 Object part;
-                part.id = e->new_id("path");
+                part.id = (i == 0) ? id : e->new_id("path");
                 part.type = "path";
-                Geom::PathVector one;
-                one.push_back(path);
-                part.d = write_path(one);
+                part.d = parts[i];
                 part.style = style;
                 part.transform = tf;
-                e->current_layer()->children.push_back(part);
+                list->insert(list->begin() + insert_at, part);
                 created.push_back(part.id);
             }
         }

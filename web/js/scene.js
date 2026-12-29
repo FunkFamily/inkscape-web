@@ -4,10 +4,28 @@
 
   function parseMatrix(transform) {
     if (!transform) return [1, 0, 0, 1, 0, 0];
-    const m = /matrix\(([^)]+)\)/.exec(transform);
-    if (!m) return [1, 0, 0, 1, 0, 0];
-    const p = m[1].split(/[\s,]+/).map(Number);
-    return p.length === 6 ? p : [1, 0, 0, 1, 0, 0];
+    let result = [1, 0, 0, 1, 0, 0];
+    const re = /(matrix|translate|scale|rotate)\(([^)]*)\)/g;
+    let match;
+    let found = false;
+    while ((match = re.exec(transform))) {
+      found = true;
+      const p = match[2].trim().split(/[\s,]+/).filter(Boolean).map(Number);
+      let next = [1, 0, 0, 1, 0, 0];
+      if (match[1] === "matrix" && p.length === 6) next = p;
+      else if (match[1] === "translate") next = [1, 0, 0, 1, p[0] || 0, p[1] || 0];
+      else if (match[1] === "scale") next = [p[0] == null ? 1 : p[0], 0, 0, p.length > 1 ? p[1] : (p[0] == null ? 1 : p[0]), 0, 0];
+      else if (match[1] === "rotate") {
+        const a = (p[0] || 0) * Math.PI / 180;
+        const c = Math.cos(a), s = Math.sin(a);
+        next = [c, s, -s, c, 0, 0];
+        if (p.length >= 3) {
+          next = multiply(multiply([1, 0, 0, 1, p[1], p[2]], next), [1, 0, 0, 1, -p[1], -p[2]]);
+        }
+      }
+      result = multiply(result, next);
+    }
+    return found ? result : [1, 0, 0, 1, 0, 0];
   }
 
   function apply(m, x, y) {

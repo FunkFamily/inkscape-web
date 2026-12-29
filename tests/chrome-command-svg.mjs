@@ -72,6 +72,17 @@ async function main() {
     ["lower-r2", "await InkEngine.call('select','r2',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-lower');"],
     ["front-r1", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-top');"],
     ["back-r2", "await InkEngine.call('select','r2',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.selection-bottom');"],
+    ["division", "await InkActions.activate('win.select-all'); await InkActions.activate('app.path-division');"],
+    ["cut", "await InkActions.activate('win.select-all'); await InkActions.activate('app.path-cut');"],
+    ["fliph-r1", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.object-flip-horizontal');"],
+    ["flipv-r1", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.object-flip-vertical');"],
+    ["fliph-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-flip-horizontal');"],
+    ["flipv-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-flip-vertical');"],
+    ["rotcw-r1", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.object-rotate-90-cw');"],
+    ["rotccw-r1", "await InkEngine.call('select','r1',0); await InkEditor.syncFromEngine(); await InkActions.activate('app.object-rotate-90-ccw');"],
+    ["rotcw-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-rotate-90-cw');"],
+    ["rotccw-all", "await InkActions.activate('win.select-all'); await InkActions.activate('app.object-rotate-90-ccw');"],
+    ["break", "await InkActions.activate('win.select-all'); await InkActions.activate('app.path-combine'); await InkActions.activate('app.path-break-apart');"],
   ];
   for (const [name, script] of cases) {
     await evaluate(`

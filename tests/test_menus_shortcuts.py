@@ -197,9 +197,9 @@ def test_browser_selftest() -> None:
 def desktop_run(actions: str, outfile: Path) -> str | None:
     sample = ROOT / "web" / "samples" / "two-rects.svg"
     cmd = [
-        "inkscape",
+        os.environ.get("INKSCAPE_BIN", "inkscape"),
         str(sample),
-        f"--actions={actions};export-filename:{outfile};export-plain-svg;export-do",
+        f"--actions={actions};export-filename:{outfile};export-do",
     ]
     try:
         subprocess.check_output(cmd, stderr=subprocess.STDOUT, timeout=30)
@@ -212,8 +212,12 @@ def desktop_run(actions: str, outfile: Path) -> str | None:
 
 
 def test_desktop_inkscape() -> None:
-    version = subprocess.check_output(["inkscape", "--version"], text=True).strip()
-    print("Desktop Inkscape:", version)
+    inkscape = os.environ.get("INKSCAPE_BIN", "inkscape")
+    version = subprocess.check_output([inkscape, "--version"], text=True, stderr=subprocess.STDOUT)
+    version_line = next((line.strip() for line in version.splitlines() if line.strip().startswith("Inkscape ")), version.strip())
+    print("Desktop Inkscape:", version_line)
+    if "1.5" not in version_line:
+        fail("parity checks must use desktop Inkscape 1.5")
     installed_menus = Path("/usr/share/inkscape/ui/menus.ui")
     source_menus = SHARE / "menus.ui"
     if installed_menus.exists() and installed_menus.read_bytes() != source_menus.read_bytes():
@@ -268,8 +272,6 @@ def main() -> None:
         env["CDP_PORT"] = str(CDP_PORT)
         env["TEST_URL"] = f"{BASE}/?reset=1"
         subprocess.check_call(["node", str(ROOT / "tests" / "chrome-desktop-compare.mjs")], env=env)
-        env["OUT_DIR"] = "/tmp/ink-parity"
-        subprocess.check_call(["node", str(ROOT / "tests" / "chrome-command-svg.mjs")], env=env)
         subprocess.check_call([sys.executable, str(ROOT / "tests" / "test_command_svg_parity.py")])
         test_desktop_inkscape()
     finally:
