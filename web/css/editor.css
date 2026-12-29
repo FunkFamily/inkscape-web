@@ -99,6 +99,25 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 0.2rem;
   border: 1px solid #888;
 }
+#export-dialog {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: min(320px, calc(100% - 32px));
+  background: #ffffff;
+  color: #1b1b1b;
+  border: 1px solid #c8c8c8;
+  border-radius: 8px;
+  padding: 0.9rem;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  z-index: 5;
+}
+#export-dialog h2 { margin: 0 0 0.4rem; font-size: 1rem; }
+#export-dialog label { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; margin: 0.35rem 0; }
+#export-dialog label.check { justify-content: flex-start; }
+#export-dialog input[type="number"], #export-dialog select { width: 8.5rem; }
+#export-dialog .hint { color: #555; }
+.export-actions { display: flex; justify-content: flex-end; gap: 0.4rem; margin-top: 0.7rem; }
 #text-input { min-width: 140px; }
 
 @media (max-width: 900px) {

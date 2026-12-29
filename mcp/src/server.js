@@ -7,6 +7,7 @@ const { readToken, tokenMatches, originAllowed } = require("./auth");
 const { createEngine } = require("./engine");
 const { TOOLS, callTool } = require("./tools");
 const { closeBrowser } = require("./browser");
+const { closeExportBrowser } = require("./export-node");
 
 const PROTOCOL = "2025-03-26";
 const MAX_BODY = 1024 * 1024;
@@ -192,6 +193,7 @@ async function main() {
     for (const session of sessions.values()) session.engine.destroy();
     sessions.clear();
     await closeBrowser();
+    await closeExportBrowser();
     server.close(() => process.exit(0));
   };
   process.on("SIGINT", shutdown);

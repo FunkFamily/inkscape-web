@@ -17,9 +17,9 @@ Open the editor in a browser and:
 - Zoom and pan
 - Combine shapes with Union, Difference, and Intersection
 - Open and save SVG files that Inkscape can open
-- Export PNG and SVG
+- Export the drawing from the **Export** button
 
-The editor runs entirely in the browser. Your files stay on your computer. PNG and SVG export happen in the browser. The editor does not send drawings to the MCP server to export them.
+The editor runs entirely in the browser. Your files stay on your computer. Export happens in the browser. The editor does not send drawings to the MCP server to export them.
 
 ## MCP server
 
@@ -39,7 +39,40 @@ The server listens on `http://127.0.0.1:3333/mcp`. Every request needs the heade
 
 A Docker image for the MCP server is in `Dockerfile`. Pass the token when the container starts. Do not put the token in the image.
 
-PNG export from MCP is a picture of the SVG made by the shared engine. The browser editor still makes its own PNG in the browser.
+The MCP server can list export formats with `list_export_formats` and write a file with `export`. Vector formats use the same export code as the editor. Raster formats on the server are pictures of the SVG made by the shared engine, drawn in headless Chrome because Node has no canvas. The browser editor still makes those pictures itself. Desktop Inkscape is not used as a fallback.
+
+## Export
+
+The format list comes from current Inkscape source: internal output extensions and `share/extensions` files that declare an output. Inkscape also exposes export options such as DPI, width, height, area (page, drawing, selection, or a custom box), background color, PDF version, PostScript level, text-to-path, and page bleed.
+
+These formats work in the browser editor and on the MCP server:
+
+- Inkscape SVG, plain SVG, optimized SVG
+- Compressed Inkscape SVG and compressed plain SVG
+- PNG, optimized PNG, JPEG, WebP, TIFF, GIF
+- PDF 1.4 or 1.5, PDF 2.0, Scribus-style PDF with bleed, PostScript, Encapsulated PostScript
+- PDF, PostScript, or EPS together with a LaTeX text file, packed as a zip
+- AutoCAD DXF R14 and R12, HPGL
+- POV-Ray, OpenDocument drawing, LaTeX with PSTricks
+- HTML 5 canvas, Flash XML Graphics, Microsoft XAML
+- Enhanced Metafile, Windows Metafile
+- Synfig Animation
+- Layers as separate SVG (tar), compressed SVG with media (zip), JessyInk layer zip
+- GIMP Palette, GIMP XCF
+
+XAML is a separate Inkscape output. It lives in the XAML extension submodule, which is why a first look at `share/extensions/*.inx` can miss it. The command-line help still names xaml.
+
+PDF, PostScript, and EPS plus LaTeX are not separate Save-dialog file types. They are the same PDF, PS, or EPS outputs with the LaTeX text option. Inkscape writes a companion `*_tex` file next to the drawing. The browser download packs both files into one zip.
+
+Optimized PNG is a real PNG. Inkscape then runs optipng; that extra program is not in the browser. PDF 2.0 is written here without CapyPDF. The Scribus PDF is a PDF with bleed and title; Scribus itself is not run, and colors stay RGB. XCF is written from the drawing pixels; GIMP is not run.
+
+Every format above was exported from a sample drawing and checked.
+
+On the editor, click **Export**, choose a format and options, then download. The file is made in your browser.
+
+On MCP, call `export` with a `format` argument. Options include `area`, `dpi`, `width`, `height`, `background`, `pdfVersion`, `psLevel`, `textToPath`, `bleed`, and `quality`.
+
+Text-to-path is accepted because Inkscape exposes it. This engine cannot outline fonts yet, so text stays text and the export result includes a warning. TIFF is written without the extra compression choices Inkscape offers. GIF is one frame of the current page.
 
 ## How to try the editor
 
