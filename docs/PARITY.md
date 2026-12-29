@@ -26,7 +26,7 @@ These counts are for this menus-and-shortcuts build, started from the tools-and-
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
 | Menu items | 226 | 22 | 204 | 103 | 101 |
-| Actions | 349 | 24 | 325 | 77 | 248 |
+| Actions | 349 | 25 | 324 | 76 | 248 |
 | Shortcuts | 280 | 22 | 258 | 130 | 128 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
@@ -37,7 +37,7 @@ Honest notes:
 - Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - Every Inkscape menu item, action name, and default shortcut row is now listed. Gray menu items are present, but their commands are not implemented yet.
-- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, Create Clone, Hide selection, and Lock selection save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
+- Compared with desktop Inkscape 1.5-dev (5ebced1, 2026-11-26), the same build as the shared harness on PR #14. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, Lower to Bottom, Division, Cut Path, Flip Horizontal, Flip Vertical, Rotate 90° CW, Rotate 90° CCW, Break Apart, Create Clone, Hide selection, Lock selection, and Unlock selection save the same drawing tree as that desktop Inkscape on `web/samples/two-rects.svg`. Group keeps `inkscape:groupmode` and `inkscape:label`.
 - The drawing check keeps group mode and labels. Page settings and XML formatting stay out of that check.
 - The saved file still differs in document chrome such as namedview and XML formatting. The drawing objects, ids, styles, and path data match for the commands marked parity.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
@@ -649,7 +649,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `selection-ungroup-pop` | Pop Selected Objects out of Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-unhide` | Unhide selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `selection-unhide-below` | Unhide descendents |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `selection-unlock` | Unlock selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
+| `selection-unlock` | Unlock selection |  | parity | Unlock selection unlocks the selected objects. The saved drawing matches desktop Inkscape 1.5. |
 | `selection-unlock-below` | Unlock descendents |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `set-inkscape-version` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `set-svg-version-1` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
