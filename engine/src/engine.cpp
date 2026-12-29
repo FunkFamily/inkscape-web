@@ -140,6 +140,8 @@ struct Document {
     std::string view_box;
     std::vector<std::pair<std::string, std::string>> svg_attrs;
     std::vector<XmlNode> preserved;
+    std::string namedview_xml;
+    std::string defs_xml;
     std::vector<Object> layers;
     std::string current_layer;
     std::vector<std::string> selection;
@@ -153,6 +155,23 @@ std::string affine_to_svg(Geom::Affine const &a)
     os << "matrix(" << fmt_num(a[0]) << "," << fmt_num(a[1]) << "," << fmt_num(a[2]) << ","
        << fmt_num(a[3]) << "," << fmt_num(a[4]) << "," << fmt_num(a[5]) << ")";
     return os.str();
+}
+
+std::string default_namedview()
+{
+    return "<sodipodi:namedview id=\"namedview1\" pagecolor=\"#ffffff\" bordercolor=\"#666666\" "
+           "inkscape:document-units=\"px\" units=\"px\" showguides=\"true\" inkscape:guide-bbox=\"true\" "
+           "showgrid=\"false\" inkscape:snap-global=\"true\" inkscape:snap-bbox=\"true\" "
+           "inkscape:snap-nodes=\"true\" inkscape:snap-grids=\"true\" inkscape:snap-guides=\"true\" "
+           "inkscape:snap-page=\"true\">"
+           "<inkscape:grid type=\"xygrid\" id=\"grid1\" enabled=\"true\" visible=\"true\" "
+           "originx=\"0\" originy=\"0\" spacingx=\"10\" spacingy=\"10\" empspacing=\"5\"/>"
+           "</sodipodi:namedview>";
+}
+
+std::string default_defs()
+{
+    return "<defs id=\"defs1\"></defs>";
 }
 
 Geom::Affine parse_transform(const std::string &input)
@@ -497,6 +516,7 @@ struct FrozenObject {
 struct UndoEntry {
     bool replace_document = false;
     Document document;
+    Document document_after;
     std::vector<FrozenObject> before;
     std::vector<FrozenObject> after;
     std::vector<std::string> selection_before;
@@ -668,7 +688,7 @@ void Engine::restore_frozen(FrozenObject const &frozen)
 void Engine::apply_entry(UndoEntry const &entry, bool forward)
 {
     if (entry.replace_document) {
-        doc = entry.document;
+        doc = forward ? entry.document_after : entry.document;
         mark_all_dirty();
         return;
     }
@@ -828,6 +848,7 @@ Object Engine::load_object(XmlNode const &node)
     o.transform = parse_transform(node.attr("transform"));
     read_style(o.style, node);
     o.visible = node.attr("display") != "none" && node.attr("visibility") != "hidden";
+    o.locked = node.attr("sodipodi:insensitive") == "true";
     if (node.has_attr("inkscape:label")) o.label = node.attr("inkscape:label");
 
     if (tag == "g") {
@@ -951,6 +972,7 @@ XmlNode Engine::save_object(Object const &o) const
             n.set_attr("inkscape:label", o.label.empty() ? o.id : o.label);
         }
         if (!o.visible) n.set_attr("display", "none");
+        if (o.locked) n.set_attr("sodipodi:insensitive", "true");
         std::string tf = affine_to_svg(o.transform);
         if (!tf.empty()) n.set_attr("transform", tf);
         for (auto const &c : o.children) n.children.push_back(save_object(c));
@@ -1008,6 +1030,7 @@ XmlNode Engine::save_object(Object const &o) const
     std::string tf = affine_to_svg(o.transform);
     if (!tf.empty()) n.set_attr("transform", tf);
     if (!o.visible) n.set_attr("display", "none");
+    if (o.locked) n.set_attr("sodipodi:insensitive", "true");
     for (auto const &kv : o.extra) {
         if (!n.has_attr(kv.first)) n.set_attr(kv.first, kv.second);
     }
@@ -1030,6 +1053,14 @@ void Engine::rebuild_svg()
     for (auto const &kv : doc.svg_attrs) {
         if (!svg.has_attr(kv.first)) svg.set_attr(kv.first, kv.second);
     }
+    auto append_xml = [&](std::string const &xml) {
+        if (xml.empty()) return;
+        XmlNode node;
+        std::string err;
+        if (xml_parse(xml, node, err)) svg.children.push_back(node);
+    };
+    append_xml(doc.namedview_xml.empty() ? default_namedview() : doc.namedview_xml);
+    append_xml(doc.defs_xml.empty() ? default_defs() : doc.defs_xml);
     for (auto const &p : doc.preserved) svg.children.push_back(p);
     for (auto const &layer : doc.layers) svg.children.push_back(save_object(layer));
     svg_cache = xml_serialize_document(svg);
@@ -1049,6 +1080,8 @@ static void json_object(std::ostringstream &os, Object const &o)
        << ",\"rx\":" << fmt_num(o.rx) << ",\"ry\":" << fmt_num(o.ry)
        << ",\"text\":\"" << json_escape(o.text) << "\",\"fontSize\":" << fmt_num(o.font_size)
        << ",\"fontFamily\":\"" << json_escape(o.font_family) << "\""
+       << ",\"locked\":" << (o.locked ? "true" : "false")
+       << ",\"sides\":" << o.sides << ",\"r1\":" << fmt_num(o.r1) << ",\"r2\":" << fmt_num(o.r2)
        << ",\"raw\":\"" << json_escape(o.raw_xml) << "\",\"children\":[";
     for (size_t i = 0; i < o.children.size(); ++i) {
         if (i) os << ",";
@@ -1063,6 +1096,8 @@ void Engine::rebuild_json()
     std::ostringstream os;
     os << "{\"width\":" << fmt_num(doc.width) << ",\"height\":" << fmt_num(doc.height)
        << ",\"revision\":" << revision
+       << ",\"namedview\":\"" << json_escape(doc.namedview_xml) << "\""
+       << ",\"defs\":\"" << json_escape(doc.defs_xml) << "\""
        << ",\"currentLayer\":\"" << json_escape(doc.current_layer) << "\",\"canUndo\":"
        << (!undo_stack.empty() ? "true" : "false") << ",\"canRedo\":" << (!redo_stack.empty() ? "true" : "false")
        << ",\"selection\":[";
@@ -1188,6 +1223,8 @@ int ink_engine_new_document(void *engine, double width, double height)
     e->doc = Document();
     e->doc.width = width > 0 ? width : 800;
     e->doc.height = height > 0 ? height : 600;
+    e->doc.namedview_xml = default_namedview();
+    e->doc.defs_xml = default_defs();
     e->undo_stack.clear();
     e->redo_stack.clear();
     e->ensure_layer();
@@ -1227,8 +1264,15 @@ int ink_engine_load_svg(void *engine, const char *svg)
     for (auto const &child : root.children) {
         if (child.is_comment || child.is_text) continue;
         std::string tag = local_name(child.name);
-        if (tag == "defs" || tag == "namedview" || tag == "metadata" || tag == "title" || tag == "desc" ||
-            child.name.find("sodipodi:namedview") != std::string::npos) {
+        if (tag == "defs") {
+            e->doc.defs_xml = xml_serialize(child);
+            continue;
+        }
+        if (tag == "namedview" || child.name.find("sodipodi:namedview") != std::string::npos) {
+            e->doc.namedview_xml = xml_serialize(child);
+            continue;
+        }
+        if (tag == "metadata" || tag == "title" || tag == "desc") {
             e->doc.preserved.push_back(child);
             continue;
         }
@@ -1245,6 +1289,8 @@ int ink_engine_load_svg(void *engine, const char *svg)
         e->doc.layers.insert(e->doc.layers.begin(), std::move(layer));
     }
     e->ensure_layer();
+    if (e->doc.namedview_xml.empty()) e->doc.namedview_xml = default_namedview();
+    if (e->doc.defs_xml.empty()) e->doc.defs_xml = default_defs();
     e->error.clear();
     e->mark_all_dirty();
     return 1;
@@ -1552,6 +1598,9 @@ int ink_engine_boolean(void *engine, const char *op)
     if (name == "difference") bop = bool_op_diff;
     else if (name == "intersection") bop = bool_op_inters;
     else if (name == "union") bop = bool_op_union;
+    else if (name == "exclusion") bop = bool_op_symdiff;
+    else if (name == "cut") bop = bool_op_cut;
+    else if (name == "division") bop = bool_op_slice;
     else {
         e->error = "unknown boolean operation";
         return 0;
@@ -1903,6 +1952,8 @@ const char *ink_engine_changes_json(void *engine)
     std::ostringstream os;
     os << "{\"revision\":" << e->revision << ",\"full\":" << (e->full_dirty ? "true" : "false")
        << ",\"width\":" << fmt_num(e->doc.width) << ",\"height\":" << fmt_num(e->doc.height)
+       << ",\"namedview\":\"" << json_escape(e->doc.namedview_xml) << "\""
+       << ",\"defs\":\"" << json_escape(e->doc.defs_xml) << "\""
        << ",\"currentLayer\":\"" << json_escape(e->doc.current_layer) << "\",\"canUndo\":"
        << (!e->undo_stack.empty() ? "true" : "false") << ",\"canRedo\":" << (!e->redo_stack.empty() ? "true" : "false")
        << ",\"selection\":[";
@@ -1944,6 +1995,514 @@ const char *ink_engine_changes_json(void *engine)
     e->dirty_ids.clear();
     e->changes_cache = os.str();
     return e->changes_cache.c_str();
+}
+
+static void push_document_undo(Engine *e, Document const &before)
+{
+    UndoEntry entry;
+    entry.replace_document = true;
+    entry.document = before;
+    entry.document_after = e->doc;
+    e->undo_stack.push_back(std::move(entry));
+    if (e->undo_stack.size() > 80) e->undo_stack.erase(e->undo_stack.begin());
+    e->redo_stack.clear();
+    e->mark_all_dirty();
+}
+
+static Object clone_tree(Engine *e, Object const &src)
+{
+    Object o = src;
+    o.id = e->new_id(src.type.empty() ? "obj" : src.type);
+    o.children.clear();
+    for (auto const &c : src.children) o.children.push_back(clone_tree(e, c));
+    return o;
+}
+
+static void collect_drawables(std::vector<Object> const &objs, std::vector<Object *> &out)
+{
+    for (auto &o : const_cast<std::vector<Object> &>(objs)) {
+        if (o.type == "layer" || o.type == "group") collect_drawables(o.children, out);
+        else out.push_back(&o);
+    }
+}
+
+const char *ink_engine_query(void *engine, const char *op, const char *a)
+{
+    auto *e = static_cast<Engine *>(engine);
+    std::string name = op ? op : "";
+    if (name == "namedview") {
+        e->id_cache = e->doc.namedview_xml.empty() ? default_namedview() : e->doc.namedview_xml;
+        return e->id_cache.c_str();
+    }
+    if (name == "defs") {
+        e->id_cache = e->doc.defs_xml.empty() ? default_defs() : e->doc.defs_xml;
+        return e->id_cache.c_str();
+    }
+    if (name == "svg") {
+        e->rebuild_svg();
+        return e->svg_cache.c_str();
+    }
+    if (name == "object" && a) {
+        Object *o = e->find(a);
+        if (!o) {
+            e->id_cache = "";
+            return e->id_cache.c_str();
+        }
+        std::ostringstream os;
+        json_object(os, *o);
+        e->id_cache = os.str();
+        return e->id_cache.c_str();
+    }
+    if (name == "history") {
+        std::ostringstream os;
+        os << "{\"undo\":" << e->undo_stack.size() << ",\"redo\":" << e->redo_stack.size() << "}";
+        e->id_cache = os.str();
+        return e->id_cache.c_str();
+    }
+    e->id_cache = "";
+    return e->id_cache.c_str();
+}
+
+const char *ink_engine_run(void *engine, const char *op, const char *a, const char *b,
+                           double n1, double n2, double n3, double n4)
+{
+    auto *e = static_cast<Engine *>(engine);
+    std::string name = op ? op : "";
+    std::string sa = a ? a : "";
+    std::string sb = b ? b : "";
+    e->error.clear();
+
+    auto selected = [&]() {
+        std::vector<Object *> objs;
+        for (auto const &id : e->doc.selection) {
+            if (auto *o = e->find(id)) objs.push_back(o);
+        }
+        return objs;
+    };
+
+    if (name == "setNamedview") {
+        Document before = e->doc;
+        e->doc.namedview_xml = sa.empty() ? default_namedview() : sa;
+        push_document_undo(e, before);
+        return remember_id(e, "namedview");
+    }
+    if (name == "setDefs") {
+        Document before = e->doc;
+        e->doc.defs_xml = sa.empty() ? default_defs() : sa;
+        push_document_undo(e, before);
+        return remember_id(e, "defs");
+    }
+    if (name == "setDocumentSize") {
+        Document before = e->doc;
+        e->doc.width = n1 > 0 ? n1 : e->doc.width;
+        e->doc.height = n2 > 0 ? n2 : e->doc.height;
+        e->doc.view_box = "0 0 " + fmt_num(e->doc.width) + " " + fmt_num(e->doc.height);
+        push_document_undo(e, before);
+        return remember_id(e, "document");
+    }
+    if (name == "duplicate" || name == "clone") {
+        if (e->doc.selection.empty()) return remember_id(e, "");
+        e->push_undo();
+        std::vector<std::string> created;
+        for (auto const &id : e->doc.selection) {
+            Object *src = e->find(id);
+            if (!src) continue;
+            Object copy = clone_tree(e, *src);
+            if (name == "clone") copy.extra["inkscape:connection-start"] = id;
+            auto *list = parent_list(e->doc.layers, id);
+            if (!list) list = &e->current_layer()->children;
+            list->push_back(copy);
+            created.push_back(copy.id);
+        }
+        e->doc.selection = created;
+        e->end_change();
+        return remember_id(e, created.empty() ? "" : created.front());
+    }
+    if (name == "group") {
+        if (e->doc.selection.size() < 1) return remember_id(e, "");
+        e->push_undo();
+        Object group;
+        group.id = e->new_id("g");
+        group.type = "group";
+        group.label = "Group";
+        auto *layer = e->current_layer();
+        for (auto const &id : e->doc.selection) {
+            Object *o = e->find(id);
+            if (!o || o->type == "layer") continue;
+            group.children.push_back(*o);
+            remove_in(e->doc.layers, id);
+        }
+        layer = e->current_layer();
+        layer->children.push_back(group);
+        e->doc.selection = {group.id};
+        e->end_change();
+        return remember_id(e, group.id);
+    }
+    if (name == "ungroup") {
+        e->push_undo();
+        std::vector<std::string> next;
+        auto ids = e->doc.selection;
+        for (auto const &id : ids) {
+            Object *o = e->find(id);
+            if (!o || o->type != "group") {
+                next.push_back(id);
+                continue;
+            }
+            auto *list = parent_list(e->doc.layers, id);
+            int idx = list ? index_of(*list, id) : -1;
+            auto children = o->children;
+            remove_in(e->doc.layers, id);
+            if (!list) list = &e->current_layer()->children;
+            if (idx < 0) idx = static_cast<int>(list->size());
+            for (auto &c : children) {
+                list->insert(list->begin() + idx, c);
+                next.push_back(c.id);
+                idx++;
+            }
+        }
+        e->doc.selection = next;
+        e->end_change();
+        return remember_id(e, next.empty() ? "" : next.front());
+    }
+    if (name == "selectAll" || name == "selectAllLayers") {
+        e->doc.selection.clear();
+        std::vector<Object *> objs;
+        if (name == "selectAllLayers") collect_drawables(e->doc.layers, objs);
+        else if (auto *layer = e->current_layer()) collect_drawables(layer->children, objs);
+        for (auto *o : objs) {
+            if (o->visible && !o->locked) e->doc.selection.push_back(o->id);
+        }
+        return remember_id(e, "");
+    }
+    if (name == "invertSelection") {
+        std::unordered_set<std::string> cur(e->doc.selection.begin(), e->doc.selection.end());
+        std::vector<Object *> objs;
+        collect_drawables(e->doc.layers, objs);
+        e->doc.selection.clear();
+        for (auto *o : objs) {
+            if (o->visible && !o->locked && !cur.count(o->id)) e->doc.selection.push_back(o->id);
+        }
+        return remember_id(e, "");
+    }
+    if (name == "setAttr") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            if (sa == "id" && !sb.empty()) {
+                // Keep the original id. Inkscape can rename, but ids are used as keys here.
+                o->extra["inkscape:label"] = sb;
+            } else if (sa == "label") {
+                o->label = sb;
+            } else if (sa == "locked") {
+                o->locked = sb == "true" || sb == "1";
+            } else if (sa == "visible") {
+                o->visible = sb != "false" && sb != "0";
+            } else if (sa == "fill") {
+                o->style.fill = sb;
+            } else if (sa == "stroke") {
+                o->style.stroke = sb;
+            } else if (sa == "fill-rule") {
+                o->style.fill_rule = sb;
+            } else if (!sa.empty()) {
+                o->extra[sa] = sb;
+            }
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "setFont") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            if (o->type != "text") continue;
+            if (!sa.empty()) o->font_family = sa;
+            if (n1 > 0) o->font_size = n1;
+            if (!sb.empty()) o->text = sb;
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "setRect") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            if (o->type != "rect") continue;
+            o->x = n1;
+            o->y = n2;
+            o->w = std::abs(n3);
+            o->h = std::abs(n4);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "setRectRadius") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            if (o->type != "rect") continue;
+            o->rx = std::max(0.0, n1);
+            o->ry = std::max(0.0, n2 > 0 ? n2 : n1);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "setEllipse") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            if (o->type != "ellipse") continue;
+            o->cx = n1;
+            o->cy = n2;
+            o->rx = std::abs(n3);
+            o->ry = std::abs(n4);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "setStar") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            if (o->type != "star" && o->type != "polygon") continue;
+            o->sides = std::max(3, static_cast<int>(n1));
+            if (n2 > 0) o->r1 = n2;
+            if (n3 > 0) o->r2 = n3;
+            o->arg = n4;
+            if (sa == "polygon") o->type = "polygon";
+            if (sa == "star") o->type = "star";
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "setPath") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            convert_object_to_path(*o);
+            o->d = sa;
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "addFilledPath") {
+        e->push_undo();
+        Object o;
+        o.id = e->new_id("path");
+        o.type = "path";
+        o.d = sa;
+        apply_default_style(o);
+        if (!sb.empty()) o.style.fill = sb;
+        e->current_layer()->children.push_back(o);
+        e->doc.selection = {o.id};
+        e->end_change();
+        return remember_id(e, o.id);
+    }
+    if (name == "addRaw") {
+        XmlNode node;
+        std::string err;
+        if (!xml_parse(sa, node, err)) {
+            e->error = err.empty() ? "could not parse object XML" : err;
+            return remember_id(e, "");
+        }
+        e->push_undo();
+        Object o = e->load_object(node);
+        e->current_layer()->children.push_back(o);
+        e->doc.selection = {o.id};
+        e->end_change();
+        return remember_id(e, o.id);
+    }
+    if (name == "replaceXml") {
+        XmlNode root;
+        std::string err;
+        std::string wrapped = sa;
+        if (wrapped.find("<svg") == std::string::npos) {
+            wrapped = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\">" + sa + "</svg>";
+        }
+        if (!xml_parse(wrapped, root, err) && !xml_parse(sa, root, err)) {
+            e->error = err.empty() ? "could not parse XML" : err;
+            return remember_id(e, "");
+        }
+        Document before = e->doc;
+        // Reload through the SVG loader so the tree stays consistent.
+        e->rebuild_svg();
+        std::string svg = sa.find("<svg") != std::string::npos ? sa : e->svg_cache;
+        if (sa.find("<svg") != std::string::npos) {
+            ink_engine_load_svg(e, sa.c_str());
+            e->doc.selection = before.selection;
+            push_document_undo(e, before);
+        }
+        return remember_id(e, "xml");
+    }
+    if (name == "skew") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            o->transform = o->transform * Geom::Translate(-n3, -n4) *
+                           Geom::Affine(1, n2, n1, 1, 0, 0) * Geom::Translate(n3, n4);
+            e->mark_dirty(o->id);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "flip") {
+        e->push_undo();
+        for (auto *o : selected()) {
+            double x0, y0, x1, y1;
+            if (!e->object_bbox(*o, e->world_transform(o->id), x0, y0, x1, y1)) continue;
+            double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+            if (sa == "vertical") {
+                o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Scale(1, -1) * Geom::Translate(cx, cy);
+            } else {
+                o->transform = o->transform * Geom::Translate(-cx, -cy) * Geom::Scale(-1, 1) * Geom::Translate(cx, cy);
+            }
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "insertNode" || name == "deleteNode") {
+        if (e->doc.selection.size() != 1) return remember_id(e, "");
+        Object *o = e->find(e->doc.selection.front());
+        if (!o) return remember_id(e, "");
+        e->push_undo();
+        convert_object_to_path(*o);
+        auto nodes = path_to_nodes(o->d);
+        int idx = static_cast<int>(n1);
+        if (name == "deleteNode") {
+            if (idx >= 0 && idx < static_cast<int>(nodes.size()) && nodes.size() > 2) {
+                nodes.erase(nodes.begin() + idx);
+                if (!nodes.empty()) nodes.front().type = 'M';
+            }
+        } else if (idx >= 0 && idx < static_cast<int>(nodes.size())) {
+            PathNode n;
+            n.type = 'L';
+            n.x = n2;
+            n.y = n3;
+            nodes.insert(nodes.begin() + idx + 1, n);
+        }
+        o->d = nodes_to_path(nodes);
+        e->end_change();
+        return remember_id(e, o->id);
+    }
+    if (name == "combine") {
+        if (e->doc.selection.size() < 2) {
+            e->error = "select at least two objects";
+            return remember_id(e, "");
+        }
+        e->push_undo();
+        std::string d;
+        Style style;
+        bool first = true;
+        for (auto const &id : e->doc.selection) {
+            Object *o = e->find(id);
+            if (!o) continue;
+            convert_object_to_path(*o);
+            Geom::PathVector pv = parse_path(object_path_d(*o));
+            pv *= e->world_transform(o->id);
+            d += write_path(pv);
+            if (first) {
+                style = o->style;
+                first = false;
+            }
+        }
+        for (auto const &id : e->doc.selection) remove_in(e->doc.layers, id);
+        Object result;
+        result.id = e->new_id("path");
+        result.type = "path";
+        result.d = d;
+        result.style = style;
+        e->current_layer()->children.push_back(result);
+        e->doc.selection = {result.id};
+        e->end_change();
+        return remember_id(e, result.id);
+    }
+    if (name == "breakApart") {
+        e->push_undo();
+        std::vector<std::string> created;
+        auto ids = e->doc.selection;
+        for (auto const &id : ids) {
+            Object *o = e->find(id);
+            if (!o) continue;
+            convert_object_to_path(*o);
+            Geom::PathVector pv = parse_path(o->d);
+            if (pv.size() <= 1) {
+                created.push_back(id);
+                continue;
+            }
+            Style style = o->style;
+            Geom::Affine tf = o->transform;
+            remove_in(e->doc.layers, id);
+            for (auto const &path : pv) {
+                Object part;
+                part.id = e->new_id("path");
+                part.type = "path";
+                Geom::PathVector one;
+                one.push_back(path);
+                part.d = write_path(one);
+                part.style = style;
+                part.transform = tf;
+                e->current_layer()->children.push_back(part);
+                created.push_back(part.id);
+            }
+        }
+        e->doc.selection = created;
+        e->end_change();
+        return remember_id(e, created.empty() ? "" : created.front());
+    }
+    if (name == "raise" || name == "lower" || name == "front" || name == "back") {
+        int mode = name == "raise" ? 1 : name == "lower" ? -1 : name == "front" ? 2 : -2;
+        // Reorder every selected object, last selected last for raise.
+        auto ids = e->doc.selection;
+        e->push_undo();
+        for (auto const &id : ids) {
+            auto *list = parent_list(e->doc.layers, id);
+            if (!list) continue;
+            int idx = index_of(*list, id);
+            if (idx < 0) continue;
+            Object obj = (*list)[idx];
+            list->erase(list->begin() + idx);
+            int dest = idx;
+            if (mode == 1) dest = std::min(idx + 1, static_cast<int>(list->size()));
+            else if (mode == -1) dest = std::max(idx - 1, 0);
+            else if (mode == 2) dest = static_cast<int>(list->size());
+            else dest = 0;
+            list->insert(list->begin() + dest, obj);
+        }
+        e->end_change();
+        return remember_id(e, "");
+    }
+    if (name == "moveToLayer") {
+        Object *layer = e->find(sa);
+        if (!layer || layer->type != "layer") return remember_id(e, "");
+        e->push_undo();
+        auto ids = e->doc.selection;
+        std::vector<Object> moved;
+        for (auto const &id : ids) {
+            Object *o = e->find(id);
+            if (!o || o->type == "layer") continue;
+            moved.push_back(*o);
+            remove_in(e->doc.layers, id);
+        }
+        layer = e->find(sa);
+        if (layer) {
+            for (auto &o : moved) layer->children.push_back(o);
+        }
+        e->end_change();
+        return remember_id(e, sa);
+    }
+    if (name == "duplicateLayer") {
+        Object *layer = e->find(sa.empty() ? e->doc.current_layer : sa);
+        if (!layer || layer->type != "layer") return remember_id(e, "");
+        e->push_undo();
+        Object copy = clone_tree(e, *layer);
+        copy.label = layer->label + " copy";
+        e->doc.layers.push_back(copy);
+        e->doc.current_layer = copy.id;
+        e->end_change();
+        return remember_id(e, copy.id);
+    }
+    if (name == "lockLayer") {
+        Object *layer = e->find(sa.empty() ? e->doc.current_layer : sa);
+        if (!layer) return remember_id(e, "");
+        e->push_undo();
+        layer->locked = !layer->locked;
+        e->end_change();
+        return remember_id(e, layer->id);
+    }
+
+    e->error = "unknown command";
+    return remember_id(e, "");
 }
 
 } // extern "C"

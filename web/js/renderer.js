@@ -75,6 +75,31 @@
       this.scene.dirtyIds.clear();
     }
 
+    paintFor(ctx, value, item) {
+      if (!value || value === "none") return "none";
+      const m = /^url\(#([^)]+)\)$/.exec(value);
+      if (!m) return value;
+      const defs = this.scene.defs || "";
+      const id = m[1];
+      const block = defs.match(new RegExp("<linearGradient[^>]*id=\"" + id + "\"[\\s\\S]*?</linearGradient>"));
+      if (!block) return "#4f8cc9";
+      const stops = [];
+      const stopRe = /<stop\b[^>]*>/g;
+      let sm;
+      while ((sm = stopRe.exec(block[0]))) {
+        const tag = sm[0];
+        const off = /offset="([^"]+)"/.exec(tag);
+        const col = /stop-color="([^"]+)"/.exec(tag) || /stop-color:\s*([^;"]+)/.exec(tag);
+        stops.push({ o: Number(off ? off[1] : 0), c: col ? col[1] : "#000" });
+      }
+      const box = item.box;
+      const g = ctx.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+      (stops.length ? stops : [{ o: 0, c: "#4f8cc9" }, { o: 1, c: "#1b1b1b" }]).forEach((s) => {
+        try { g.addColorStop(Math.min(1, Math.max(0, s.o > 1 ? s.o / 100 : s.o)), s.c); } catch (err) { /* ignore bad stop */ }
+      });
+      return g;
+    }
+
     drawObject(ctx, item, lod) {
       const obj = item.obj;
       const m = obj._world || [1, 0, 0, 1, 0, 0];
@@ -84,7 +109,7 @@
       if (lod <= 0.25) {
         ctx.restore();
         ctx.save();
-        ctx.fillStyle = obj.fill && obj.fill !== "none" ? obj.fill : (obj.stroke || "#888");
+        ctx.fillStyle = obj.fill && obj.fill !== "none" ? (String(obj.fill).startsWith("url(") ? "#4f8cc9" : obj.fill) : (obj.stroke || "#888");
         ctx.fillRect(item.box.x0, item.box.y0, Math.max(1, item.box.x1 - item.box.x0), Math.max(1, item.box.y1 - item.box.y0));
         ctx.restore();
         return;
@@ -92,7 +117,7 @@
       if (obj.type === "text") {
         ctx.font = (obj.fontSize || 24) + "px " + (obj.fontFamily || "sans-serif");
         if (obj.fill && obj.fill !== "none") {
-          ctx.fillStyle = obj.fill;
+          ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
           ctx.fillText(obj.text || "", obj.x, obj.y);
         }
         ctx.restore();
@@ -100,11 +125,11 @@
       }
       const path = this.pathFor(obj);
       if (obj.fill && obj.fill !== "none") {
-        ctx.fillStyle = obj.fill;
+        ctx.fillStyle = this.paintFor(ctx, obj.fill, item);
         ctx.fill(path);
       }
       if (obj.stroke && obj.stroke !== "none" && lod > 0.25) {
-        ctx.strokeStyle = obj.stroke;
+        ctx.strokeStyle = this.paintFor(ctx, obj.stroke, item);
         ctx.lineWidth = obj.strokeWidth || 1;
         ctx.stroke(path);
       }

@@ -54,27 +54,59 @@
     <button type="button" id="btn-zoom-fit" title="Fit page">Fit</button>
   </div>
 
+  <div class="snap-bar" id="snap-bar" aria-label="Snap controls">
+    <label class="tool-opt"><input type="checkbox" id="snap-global" checked> Snap</label>
+    <label class="tool-opt"><input type="checkbox" id="snap-grids" checked> Grids</label>
+    <label class="tool-opt"><input type="checkbox" id="snap-guides" checked> Guides</label>
+    <label class="tool-opt"><input type="checkbox" id="snap-bbox" checked> Bounding boxes</label>
+    <label class="tool-opt"><input type="checkbox" id="snap-page" checked> Page</label>
+    <label class="tool-opt"><input type="checkbox" id="show-grid"> Page grid</label>
+    <label class="tool-opt"><input type="checkbox" id="show-guides" checked> Guides visible</label>
+  </div>
+
   <div class="tool-controls" id="tool-controls">
     <span id="tool-controls-label">Select: click an object, then drag. Shift-click adds to the selection.</span>
-    <label class="tool-opt" id="shape-sides-wrap" hidden>Sides <input type="number" id="shape-sides" min="3" max="24" value="5"></label>
+    <label class="tool-opt" id="shape-sides-wrap" hidden>Corners <input type="number" id="shape-sides" min="3" max="24" value="5"></label>
+    <label class="tool-opt" id="star-flat-wrap" hidden><input type="checkbox" id="star-flat"> Polygon</label>
+    <label class="tool-opt" id="pencil-smooth-wrap" hidden>Smoothing <input type="number" id="pencil-smooth" min="0" max="20" step="0.5" value="2"></label>
+    <label class="tool-opt" id="calligraphy-wrap" hidden>Width <input type="number" id="calligraphy-width" min="1" max="80" value="12"> Angle <input type="number" id="calligraphy-angle" min="-90" max="90" value="30"></label>
+    <label class="tool-opt" id="spiral-wrap" hidden>Turns <input type="number" id="spiral-turns" min="0.5" max="20" step="0.5" value="3"></label>
+    <label class="tool-opt" id="measure-wrap" hidden>Length <span id="measure-readout">—</span></label>
   </div>
 
   <div class="workspace" id="workspace">
     <aside class="toolbox" id="toolbox" aria-label="Toolbox">
-      <button type="button" class="tool active" data-tool="select" title="Select (V)">↖</button>
-      <button type="button" class="tool" data-tool="node" title="Node edit (N)">◇</button>
-      <button type="button" class="tool" data-tool="rect" title="Rectangle (R)">▭</button>
-      <button type="button" class="tool" data-tool="ellipse" title="Ellipse (E)">◯</button>
-      <button type="button" class="tool" data-tool="star" title="Star (S)">☆</button>
-      <button type="button" class="tool" data-tool="polygon" title="Polygon (P)">⬠</button>
-      <button type="button" class="tool" data-tool="pen" title="Pen / Bézier (B)">✎</button>
+      <button type="button" class="tool active" data-tool="select" title="Select (S)">↖</button>
+      <button type="button" class="tool" data-tool="node" title="Edit paths by nodes (N)">◇</button>
+      <button type="button" class="tool" data-tool="booleans" title="Boolean operations (X)">∪</button>
+      <button type="button" class="tool" data-tool="marker" title="Edit markers">↦</button>
+      <button type="button" class="tool" data-tool="rect" title="Rectangles (R)">▭</button>
+      <button type="button" class="tool" data-tool="arc" title="Ellipses, arcs, and segments (E)">◯</button>
+      <button type="button" class="tool" data-tool="star" title="Stars and polygons (*)">☆</button>
+      <button type="button" class="tool" data-tool="box3d" title="3D boxes (Shift+F4)">▣</button>
+      <button type="button" class="tool" data-tool="spiral" title="Spirals (I)">꩜</button>
+      <button type="button" class="tool" data-tool="pencil" title="Freehand lines (P)">✎</button>
+      <button type="button" class="tool" data-tool="pen" title="Bezier curves and straight lines (B)">✒</button>
+      <button type="button" class="tool" data-tool="calligraphy" title="Calligraphic strokes (C)">❚</button>
       <button type="button" class="tool" data-tool="text" title="Text (T)">A</button>
-      <button type="button" class="tool" data-tool="pan" title="Pan (Space or H)">✋</button>
+      <button type="button" class="tool" data-tool="gradient" title="Gradients (G)">◐</button>
+      <button type="button" class="tool" data-tool="mesh" title="Mesh gradients">▦</button>
+      <button type="button" class="tool" data-tool="zoom" title="Zoom (Z)">⌕</button>
+      <button type="button" class="tool" data-tool="measure" title="Measure (M)">⟷</button>
+      <button type="button" class="tool" data-tool="dropper" title="Dropper (D)">💧</button>
+      <button type="button" class="tool" data-tool="tweak" title="Tweak (W)">〰</button>
+      <button type="button" class="tool" data-tool="spray" title="Spray (A)">⁘</button>
+      <button type="button" class="tool" data-tool="connector" title="Connectors (O)">⟂</button>
+      <button type="button" class="tool" data-tool="paintbucket" title="Paint bucket (U)">▣</button>
+      <button type="button" class="tool" data-tool="eraser" title="Eraser (Shift+E)">⌫</button>
+      <button type="button" class="tool" data-tool="lpetool" title="Path effects">∿</button>
+      <button type="button" class="tool" data-tool="pages" title="Pages">▢</button>
+      <button type="button" class="tool" data-tool="picker" title="Picker">⌖</button>
     </aside>
 
     <main class="canvas-area" id="canvas-area">
       <div class="rulers">
-        <div class="ruler-corner" title="Rulers"></div>
+        <div class="ruler-corner" title="Drag guides from the rulers"></div>
         <div class="ruler-h" id="ruler-h" aria-hidden="true"></div>
         <div class="ruler-v" id="ruler-v" aria-hidden="true"></div>
         <div class="canvas-wrap" id="canvas-wrap">
@@ -115,81 +147,16 @@
   </footer>
 
   <div class="float-layer" id="float-layer"></div>
-  <div class="dialog-store" id="dialog-store" hidden>
-    <div class="dialog-body" data-dialog="fill">
-      <label>Fill <input type="color" id="fill-color" value="#4f8cc9"></label>
-      <label class="check"><input type="checkbox" id="fill-none"> No fill</label>
-      <label>Stroke <input type="color" id="stroke-color" value="#1b1b1b"></label>
-      <label class="check"><input type="checkbox" id="stroke-none"> No stroke</label>
-      <label>Stroke width <input type="number" id="stroke-width" min="0" step="0.5" value="1.5"></label>
-      <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="1"></label>
-      <p class="hint">These controls already change the selected object. The full Inkscape Fill and Stroke dialog comes later.</p>
-    </div>
-    <div class="dialog-body" data-dialog="layers">
-      <div class="layer-actions">
-        <button type="button" id="btn-layer-add">Add layer</button>
-        <button type="button" id="btn-layer-del">Delete</button>
-      </div>
-      <ul id="layer-list"></ul>
-      <p class="hint">Click a layer to make it current. Double-click to rename. The full Layers and Objects tree comes later.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="align">
-      <p class="placeholder-banner">Placeholder. Align and Distribute is a later phase.</p>
-      <label>Relative to
-        <select disabled>
-          <option>Page</option>
-          <option>Selection</option>
-        </select>
-      </label>
-      <p class="hint">Alignment buttons will go here.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="transform">
-      <p class="placeholder-banner">Placeholder. Transform is a later phase.</p>
-      <p class="hint">Move, Scale, Rotate, Skew, and Matrix will go here.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="export">
-      <p class="placeholder-banner">Placeholder. The Inkscape Export dialog is a later phase.</p>
-      <p class="hint">You can still use Save and Export PNG on the commands bar.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="document">
-      <p class="placeholder-banner">Placeholder. Document Properties is a later phase.</p>
-      <p class="hint">Page size, units, and guides will go here.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="textfont">
-      <p class="placeholder-banner">Placeholder. Text and Font is a later phase.</p>
-      <p class="hint">Font family, size, and style will go here. The Text tool already places text on the canvas.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="xml">
-      <p class="placeholder-banner">Placeholder. XML Editor is a later phase.</p>
-      <p class="hint">The document tree will go here.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="objects">
-      <p class="placeholder-banner">Placeholder. Object Properties is a later phase.</p>
-      <p class="hint">Object id, label, and lock/hide will go here.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="swatches">
-      <p class="placeholder-banner">Placeholder. Swatches is a later phase.</p>
-      <p class="hint">Use the colour palette at the bottom for now. Click a colour to set fill. Shift-click sets stroke.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="lpe">
-      <p class="placeholder-banner">Placeholder. Path Effects is a later phase.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="filters">
-      <p class="placeholder-banner">Placeholder. Filter Editor is a later phase.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="symbols">
-      <p class="placeholder-banner">Placeholder. Symbols is a later phase.</p>
-    </div>
-    <div class="dialog-body placeholder" data-dialog="prefs">
-      <p class="placeholder-banner">Placeholder. Preferences is a later phase.</p>
-    </div>
-  </div>
+  <div class="dialog-store" id="dialog-store" hidden></div>
 
   <script src="js/scene.js"></script>
   <script src="js/canvas-gpu.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/snap.js"></script>
+  <script src="js/geom.js"></script>
   <script src="js/editor.js"></script>
+  <script src="js/dialogs.js"></script>
   <script src="js/windows.js"></script>
 </body>
 </html>

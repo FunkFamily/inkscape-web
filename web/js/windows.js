@@ -8,84 +8,124 @@
     layers: { title: "Layers and Objects", short: "La", shortcut: "Ctrl+Shift+L" },
     align: { title: "Align and Distribute", short: "Al", shortcut: "Ctrl+Shift+A" },
     transform: { title: "Transform", short: "Tr", shortcut: "Ctrl+Shift+M" },
-    export: { title: "Export", short: "Ex", shortcut: "Ctrl+Shift+E" },
-    document: { title: "Document Properties", short: "Do", shortcut: "Ctrl+Shift+D" },
-    textfont: { title: "Text and Font", short: "Te", shortcut: "Ctrl+Shift+T" },
-    xml: { title: "XML Editor", short: "Xm", shortcut: "Ctrl+Shift+X" },
     objects: { title: "Object Properties", short: "Ob", shortcut: "Ctrl+Shift+O" },
-    swatches: { title: "Swatches", short: "Sw", shortcut: "" },
-    lpe: { title: "Path Effects", short: "PE", shortcut: "" },
+    export: { title: "Export", short: "Ex", shortcut: "Ctrl+Shift+E" },
+    swatches: { title: "Swatches", short: "Sw", shortcut: "Ctrl+Shift+W" },
+    textfont: { title: "Text and Font", short: "Te", shortcut: "Ctrl+Shift+T" },
+    legacytext: { title: "Legacy Text and Font", short: "Lt", shortcut: "" },
+    fontcollections: { title: "Font Collections", short: "Fc", shortcut: "" },
+    spellcheck: { title: "Check Spelling", short: "Sp", shortcut: "Ctrl+Alt+K" },
+    find: { title: "Find/Replace", short: "Fn", shortcut: "Ctrl+F" },
+    svgfonts: { title: "SVG Font Editor", short: "Sf", shortcut: "" },
+    lpe: { title: "Path Effects", short: "PE", shortcut: "Ctrl+&" },
+    trace: { title: "Trace Bitmap", short: "Tb", shortcut: "Alt+Shift+B" },
+    gallery: { title: "Filter Gallery", short: "Fg", shortcut: "" },
     filters: { title: "Filter Editor", short: "Fl", shortcut: "" },
-    symbols: { title: "Symbols", short: "Sy", shortcut: "" },
-    prefs: { title: "Preferences", short: "Pr", shortcut: "" },
+    extensions: { title: "Extension Gallery", short: "Eg", shortcut: "" },
+    clonetiler: { title: "Tiled Clones", short: "Tc", shortcut: "" },
+    symbols: { title: "Symbols", short: "Sy", shortcut: "Ctrl+Shift+Y" },
+    resources: { title: "Document Resources", short: "Dr", shortcut: "" },
+    selectors: { title: "Selectors and CSS", short: "Cs", shortcut: "Ctrl+Shift+Q" },
+    xml: { title: "XML Editor", short: "Xm", shortcut: "Ctrl+Shift+X" },
+    history: { title: "Undo History", short: "Uh", shortcut: "Ctrl+Shift+H" },
+    iconpreview: { title: "Icon Preview", short: "Ip", shortcut: "" },
+    document: { title: "Document Properties", short: "Do", shortcut: "Ctrl+Shift+D" },
+    prefs: { title: "Preferences", short: "Pr", shortcut: "Ctrl+Shift+P" },
+    debug: { title: "Debugger", short: "Db", shortcut: "" },
+    prototype: { title: "Prototype", short: "Pt", shortcut: "" },
   };
 
-  const STRIP = ["fill", "layers", "align", "transform", "export", "document", "textfont", "xml", "objects", "swatches", "lpe", "filters", "symbols", "prefs"];
+  const STRIP = ["fill", "layers", "align", "transform", "objects", "export", "swatches", "textfont", "xml", "lpe", "filters", "symbols", "document", "prefs"];
 
   const MENUS = {
     file: [
-      { label: "New", action: "btn-new", shortcut: "" },
-      { label: "Open…", action: "btn-open", shortcut: "" },
-      { label: "Save", action: "btn-save", shortcut: "" },
+      { label: "New", action: "btn-new", shortcut: "Ctrl+N" },
+      { label: "Open…", action: "btn-open", shortcut: "Ctrl+O" },
+      { label: "Save", action: "btn-save", shortcut: "Ctrl+S" },
       { type: "sep" },
-      { label: "Export PNG", action: "btn-export-png" },
-      { label: "Export…", dialog: "export" },
+      { label: "Export…", dialog: "export", shortcut: "Ctrl+Shift+E" },
       { type: "sep" },
+      { label: "Document Resources…", dialog: "resources" },
       { label: "Document Properties…", dialog: "document", shortcut: "Ctrl+Shift+D" },
     ],
     edit: [
       { label: "Undo", action: "btn-undo", shortcut: "Ctrl+Z" },
       { label: "Redo", action: "btn-redo", shortcut: "Ctrl+Shift+Z" },
+      { label: "Undo History…", dialog: "history", shortcut: "Ctrl+Shift+H" },
       { type: "sep" },
+      { label: "Duplicate", action: "dup", shortcut: "Ctrl+D" },
       { label: "Delete", action: "btn-delete", shortcut: "Del" },
+      { label: "Select All", action: "select-all", shortcut: "Ctrl+A" },
+      { label: "Find/Replace…", dialog: "find", shortcut: "Ctrl+F" },
       { type: "sep" },
       { label: "XML Editor…", dialog: "xml", shortcut: "Ctrl+Shift+X" },
-      { label: "Preferences", dialog: "prefs" },
+      { label: "Preferences", dialog: "prefs", shortcut: "Ctrl+Shift+P" },
     ],
     view: [
-      { label: "Zoom In", action: "btn-zoom-in" },
-      { label: "Zoom Out", action: "btn-zoom-out" },
-      { label: "Zoom to Fit", action: "btn-zoom-fit" },
+      { label: "Zoom In", action: "btn-zoom-in", shortcut: "+" },
+      { label: "Zoom Out", action: "btn-zoom-out", shortcut: "-" },
+      { label: "Zoom to Fit", action: "btn-zoom-fit", shortcut: "5" },
+      { type: "sep" },
+      { label: "Page Grid", action: "toggle-grid", shortcut: "#" },
+      { label: "Guides", action: "toggle-guides", shortcut: "|" },
       { type: "sep" },
       { label: "Show/Hide Dialogs", action: "toggle-dialogs", shortcut: "F12" },
-      { label: "Swatches…", dialog: "swatches" },
+      { label: "Swatches…", dialog: "swatches", shortcut: "Ctrl+Shift+W" },
+      { label: "Icon Preview", dialog: "iconpreview" },
       { type: "sep" },
       { label: "Reset Window Layout", action: "reset-layout" },
     ],
     layer: [
       { label: "Layers and Objects…", dialog: "layers", shortcut: "Ctrl+Shift+L" },
-      { label: "Add Layer", action: "btn-layer-add" },
+      { label: "Add Layer…", action: "btn-layer-add", shortcut: "Ctrl+Shift+N" },
+      { label: "Duplicate Current Layer", action: "dup-layer" },
     ],
     object: [
       { label: "Fill and Stroke…", dialog: "fill", shortcut: "Ctrl+Shift+F" },
       { label: "Layers and Objects…", dialog: "layers", shortcut: "Ctrl+Shift+L" },
       { label: "Object Properties…", dialog: "objects", shortcut: "Ctrl+Shift+O" },
-      { label: "Transform…", dialog: "transform", shortcut: "Ctrl+Shift+M" },
-      { label: "Align and Distribute…", dialog: "align", shortcut: "Ctrl+Shift+A" },
+      { label: "Symbols…", dialog: "symbols", shortcut: "Ctrl+Shift+Y" },
+      { label: "Selectors and CSS…", dialog: "selectors", shortcut: "Ctrl+Shift+Q" },
+      { type: "sep" },
+      { label: "Group", action: "group", shortcut: "Ctrl+G" },
+      { label: "Ungroup", action: "ungroup", shortcut: "Ctrl+Shift+G" },
       { type: "sep" },
       { label: "Raise", action: "btn-raise" },
       { label: "Lower", action: "btn-lower" },
       { label: "Raise to Front", action: "btn-front" },
       { label: "Lower to Back", action: "btn-back" },
       { type: "sep" },
-      { label: "Convert to Path", action: "btn-to-path" },
-      { label: "Symbols…", dialog: "symbols" },
+      { label: "Transform…", dialog: "transform", shortcut: "Ctrl+Shift+M" },
+      { label: "Align and Distribute…", dialog: "align", shortcut: "Ctrl+Shift+A" },
     ],
     path: [
+      { label: "Object to Path", action: "btn-to-path", shortcut: "Ctrl+Shift+C" },
+      { label: "Trace Bitmap…", dialog: "trace", shortcut: "Alt+Shift+B" },
+      { type: "sep" },
       { label: "Union", action: "btn-union" },
       { label: "Difference", action: "btn-difference" },
       { label: "Intersection", action: "btn-intersection" },
+      { label: "Exclusion", action: "exclusion" },
+      { label: "Division", action: "division" },
+      { label: "Cut Path", action: "cut-path" },
+      { type: "sep" },
+      { label: "Combine", action: "combine", shortcut: "Ctrl+K" },
+      { label: "Break Apart", action: "break-apart", shortcut: "Ctrl+Shift+K" },
       { type: "sep" },
       { label: "Path Effects…", dialog: "lpe" },
     ],
     text: [
       { label: "Text and Font…", dialog: "textfont", shortcut: "Ctrl+Shift+T" },
+      { label: "SVG Font Editor…", dialog: "svgfonts" },
+      { label: "Check Spelling…", dialog: "spellcheck" },
     ],
     filters: [
+      { label: "Filter Gallery…", dialog: "gallery" },
       { label: "Filter Editor…", dialog: "filters" },
+      { label: "Remove Filters", action: "filter-remove" },
     ],
     extensions: [
-      { label: "Extension Gallery…", later: true },
+      { label: "Extension Gallery…", dialog: "extensions" },
     ],
     help: [
       { label: "About Inkscape Web", action: "about" },
@@ -93,16 +133,34 @@
   };
 
   const TOOL_HINTS = {
-    select: "Select: click an object, then drag. Shift-click adds to the selection.",
-    node: "Nodes: click a path, then drag its points.",
-    rect: "Rectangle: drag on the page. Hold Shift for a square.",
-    ellipse: "Ellipse: drag on the page. Hold Shift for a circle.",
-    star: "Star: drag from the centre. Hold Shift for an even star.",
-    polygon: "Polygon: drag from the centre.",
-    pen: "Pen: click to add points. Double-click or Enter to finish.",
-    text: "Text: click the page, type, then press Enter.",
-    pan: "Pan: drag the canvas. You can also hold Space and drag.",
+    select: "Click to select and transform objects. Drag to select many objects.",
+    node: "Modify selected path points (nodes) directly.",
+    booleans: "Construct shapes with the Boolean tool. Shift-click to add, then choose an operation.",
+    marker: "Click a shape to start editing its markers.",
+    rect: "Drag to create a rectangle. Drag controls to round corners and resize.",
+    arc: "Drag to create an ellipse. Hold Shift for a circle.",
+    star: "Drag to create a star. Use the toolbar to switch to a polygon.",
+    box3d: "Drag to create a 3D box.",
+    spiral: "Drag to create a spiral.",
+    pencil: "Drag to create a freehand line.",
+    pen: "Click or click and drag to start a path. Double-click or Enter to finish.",
+    calligraphy: "Drag to draw a calligraphic stroke.",
+    text: "Click to create text, then type.",
+    gradient: "Drag to create a gradient on selected objects.",
+    mesh: "Drag to create a mesh on selected objects.",
+    zoom: "Click or drag around an area to zoom in. Shift+click to zoom out.",
+    measure: "Drag to measure the dimensions of objects.",
+    dropper: "Click to set fill. Shift-click to set stroke.",
+    tweak: "Select a path and drag over it to push it.",
+    spray: "Drag to spray copies of the selected objects.",
+    connector: "Click and drag between shapes to create a connector.",
+    paintbucket: "Click to fill a clicked object, or click empty canvas to add a fill patch.",
+    eraser: "Drag to erase.",
+    lpetool: "Click a path, then apply an effect from Path Effects.",
+    pages: "Drag to create a page.",
+    picker: "Pick objects.",
   };
+  window.InkToolHints = TOOL_HINTS;
 
   const PALETTE = [
     "#000000", "#ffffff", "#c0c0c0", "#808080", "#800000", "#ff0000",
@@ -538,7 +596,38 @@
       return;
     }
     if (item.action === "about") {
-      setStatus("Inkscape Web uses a GPU canvas and a browser window layout. Drawing tools already work. Full Inkscape dialogs come later.");
+      setStatus("Inkscape Web uses a GPU canvas and a browser window layout. Tools, dialogs, snapping, guides, and grids are in this build.");
+      return;
+    }
+    if (item.action === "toggle-grid") {
+      const box = document.getElementById("show-grid");
+      if (box) { box.checked = !box.checked; box.dispatchEvent(new Event("change")); }
+      return;
+    }
+    if (item.action === "toggle-guides") {
+      const box = document.getElementById("show-guides");
+      if (box) { box.checked = !box.checked; box.dispatchEvent(new Event("change")); }
+      return;
+    }
+    const run = async (op, a) => {
+      if (!window.InkEngine) return;
+      if (op === "booleanOp") await InkEngine.call("booleanOp", a);
+      else await InkEngine.run(op, a);
+      if (window.InkEditor) await window.InkEditor.syncFromEngine();
+    };
+    if (item.action === "dup") { run("duplicate"); return; }
+    if (item.action === "select-all") { run("selectAll"); return; }
+    if (item.action === "group") { run("group"); return; }
+    if (item.action === "ungroup") { run("ungroup"); return; }
+    if (item.action === "combine") { run("combine"); return; }
+    if (item.action === "break-apart") { run("breakApart"); return; }
+    if (item.action === "exclusion") { run("booleanOp", "exclusion"); return; }
+    if (item.action === "division") { run("booleanOp", "division"); return; }
+    if (item.action === "cut-path") { run("booleanOp", "cut"); return; }
+    if (item.action === "dup-layer") { run("duplicateLayer"); return; }
+    if (item.action === "filter-remove") {
+      const btn = document.getElementById("filter-remove");
+      if (btn) btn.click();
       return;
     }
     const button = document.getElementById(item.action);
@@ -614,7 +703,8 @@
     const active = document.querySelector(".tool.active");
     const tool = active ? active.dataset.tool : "select";
     document.getElementById("tool-controls-label").textContent = TOOL_HINTS[tool] || "";
-    document.getElementById("shape-sides-wrap").hidden = tool !== "star" && tool !== "polygon";
+    const sides = document.getElementById("shape-sides-wrap");
+    if (sides) sides.hidden = tool !== "star";
   }
 
   document.getElementById("toolbox").addEventListener("click", () => {
@@ -698,7 +788,7 @@
     }
     if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return;
     const key = event.key.toLowerCase();
-    const map = { f: "fill", l: "layers", a: "align", m: "transform", e: "export", d: "document", t: "textfont", x: "xml", o: "objects" };
+    const map = { f: "fill", l: "layers", a: "align", m: "transform", e: "export", d: "document", t: "textfont", x: "xml", o: "objects", w: "swatches", y: "symbols", q: "selectors", h: "history", p: "prefs" };
     if (map[key]) {
       event.preventDefault();
       openDialog(map[key]);

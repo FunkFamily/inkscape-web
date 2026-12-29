@@ -89,5 +89,22 @@
       const msg = await request({ cmd: "state" });
       return msg.result;
     },
+    async run(op, a, b, n1, n2, n3, n4) {
+      const msg = await request({
+        cmd: "run",
+        op,
+        a: a == null ? "" : String(a),
+        b: b == null ? "" : String(b),
+        n1: n1 || 0,
+        n2: n2 || 0,
+        n3: n3 || 0,
+        n4: n4 || 0,
+      });
+      return msg.result;
+    },
+    async query(op, a) {
+      const msg = await request({ cmd: "query", op, a: a == null ? "" : String(a) });
+      return msg.result;
+    },
   };
 })(window);

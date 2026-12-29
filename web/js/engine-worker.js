@@ -50,6 +50,8 @@ function wrap() {
   api.hitTest = c("ink_engine_hit_test", "string", ["number", "number", "number"]);
   api.undoBytes = c("ink_engine_undo_bytes", "number", ["number"]);
   api.undoDepth = c("ink_engine_undo_depth", "number", ["number"]);
+  api.run = c("ink_engine_run", "string", ["number", "string", "string", "string", "number", "number", "number", "number"]);
+  api.query = c("ink_engine_query", "string", ["number", "string", "string"]);
 }
 
 function snapshot() {
@@ -85,6 +87,11 @@ self.onmessage = async (evt) => {
       result = JSON.parse(api.nodesJson(handle));
     } else if (msg.cmd === "state") {
       result = JSON.parse(api.stateJson(handle));
+    } else if (msg.cmd === "run") {
+      result = api.run(handle, msg.op || "", msg.a || "", msg.b || "", msg.n1 || 0, msg.n2 || 0, msg.n3 || 0, msg.n4 || 0);
+      changes = snapshot();
+    } else if (msg.cmd === "query") {
+      result = api.query(handle, msg.op || "", msg.a || "");
     } else if (msg.cmd === "exportPng") {
       const svg = api.saveSvg(handle);
       result = { svg, width: msg.width, height: msg.height };

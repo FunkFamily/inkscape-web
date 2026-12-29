@@ -144,6 +144,8 @@
       this.currentLayer = state.currentLayer || "";
       this.canUndo = !!state.canUndo;
       this.canRedo = !!state.canRedo;
+      this.namedview = state.namedview || this.namedview || "";
+      this.defs = state.defs || this.defs || "";
       this.revision = state.revision || this.revision + 1;
       this.fullDirty = true;
       this.dirtyIds.clear();
@@ -190,6 +192,8 @@
       this.canUndo = !!changes.canUndo;
       this.canRedo = !!changes.canRedo;
       this.revision = changes.revision || this.revision + 1;
+      if (changes.namedview != null) this.namedview = changes.namedview;
+      if (changes.defs != null) this.defs = changes.defs;
       if (changes.full) {
         this.layers = changes.layers || changes.dirty || [];
         this.fullDirty = true;

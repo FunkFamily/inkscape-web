@@ -19,21 +19,22 @@ Status values:
 
 ## Current counts
 
-These counts are for the combined editor: GPU canvas from PR #5 plus the Inkscape-style window from PR #6. A row counts as a match only when its status is `parity`. Simplified stand-ins and placeholder dialogs do not match desktop Inkscape.
+These counts are for this tools-and-dialogs build, started from the combined GPU canvas and window layout in PR #10. A row counts as a match only when its status is `parity`. Simplified stand-ins do not match desktop Inkscape.
 
 | Area | Total | Match desktop Inkscape | Do not match | Of the misses: simplified | Of the misses: not started |
 |---|---:|---:|---:|---:|---:|
-| Tools | 26 | 0 | 26 | 8 | 18 |
-| Dialogs | 29 | 0 | 29 | 3 | 26 |
-| Menu items | 226 | 0 | 226 | 35 | 191 |
-| Actions | 349 | 0 | 349 | 22 | 327 |
-| Shortcuts | 280 | 0 | 280 | 19 | 261 |
+| Tools | 26 | 0 | 26 | 26 | 0 |
+| Dialogs | 29 | 0 | 29 | 29 | 0 |
+| Menu items | 226 | 0 | 226 | 50 | 176 |
+| Actions | 349 | 0 | 349 | 32 | 317 |
+| Shortcuts | 280 | 0 | 280 | 51 | 229 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
 Honest notes:
 
-- Tools that exist are simplified drawing tools, not Inkscape tools. Polygon is extra in this editor and is not one of Inkscape's 26 tools.
-- Fill and Stroke, Layers and Objects, and Export have simplified controls or Save/PNG export. Align and Distribute, Transform, Text and Font, XML Editor, Object Properties, Swatches, Path Effects, Filter Editor, Symbols, Document Properties, and Preferences can open, dock, and float, but their insides are placeholders. Placeholder windows are not counted as simplified dialogs.
+- All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
+- All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
+- Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
 
@@ -43,32 +44,32 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 
 | Tool | Source enum | Status | Notes |
 |---|---|---|---|
-| Select | `TOOLS_SELECT` | simplified | Combined editor has a simplified select/move/scale/rotate tool, not Inkscape parity |
-| Node | `TOOLS_NODES` | simplified | Combined editor has simplified path-node handles, not Inkscape parity |
-| Booleans | `TOOLS_BOOLEANS` | not started |  |
-| Marker | `TOOLS_MARKER` | not started |  |
-| Rect | `TOOLS_SHAPES_RECT` | simplified | Combined editor can draw rectangles, not Inkscape parity |
-| Arc | `TOOLS_SHAPES_ARC` | simplified | Combined editor can draw ellipses, not Inkscape parity |
-| Star | `TOOLS_SHAPES_STAR` | simplified | Combined editor can draw stars, not Inkscape parity |
-| 3DBox | `TOOLS_SHAPES_3DBOX` | not started |  |
-| Spiral | `TOOLS_SHAPES_SPIRAL` | not started |  |
-| Pencil | `TOOLS_FREEHAND_PENCIL` | not started |  |
-| Pen | `TOOLS_FREEHAND_PEN` | simplified | Combined editor has a simplified pen, not Inkscape parity |
-| Calligraphic | `TOOLS_CALLIGRAPHIC` | not started |  |
-| Text | `TOOLS_TEXT` | simplified | Combined editor can place simple text, not Inkscape parity |
-| Gradient | `TOOLS_GRADIENT` | not started |  |
-| Mesh | `TOOLS_MESH` | not started |  |
-| Zoom | `TOOLS_ZOOM` | simplified | Combined editor has zoom and pan, not Inkscape parity. There is no separate Zoom tool button. |
-| Measure | `TOOLS_MEASURE` | not started |  |
-| Dropper | `TOOLS_DROPPER` | not started |  |
-| Tweak | `TOOLS_TWEAK` | not started |  |
-| Spray | `TOOLS_SPRAY` | not started |  |
-| Connector | `TOOLS_CONNECTOR` | not started |  |
-| PaintBucket | `TOOLS_PAINTBUCKET` | not started |  |
-| Eraser | `TOOLS_ERASER` | not started |  |
-| LPETool | `TOOLS_LPETOOL` | not started |  |
-| Pages | `TOOLS_PAGES` | not started |  |
-| Picker | `TOOLS_PICKER` | not started |  |
+| Select | `TOOLS_SELECT` | simplified | Select, rubber-band, move, scale, and rotate work. Not Inkscape parity. |
+| Node | `TOOLS_NODES` | simplified | Path node and handle dragging works. Node type buttons and multi-path node editing are missing. |
+| Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
+| Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
+| Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
+| Arc | `TOOLS_SHAPES_ARC` | simplified | Drag to draw an ellipse. Arc and segment handles are not the Inkscape ones. |
+| Star | `TOOLS_SHAPES_STAR` | simplified | Drag to draw a star or polygon. On-canvas star handles are missing. |
+| 3DBox | `TOOLS_SHAPES_3DBOX` | simplified | Drag to draw a simple 3D box group. Not Inkscape's perspective box. |
+| Spiral | `TOOLS_SHAPES_SPIRAL` | simplified | Drag to draw a spiral path. Not sodipodi spiral editing. |
+| Pencil | `TOOLS_FREEHAND_PENCIL` | simplified | Freehand drag with smoothing. Not Inkscape pencil modes. |
+| Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
+| Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |
+| Text | `TOOLS_TEXT` | simplified | Click, type, and place text. Flowed text and on-canvas editing are missing. |
+| Gradient | `TOOLS_GRADIENT` | simplified | Drag to put a linear gradient on the selection. Not full gradient editing. |
+| Mesh | `TOOLS_MESH` | simplified | Uses the gradient drag as a stand-in. SVG mesh editing is missing. |
+| Zoom | `TOOLS_ZOOM` | simplified | Zoom tool can click or drag a box. Not every Inkscape zoom gesture. |
+| Measure | `TOOLS_MEASURE` | simplified | Drag to measure a length in pixels. |
+| Dropper | `TOOLS_DROPPER` | simplified | Click picks fill. Shift-click picks stroke. Area averaging is missing. |
+| Tweak | `TOOLS_TWEAK` | simplified | Drag pushes the selection. Not Inkscape tweak modes. |
+| Spray | `TOOLS_SPRAY` | simplified | Drag sprays copies of the selection. |
+| Connector | `TOOLS_CONNECTOR` | simplified | Drag draws a simple elbow connector. Not Inkscape connector routing. |
+| PaintBucket | `TOOLS_PAINTBUCKET` | simplified | Click fills the clicked object. Flood fill of empty regions is missing. |
+| Eraser | `TOOLS_ERASER` | simplified | Drag deletes objects under the pointer. Path cutting erase is missing. |
+| LPETool | `TOOLS_LPETOOL` | simplified | Click selects a path for Path Effects. On-canvas LPE handles are missing. |
+| Pages | `TOOLS_PAGES` | simplified | Drag adds another page rectangle. Not full Inkscape page management. |
+| Picker | `TOOLS_PICKER` | simplified | Click picks objects, similar to a simplified selector. |
 
 Tool count: 26.
 
@@ -76,35 +77,35 @@ Tool count: 26.
 
 | Key | Inkscape label | Category | Status | Notes |
 |---|---|---|---|---|
-| `FillStroke` | Fill and Stroke | Basic | simplified | Named by Austin as Fill & Stroke. Combined editor has simple fill/stroke controls in a dockable dialog, not this Inkscape dialog. |
-| `Objects` | Layers and Objects | Basic | simplified | Named by Austin as Objects/Layers. Combined editor has a simple layers list in a dockable dialog, not this Inkscape dialog. |
-| `AlignDistribute` | Align and Distribute | Basic | not started | Named by Austin as Align & Distribute. A placeholder window can open, dock, and float. |
-| `Transform` | Transform | Basic | not started | Named by Austin as Transform. A placeholder window can open, dock, and float. |
-| `ObjectProperties` | Object Properties | Basic | not started | A placeholder window can open, dock, and float. |
-| `Export` | Export | Basic | simplified | Named by Austin as Export. Combined editor can save SVG and a browser PNG. The Export dialog window is a placeholder, not this Inkscape dialog. |
-| `Swatches` | Swatches | Basic | not started | Named by Austin as Swatches. A placeholder window can open. The bottom colour palette is a separate simplified stand-in. |
-| `Text` | Text and Font | Typography | not started | Named by Austin as Text & Font. A placeholder window can open, dock, and float. |
-| `LegacyText` | Legacy Text and Font | Typography | not started |  |
-| `FontCollections` | Font Collections | Typography | not started |  |
-| `Spellcheck` | Check Spelling | Typography | not started |  |
-| `Find` | Find/Replace | Typography | not started |  |
-| `SVGFonts` | SVG Font Editor | Typography | not started |  |
-| `LivePathEffect` | Path Effects | EffectsActions | not started | Named by Austin as Path Effects/LPEs. A placeholder window can open, dock, and float. |
-| `Trace` | Trace Bitmap | EffectsActions | not started |  |
-| `FilterGallery` | Filter Gallery | EffectsActions | not started | Related to Austin’s Filters request |
-| `FilterEffects` | Filter Editor | EffectsActions | not started | Named by Austin as Filters. Inkscape also has Filter Gallery. A placeholder window can open, dock, and float. |
-| `ExtensionsGallery` | Extension Gallery | EffectsActions | not started |  |
-| `CloneTiler` | Tiled Clones | EffectsActions | not started |  |
-| `Symbols` | Symbols | Assets | not started | Named by Austin as Symbols. A placeholder window can open, dock, and float. |
-| `DocumentResources` | Document Resources | Assets | not started |  |
-| `Selectors` | Selectors and CSS | Advanced | not started |  |
-| `XMLEditor` | XML Editor | Advanced | not started | Named by Austin as XML Editor. A placeholder window can open, dock, and float. |
-| `UndoHistory` | Undo History | Advanced | not started |  |
-| `IconPreview` | Icon Preview | Advanced | not started |  |
-| `DocumentProperties` | Document Properties | Settings | not started | Named by Austin as Document Properties. A placeholder window can open, dock, and float. |
-| `Preferences` | Preferences | Settings | not started | Named by Austin as Preferences. A placeholder window can open, dock, and float. |
-| `DebugWindow` | Debugger | Diagnostics | not started |  |
-| `Prototype` | Prototype | Other | not started |  |
+| `FillStroke` | Fill and Stroke | Basic | simplified | Fill, stroke paint, and stroke style tabs change the selection. Not the GTK dialog. |
+| `Objects` | Layers and Objects | Basic | simplified | Layers and objects tree with hide, lock, rename, add, duplicate, and delete. Not the GTK tree. |
+| `AlignDistribute` | Align and Distribute | Basic | simplified | Align and distribute buttons move the selection. Not every Inkscape align option. |
+| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, and Skew tabs change the selection. Matrix tab is missing. |
+| `ObjectProperties` | Object Properties | Basic | simplified | Label, hide, and lock can be set. Interactivity fields are missing. |
+| `Export` | Export | Basic | simplified | Export dialog can save SVG or PNG. Batch export and other formats are missing. |
+| `Swatches` | Swatches | Basic | simplified | Swatch grid sets fill or stroke. Not Inkscape swatch palettes. |
+| `Text` | Text and Font | Typography | simplified | Font, size, and text content can be applied. Full typography controls are missing. |
+| `LegacyText` | Legacy Text and Font | Typography | simplified | Can apply text content. Not the legacy GTK dialog. |
+| `FontCollections` | Font Collections | Typography | simplified | Lists the generic browser font families. |
+| `Spellcheck` | Check Spelling | Typography | simplified | Checks selected text with a simple pass. Not libspelling. |
+| `Find` | Find/Replace | Typography | simplified | Find and replace work on text and ids. |
+| `SVGFonts` | SVG Font Editor | Typography | simplified | Can store a selected path as a glyph in defs. |
+| `LivePathEffect` | Path Effects | EffectsActions | simplified | Applies simplified path rewrites. Not live Inkscape LPEs. |
+| `Trace` | Trace Bitmap | EffectsActions | simplified | Dialog opens. Bitmap tracing is not implemented. |
+| `FilterGallery` | Filter Gallery | EffectsActions | simplified | Lists blur and drop shadow. |
+| `FilterEffects` | Filter Editor | EffectsActions | simplified | Can apply blur or drop shadow SVG filters. Not the full filter editor. |
+| `ExtensionsGallery` | Extension Gallery | EffectsActions | simplified | Dialog opens. Python extensions do not run. |
+| `CloneTiler` | Tiled Clones | EffectsActions | simplified | Creates a simple grid of duplicates. Not full tiled clones. |
+| `Symbols` | Symbols | Assets | simplified | Can store the selection and stamp copies. |
+| `DocumentResources` | Document Resources | Assets | simplified | Shows document defs. |
+| `Selectors` | Selectors and CSS | Advanced | simplified | Can apply a simple fill selector. |
+| `XMLEditor` | XML Editor | Advanced | simplified | Shows and can apply the SVG source. |
+| `UndoHistory` | Undo History | Advanced | simplified | Shows undo and redo counts. |
+| `IconPreview` | Icon Preview | Advanced | simplified | Shows a small preview of the drawing. |
+| `DocumentProperties` | Document Properties | Settings | simplified | Page size, units, grid, and guides can be changed. |
+| `Preferences` | Preferences | Settings | simplified | Snapping preference can be saved. |
+| `DebugWindow` | Debugger | Diagnostics | simplified | Shows selection, zoom, and object count. |
+| `Prototype` | Prototype | Other | simplified | Debug-only panel shows the current selection. |
 
 Dialog count: 29. `Spellcheck` is compiled only when libspelling is enabled. `Prototype` is a debug-only dialog.
 
@@ -124,11 +125,11 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | File | Revert | `win.document-revert` | not started |
 | File | Import... | `win.document-import` | not started |
 | File | Import Web Image... | `app.org.inkscape.import-web-image` | not started |
-| File | Export... | `win.dialog-open` | simplified | Opens a placeholder Export window. Save and Export PNG still work from the commands bar. |
+| File | Export... | `win.dialog-open` | simplified | Opens Export for SVG or PNG. |
 | File | Print... | `win.document-print` | not started |
 | File | Clean Up Document | `win.document-cleanup` | not started |
 | File | Document Resources | `win.dialog-open` | not started |
-| File | Document Properties... | `win.dialog-open` | simplified | Opens a placeholder Document Properties window. |
+| File | Document Properties... | `win.dialog-open` | simplified | Opens Document Properties with page size, grid, and guides. |
 | File | Close Document | `win.document-close` | not started |
 | File | Close All Documents | `app.document-close-all` | not started |
 | File | Close Window | `window.close` | not started |
@@ -136,9 +137,9 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit | Undo | `doc.undo` | simplified | Undo works. Not Inkscape's full undo stack UI. |
 | Edit | Redo | `doc.redo` | simplified | Redo works. |
 | Edit | Undo History... | `win.dialog-open` | not started |
-| Edit | Cut | `app.cut` | not started |
-| Edit | Copy | `app.copy` | not started |
-| Edit | Paste | `win.paste` | not started |
+| Edit | Cut | `app.cut` | simplified | Ctrl+X cuts the selection. Clipboard is simplified. |
+| Edit | Copy | `app.copy` | simplified | Ctrl+C copies. Not the full Inkscape clipboard. |
+| Edit | Paste | `win.paste` | simplified | Ctrl+V pastes a duplicate. Not Inkscape paste. |
 | Edit / Paste Options | Paste in Place | `win.paste-in-place` | not started |
 | Edit / Paste Options | Paste on Page | `win.paste-on-page` | not started |
 | Edit / Paste Options | Paste Style | `app.paste-style` | not started |
@@ -148,8 +149,8 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit / Paste Options | Paste Size Onto Selection Separately | `app.paste-size-separately` | not started |
 | Edit / Paste Options | Paste Width Onto Selection Separately | `app.paste-width-separately` | not started |
 | Edit / Paste Options | Paste Height Onto Selection Separately | `app.paste-height-separately` | not started |
-| Edit | Find/Replace... | `win.dialog-open` | not started |
-| Edit | Duplicate | `app.duplicate` | not started |
+| Edit | Find/Replace... | `win.dialog-open` | simplified | Opens the simplified Find/Replace dialog. |
+| Edit | Duplicate | `app.duplicate` | simplified | Ctrl+D and Edit → Duplicate. |
 | Edit / Clone | Create Clone | `app.clone` | not started |
 | Edit / Clone | Create Tiled Clones... | `win.dialog-open` | not started |
 | Edit / Clone | Unlink Clone | `app.clone-unlink` | not started |
@@ -159,7 +160,7 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit / Clone | Clone original path (LPE) | `app.clone-link-lpe` | not started |
 | Edit | Make a Bitmap Copy | `app.selection-make-bitmap-copy` | not started |
 | Edit | Delete | `app.delete` | simplified | Deletes the selection. |
-| Edit | Select All | `win.select-all` | not started |
+| Edit | Select All | `win.select-all` | simplified | Ctrl+A selects objects in the current layer. |
 | Edit | Select All in All Layers | `win.select-all-layers` | not started |
 | Edit / Select Same | Fill and Stroke | `win.select-same-fill-and-stroke` | not started |
 | Edit / Select Same | Fill Color | `win.select-same-fill` | not started |
@@ -174,8 +175,8 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit | Create Guides Around the Current Page | `doc.create-guides-around-page` | not started |
 | Edit | Lock All Guides | `doc.lock-all-guides` | not started |
 | Edit | Delete All Guides | `doc.delete-all-guides` | not started |
-| Edit | XML Editor... | `win.dialog-open` | simplified | Opens a placeholder XML Editor window. |
-| Edit | Preferences | `win.dialog-open` | simplified | Opens a placeholder Preferences window. |
+| Edit | XML Editor... | `win.dialog-open` | simplified | Opens the XML Editor with the SVG source. |
+| Edit | Preferences | `win.dialog-open` | simplified | Opens Preferences for snapping. |
 | View / Zoom | Zoom in | `win.canvas-zoom-in` | simplified | View menu and + button zoom in. |
 | View / Zoom | Zoom out | `win.canvas-zoom-out` | simplified | View menu and − button zoom out. |
 | View / Zoom | Zoom to 1:1 | `win.canvas-zoom-1-1` | not started |
@@ -209,8 +210,8 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | View / Split Mode | X-Ray | `win.canvas-split-mode` | not started |
 | View | Gray Scale | `win.canvas-color-mode` | not started |
 | View | Color Management | `win.canvas-color-manage` | not started |
-| View | Page Grid | `doc.show-grids` | not started |
-| View | Guides | `doc.show-all-guides` | not started |
+| View | Page Grid | `doc.show-grids` | simplified | View → Page Grid and # toggle the grid. |
+| View | Guides | `doc.show-all-guides` | simplified | View → Guides and the guide shortcut toggle guides. |
 | View / Show/Hide | Commands Bar | `win.canvas-commands-bar` | not started |
 | View / Show/Hide | Snap Controls Bar | `win.canvas-snap-controls-bar` | not started |
 | View / Show/Hide | Tool Controls Bar | `win.canvas-tool-control-bar` | not started |
@@ -221,7 +222,7 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | View / Show/Hide | Statusbar | `win.canvas-statusbar` | not started |
 | View | Show/Hide Dialogs | `win.dialog-toggle` | simplified | F12 and View → Show/Hide Dialogs hide or show dialogs. |
 | View | Command Palette | `win.canvas-command-palette` | not started |
-| View | Swatches... | `win.dialog-open` | simplified | Opens a placeholder Swatches window. |
+| View | Swatches... | `win.dialog-open` | simplified | Opens the Swatches dialog. |
 | View | Previous Window | `win.window-previous` | not started |
 | View | Next Window | `win.window-next` | not started |
 | View | Icon Preview | `win.dialog-open` | not started |
@@ -246,11 +247,11 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Layer | Delete Current Layer | `win.layer-delete` | not started |
 | Object | Layers and Objects... | `win.dialog-open` | simplified | Opens the simplified Layers and Objects dialog. |
 | Object | Fill and Stroke... | `win.dialog-open` | simplified | Opens the simplified Fill and Stroke dialog. |
-| Object | Object Properties... | `win.dialog-open` | simplified | Opens a placeholder Object Properties window. |
-| Object | Symbols... | `win.dialog-open` | simplified | Opens a placeholder Symbols window. |
+| Object | Object Properties... | `win.dialog-open` | simplified | Opens Object Properties. |
+| Object | Symbols... | `win.dialog-open` | simplified | Opens Symbols. |
 | Object | Selectors and CSS... | `win.dialog-open` | not started |
-| Object | Group | `app.selection-group` | not started |
-| Object | Ungroup | `app.selection-ungroup` | not started |
+| Object | Group | `app.selection-group` | simplified | Ctrl+G groups the selection. |
+| Object | Ungroup | `app.selection-ungroup` | simplified | Ctrl+Shift+G ungroups. |
 | Object | Pop Selected Objects out of Group | `app.selection-ungroup-pop` | not started |
 | Object / Clip | Set Clip | `app.object-set-clip` | not started |
 | Object / Clip | Set Inverse Clip (LPE) | `app.object-set-inverse-clip` | not started |
@@ -273,19 +274,19 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Object | Flip Vertical | `app.object-flip-vertical` | not started |
 | Object | Unhide All | `app.unhide-all` | not started |
 | Object | Unlock All | `app.unlock-all` | not started |
-| Object | Transform... | `win.dialog-open` | simplified | Opens a placeholder Transform window. |
-| Object | Align and Distribute... | `win.dialog-open` | simplified | Opens a placeholder Align and Distribute window. |
+| Object | Transform... | `win.dialog-open` | simplified | Opens Transform with Move, Scale, Rotate, and Skew. |
+| Object | Align and Distribute... | `win.dialog-open` | simplified | Opens Align and Distribute with working buttons. |
 | Path | Object to Path | `app.object-to-path` | simplified | To path / Convert to Path. |
 | Path | Stroke to Path | `app.object-stroke-to-path` | not started |
 | Path | Trace Bitmap... | `win.dialog-open` | not started |
 | Path | Union | `app.path-union` | simplified | Union uses Inkscape livarot booleans, with a simplified UI. |
 | Path | Difference | `app.path-difference` | simplified | Difference uses Inkscape livarot booleans, with a simplified UI. |
 | Path | Intersection | `app.path-intersection` | simplified | Intersection uses Inkscape livarot booleans, with a simplified UI. |
-| Path | Exclusion | `app.path-exclusion` | not started |
-| Path | Division | `app.path-division` | not started |
-| Path | Cut Path | `app.path-cut` | not started |
-| Path | Combine | `app.path-combine` | not started |
-| Path | Break Apart | `app.path-break-apart` | not started |
+| Path | Exclusion | `app.path-exclusion` | simplified | Path → Exclusion uses livarot. |
+| Path | Division | `app.path-division` | simplified | Path → Division uses livarot slice. |
+| Path | Cut Path | `app.path-cut` | simplified | Path → Cut Path uses livarot cut. |
+| Path | Combine | `app.path-combine` | simplified | Combine joins selected paths. |
+| Path | Break Apart | `app.path-break-apart` | simplified | Break Apart splits subpaths. |
 | Path | Split Path | `app.path-split` | not started |
 | Path | Fracture | `app.path-fracture` | not started |
 | Path | Flatten | `app.path-flatten` | not started |
@@ -296,10 +297,10 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Path | Fill between paths | `app.path-fill-between-paths` | not started |
 | Path | Simplify | `app.path-simplify` | not started |
 | Path | Reverse | `win.path-reverse` | not started |
-| Path | Path Effects... | `win.dialog-open` | simplified | Opens a placeholder Path Effects window. |
+| Path | Path Effects... | `win.dialog-open` | simplified | Opens Path Effects. |
 | Path | Paste Path Effect | `app.paste-path-effect` | not started |
 | Path | Remove Path Effect | `app.remove-path-effect` | not started |
-| Text | Text and Font... | `win.dialog-open` | simplified | Opens a placeholder Text and Font window. |
+| Text | Text and Font... | `win.dialog-open` | simplified | Opens Text and Font. |
 | Text | SVG Font Editor... | `win.dialog-open` | not started |
 | Text | Put on Path | `app.text-put-on-path` | not started |
 | Text | Remove from Path | `app.text-remove-from-path` | not started |
@@ -312,7 +313,7 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Text | Text to Glyphs | `app.text-convert-to-glyphs` | not started |
 | Text | Check Spelling... | `win.dialog-open` | not started |
 | Filters | Filter Gallery... | `win.dialog-open` | not started |
-| Filters | Filter Editor... | `win.dialog-open` | simplified | Opens a placeholder Filter Editor window. |
+| Filters | Filter Editor... | `win.dialog-open` | simplified | Opens Filter Editor. |
 | Filters | Remove Filters | `app.edit-remove-filter` | not started |
 | Extensions | Previous Extension | `app.last-effect` | not started |
 | Extensions | Previous Extension Settings... | `app.last-effect-pref` | not started |
@@ -378,9 +379,9 @@ These are the current Gio action names. Labels come from the action data tables 
 | `canvas-zoom-absolute` | Zoom Absolute |  | not started |
 | `canvas-zoom-center-page` | Zoom Center Page | <primary>4, <primary>KP_4 | not started |
 | `canvas-zoom-drawing` | Zoom Drawing | 4, KP_4 | not started |
-| `canvas-zoom-in` | Zoom In | plus, equal, KP_Add | simplified | Zoom-in button and View menu. Plus-key shortcut is not wired. |
+| `canvas-zoom-in` | Zoom In | plus, equal, KP_Add | simplified | Zoom-in button, View menu, and + key. |
 | `canvas-zoom-next` | Zoom Next | asciitilde, KP_9 | not started |
-| `canvas-zoom-out` | Zoom Out | minus, underscore, KP_Subtract | simplified | Zoom-out button and View menu. Minus-key shortcut is not wired. |
+| `canvas-zoom-out` | Zoom Out | minus, underscore, KP_Subtract | simplified | Zoom-out button, View menu, and − key. |
 | `canvas-zoom-page` | Zoom Page | 5, KP_5 | simplified | Fit button stands in for fitting the page. The 5 key is not wired. |
 | `canvas-zoom-page-width` | Zoom Page Width | 6, <primary>e, KP_6 | not started |
 | `canvas-zoom-prev` | Zoom Prev | grave, KP_8 | not started |
@@ -393,29 +394,29 @@ These are the current Gio action names. Labels come from the action data tables 
 | `clone-link-lpe` | Clone original path (LPE) |  | not started |
 | `clone-unlink` | Unlink Clone | <alt><shift>d | not started |
 | `clone-unlink-recursively` | Unlink Clones recursively |  | not started |
-| `copy` | Copy | <primary>c, <primary>Insert | not started |
+| `copy` | Copy | <primary>c, <primary>Insert | simplified | Ctrl+C copies. Not the full Inkscape clipboard. |
 | `create-guides-around-page` |  |  | not started |
-| `cut` | Cut | <primary>x, <shift>Delete | not started |
+| `cut` | Cut | <primary>x, <shift>Delete | simplified | Ctrl+X cuts. Not the full Inkscape clipboard. |
 | `debug-info` | Debug Info |  | not started |
 | `delete` | Delete | Delete, KP_Delete, BackSpace | simplified | Delete and Backspace remove the selection. |
 | `delete-all-guides` |  |  | not started |
 | `delete-selection` | Delete Items |  | not started |
-| `dialog-open` |  | <primary><shift>a, <primary><shift>d, <primary><shift>e, <primary><shift>f, <primary>f, <primary>ampersand, <primary><shift>7, <primary><shift>o, <primary><shift>l, <primary><shift>q, <primary><alt>k, <primary><shift>w, <primary><shift>y, <primary><shift>t, <alt><shift>b, <primary><shift>m, <primary><shift>h, <primary><shift>x | simplified | Some dialogs open from menus, the icon strip, or Ctrl+Shift shortcuts. Most insides are placeholders. |
+| `dialog-open` |  | <primary><shift>a, <primary><shift>d, <primary><shift>e, <primary><shift>f, <primary>f, <primary>ampersand, <primary><shift>7, <primary><shift>o, <primary><shift>l, <primary><shift>q, <primary><alt>k, <primary><shift>w, <primary><shift>y, <primary><shift>t, <alt><shift>b, <primary><shift>m, <primary><shift>h, <primary><shift>x | simplified | Dialogs open from menus, the icon strip, or shortcuts. The dialogs are simplified, not the GTK dialogs. |
 | `dialog-toggle` | Toggle all dialogs | F12 | simplified | F12 hides or shows dialogs. |
 | `document-cleanup` | Clean Up Document |  | not started |
 | `document-close` | Close | <primary>w | not started |
 | `document-close-all` | Close All Documents |  | not started |
 | `document-dialog-templates` | New from Template | <primary><alt>n | not started |
 | `document-import` | Import | <primary>i | not started |
-| `document-new` | New | <primary>n | simplified | New button and File menu. Ctrl+N is not wired. |
-| `document-open` | Open File Dialog | <primary>o | simplified | Open button and File menu. Ctrl+O is not wired. |
+| `document-new` | New | <primary>n | simplified | New button, File menu, and Ctrl+N. |
+| `document-open` | Open File Dialog | <primary>o | simplified | Open button, File menu, and Ctrl+O. |
 | `document-print` | Print | <primary>p | not started |
 | `document-revert` | Revert |  | not started |
-| `document-save` | Save | <primary>s | simplified | Save downloads SVG. Ctrl+S is not wired. |
+| `document-save` | Save | <primary>s | simplified | Save downloads SVG. Ctrl+S is wired. |
 | `document-save-as` | Save As | <primary><shift>s | not started |
 | `document-save-copy` | Save a Copy | <primary><shift><alt>s | not started |
 | `document-save-template` | Save Template |  | not started |
-| `duplicate` | Duplicate | <primary>d | not started |
+| `duplicate` | Duplicate | <primary>d | simplified | Ctrl+D duplicates the selection. |
 | `duplicate-transform` | Duplicate and Transform | <primary><alt>d | not started |
 | `edit-remove-filter` | Remove Filters |  | not started |
 | `element-a-open-link` | Open link |  | not started |
@@ -560,7 +561,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `page-move-forward` |  |  | not started |
 | `page-new` | New Page |  | not started |
 | `page-rotate` | Enter number of 90-degree rotation steps |  | not started |
-| `paste` | Paste | <primary>v, <shift>Insert | not started |
+| `paste` | Paste | <primary>v, <shift>Insert | simplified | Ctrl+V pastes a duplicate. |
 | `paste-height` | Paste Height |  | not started |
 | `paste-height-separately` | Paste Height Separately |  | not started |
 | `paste-in-place` | Paste In Place | <primary><alt>v | not started |
@@ -571,13 +572,13 @@ These are the current Gio action names. Labels come from the action data tables 
 | `paste-style` | Paste Style | <primary><shift>v | not started |
 | `paste-width` | Paste Width |  | not started |
 | `paste-width-separately` | Paste Width Separately |  | not started |
-| `path-break-apart` | Break Apart | <primary><shift>k | not started |
-| `path-combine` | Combine | <primary>k | not started |
+| `path-break-apart` | Break Apart | <primary><shift>k | simplified | Break Apart splits subpaths. |
+| `path-combine` | Combine | <primary>k | simplified | Combine joins selected paths. |
 | `path-cut` | Cut Path | <primary><alt>slash, <primary><alt><shift>slash | not started |
 | `path-difference` | Difference | <primary>minus, <primary><shift>minus, <primary>underscore, <primary><shift>underscore, <primary>KP_Subtract | simplified | Difference button and Path menu. |
 | `path-division` | Division | <primary>slash, <primary><shift>slash, <primary>KP_Divide | not started |
 | `path-effect-parameter-next` | Next path effect parameter | <alt><shift>7 | not started |
-| `path-exclusion` | Exclusion | <primary>asciicircum, <primary><shift>asciicircum | not started |
+| `path-exclusion` | Exclusion | <primary>asciicircum, <primary><shift>asciicircum | simplified | Path menu Exclusion. Shortcut is not wired. |
 | `path-fill-between-paths` | Fill between paths |  | not started |
 | `path-flatten` |  | <shift>f | not started |
 | `path-fracture` | Fracture | <shift><alt>f | not started |
@@ -611,7 +612,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `remove-path-effect` | Remove Path Effect |  | not started |
 | `reverse-auto-start-markers` |  |  | not started |
 | `save-preferences` | Save preferences |  | not started |
-| `select-all` | Select All Objects | <primary>a | not started |
+| `select-all` | Select All Objects | <primary>a | simplified | Ctrl+A selects objects in the current layer. |
 | `select-all-layers` | Select All in All Layers | <primary><alt>a | not started |
 | `select-clear` | Clear Selection |  | not started |
 | `select-invert` | Invert Selection | exclam, <shift>exclam | not started |
@@ -625,7 +626,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `select-same-stroke-color` | Stroke Color |  | not started |
 | `select-same-stroke-style` | Stroke Style |  | not started |
 | `selection-bottom` | Lower to Bottom | End, KP_End | simplified | To back button. End key is not wired. |
-| `selection-group` |  | <primary>g, <primary><shift>u | not started |
+| `selection-group` |  | <primary>g, <primary><shift>u | simplified | Ctrl+G groups. |
 | `selection-group-enter` | Enter Group |  | not started |
 | `selection-group-exit` | Exit Group |  | not started |
 | `selection-hide` | Hide selection |  | not started |
@@ -640,7 +641,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `selection-stack-down` | Move down the Stack |  | not started |
 | `selection-stack-up` | Move up the Stack |  | not started |
 | `selection-top` | Raise to Top | Home, KP_Home | simplified | To front button. Home key is not wired. |
-| `selection-ungroup` | Ungroup | <primary><shift>g, <primary>u | not started |
+| `selection-ungroup` | Ungroup | <primary><shift>g, <primary>u | simplified | Ctrl+Shift+G ungroups. |
 | `selection-ungroup-pop` | Pop Selected Objects out of Group |  | not started |
 | `selection-unhide` | Unhide selection |  | not started |
 | `selection-unhide-below` | Unhide descendents |  | not started |
@@ -713,10 +714,10 @@ Action count: 349.
 | <shift>g | `tool.pen.to-guides` | not started |
 | <alt>x, <alt>X | `tool.all.focus-first-widget` | not started |
 | <Shift>v | `app.inkscape-version` | not started |
-| <primary><shift>a | `win.dialog-open('AlignDistribute')` | simplified | Opens the placeholder Align and Distribute window. |
+| <primary><shift>a | `win.dialog-open('AlignDistribute')` | simplified | Opens the simplified Align and Distribute dialog. |
 |  | `win.dialog-open('Clonetiler')` | not started |
-| <primary><shift>d | `win.dialog-open('DocumentProperties')` | simplified | Opens the placeholder Document Properties window. |
-| <primary><shift>e | `win.dialog-open('Export')` | simplified | Opens the placeholder Export window. |
+| <primary><shift>d | `win.dialog-open('DocumentProperties')` | simplified | Opens the simplified Document Properties dialog. |
+| <primary><shift>e | `win.dialog-open('Export')` | simplified | Opens the simplified Export dialog. |
 | <primary><shift>f | `win.dialog-open('FillStroke')` | simplified | Opens the simplified Fill and Stroke dialog. |
 |  | `win.dialog-open('FilterEffects')` | not started |
 | <primary>f | `win.dialog-open('Find')` | not started |
@@ -726,7 +727,7 @@ Action count: 349.
 |  | `win.dialog-open('Memory')` | not started |
 |  | `win.dialog-open('Messages')` | not started |
 |  | `win.dialog-open('ObjectAttributes')` | not started |
-| <primary><shift>o | `win.dialog-open('ObjectProperties')` | simplified | Opens the placeholder Object Properties window. |
+| <primary><shift>o | `win.dialog-open('ObjectProperties')` | simplified | Opens the simplified Object Properties dialog. |
 | <primary><shift>l | `win.dialog-open('Objects')` | simplified | Opens the simplified Layers and Objects dialog. |
 | <primary><shift>p, <Meta>comma | `app.preferences` | not started |
 | <primary><shift>q | `win.dialog-open('Selectors')` | not started |
@@ -734,45 +735,45 @@ Action count: 349.
 |  | `win.dialog-open('SVGFonts')` | not started |
 | <primary><shift>w | `win.dialog-open('Swatches')` | not started |
 | <primary><shift>y | `win.dialog-open('Symbols')` | not started |
-| <primary><shift>t | `win.dialog-open('Text')` | simplified | Opens the placeholder Text and Font window. |
+| <primary><shift>t | `win.dialog-open('Text')` | simplified | Opens the simplified Text and Font dialog. |
 | <alt><shift>b | `win.dialog-open('Trace')` | not started |
-| <primary><shift>m | `win.dialog-open('Transform')` | simplified | Opens the placeholder Transform window. |
+| <primary><shift>m | `win.dialog-open('Transform')` | simplified | Opens the simplified Transform dialog. |
 | <primary><shift>h | `win.dialog-open('UndoHistory')` | not started |
-| <primary><shift>x | `win.dialog-open('XMLEditor')` | simplified | Opens the placeholder XML Editor window. |
+| <primary><shift>x | `win.dialog-open('XMLEditor')` | simplified | Opens the simplified XML Editor dialog. |
 | F12 | `win.dialog-toggle` | simplified | Hides or shows dialogs. |
-| s, F1 | `win.tool-switch('Select')` | not started |
+| s, F1 | `win.tool-switch('Select')` | simplified | S and F1 switch to the simplified Select tool. |
 |  | `win.tool-toggle('Select')` | not started |
-| n, F2 | `win.tool-switch('Node')` | simplified | N switches to the simplified Node tool. F2 is not wired. |
-| x | `win.tool-switch('Booleans')` | not started |
-| r, F4 | `win.tool-switch('Rect')` | simplified | R switches to the simplified Rect tool. F4 is not wired. |
-| e, F5 | `win.tool-switch('Arc')` | simplified | E switches to the simplified Ellipse tool. F5 is not wired. |
-| asterisk, <shift>F9, KP_Multiply | `win.tool-switch('Star')` | not started |
-| <shift>F4 | `win.tool-switch('3DBox')` | not started |
-| i, F9 | `win.tool-switch('Spiral')` | not started |
-| p, F6 | `win.tool-switch('Pencil')` | not started |
-| b, <shift>F6 | `win.tool-switch('Pen')` | simplified | B switches to the simplified Pen tool. Shift+F6 is not wired. |
-| c, <primary>F6 | `win.tool-switch('Calligraphic')` | not started |
-| t, F8 | `win.tool-switch('Text')` | simplified | T switches to the simplified Text tool. F8 is not wired. |
-| g, <primary>F1 | `win.tool-switch('Gradient')` | not started |
+| n, F2 | `win.tool-switch('Node')` | simplified | N and F2 switch to the simplified Node tool. |
+| x | `win.tool-switch('Booleans')` | simplified | X switches to the simplified Boolean tool. |
+| r, F4 | `win.tool-switch('Rect')` | simplified | R and F4 switch to the simplified Rect tool. |
+| e, F5 | `win.tool-switch('Arc')` | simplified | E and F5 switch to the simplified Arc tool. |
+| asterisk, <shift>F9, KP_Multiply | `win.tool-switch('Star')` | simplified | * switches to the simplified Star tool. |
+| <shift>F4 | `win.tool-switch('3DBox')` | simplified | Shift+F4 switches to the simplified 3D Box tool. |
+| i, F9 | `win.tool-switch('Spiral')` | simplified | I and F9 switch to the simplified Spiral tool. |
+| p, F6 | `win.tool-switch('Pencil')` | simplified | P and F6 switch to the simplified Pencil tool. |
+| b, <shift>F6 | `win.tool-switch('Pen')` | simplified | B and Shift+F6 switch to the simplified Pen tool. |
+| c, <primary>F6 | `win.tool-switch('Calligraphic')` | simplified | C switches to the simplified Calligraphic tool. |
+| t, F8 | `win.tool-switch('Text')` | simplified | T and F8 switch to the simplified Text tool. |
+| g, <primary>F1 | `win.tool-switch('Gradient')` | simplified | G switches to the simplified Gradient tool. |
 |  | `win.tool-switch('Mesh')` | not started |
-| d, F7 | `win.tool-switch('Dropper')` | not started |
-| u, <shift>F7 | `win.tool-switch('PaintBucket')` | not started |
-| w, <shift>F2 | `win.tool-switch('Tweak')` | not started |
-| a, <shift>F3 | `win.tool-switch('Spray')` | not started |
-| <shift>e | `win.tool-switch('Eraser')` | not started |
-| o, <primary>F2 | `win.tool-switch('Connector')` | not started |
+| d, F7 | `win.tool-switch('Dropper')` | simplified | D and F7 switch to the simplified Dropper tool. |
+| u, <shift>F7 | `win.tool-switch('PaintBucket')` | simplified | U switches to the simplified Paint Bucket tool. |
+| w, <shift>F2 | `win.tool-switch('Tweak')` | simplified | W switches to the simplified Tweak tool. |
+| a, <shift>F3 | `win.tool-switch('Spray')` | simplified | A switches to the simplified Spray tool. |
+| <shift>e | `win.tool-switch('Eraser')` | simplified | Shift+E switches to the simplified Eraser tool. |
+| o, <primary>F2 | `win.tool-switch('Connector')` | simplified | O switches to the simplified Connector tool. |
 |  | `win.tool-switch('LPETool')` | not started |
-| z, F3 | `win.tool-switch('Zoom')` | not started |
-| m | `win.tool-switch('Measure')` | not started |
+| z, F3 | `win.tool-switch('Zoom')` | simplified | Z and F3 switch to the simplified Zoom tool. |
+| m | `win.tool-switch('Measure')` | simplified | M switches to the simplified Measure tool. |
 |  | `win.tool-switch('Pages')` | not started |
-| percent | `win.snap-global-toggle` | not started |
+| percent | `win.snap-global-toggle` | simplified | % toggles snapping. |
 |  | `win.snap-grid` | not started |
 |  | `win.snap-node-category` | not started |
-| <primary>n | `app.document-new` | not started |
+| <primary>n | `app.document-new` | simplified | Ctrl+N starts a blank drawing. |
 | <primary><alt>n | `app.document-dialog-templates` | not started |
-| <primary>o | `app.document-open` | not started |
+| <primary>o | `app.document-open` | simplified | Ctrl+O opens an SVG file. |
 |  | `win.document-revert` | not started |
-| <primary>s | `win.document-save` | not started |
+| <primary>s | `win.document-save` | simplified | Ctrl+S downloads SVG. |
 | <primary><shift>s | `win.document-save-as` | not started |
 | <primary><shift><alt>s | `win.document-save-copy` | not started |
 | <primary>i | `win.document-import` | not started |
@@ -782,9 +783,9 @@ Action count: 349.
 | <primary>q | `app.quit` | not started |
 | <primary>z | `doc.undo` | simplified | Ctrl+Z undoes. |
 | <primary><shift>z, <primary>y | `doc.redo` | simplified | Ctrl+Shift+Z and Ctrl+Y redo. |
-| <primary>x, <shift>Delete | `app.cut` | not started |
-| <primary>c, <primary>Insert | `app.copy` | not started |
-| <primary>v, <shift>Insert | `win.paste` | not started |
+| <primary>x, <shift>Delete | `app.cut` | simplified | Ctrl+X cuts. Not the full Inkscape clipboard. |
+| <primary>c, <primary>Insert | `app.copy` | simplified | Ctrl+C copies. Not the full Inkscape clipboard. |
+| <primary>v, <shift>Insert | `win.paste` | simplified | Ctrl+V pastes a duplicate. |
 | <primary><shift>v | `app.paste-style` | not started |
 | <primary><alt>v | `win.paste-in-place` | not started |
 |  | `app.paste-size` | not started |
@@ -793,7 +794,7 @@ Action count: 349.
 |  | `app.paste-size-separately` | not started |
 |  | `app.paste-width-separately` | not started |
 |  | `app.paste-height-separately` | not started |
-| <primary>d | `app.duplicate` | not started |
+| <primary>d | `app.duplicate` | simplified | Ctrl+D duplicates. |
 | <primary><alt>d | `app.duplicate-transform` | not started |
 | <alt>d | `app.clone` | not started |
 | <alt><shift>d | `app.clone-unlink` | not started |
@@ -805,7 +806,7 @@ Action count: 349.
 | Delete, KP_Delete, BackSpace | `app.delete` | simplified | Delete and Backspace remove the selection. |
 | <primary><shift>r | `app.page-fit-to-selection` | not started |
 | <Shift>x | `app.swap-fill-and-stroke` | not started |
-| <primary>a | `win.select-all` | not started |
+| <primary>a | `win.select-all` | simplified | Ctrl+A selects objects in the current layer. |
 | <primary><alt>a | `win.select-all-layers` | not started |
 |  | `win.select-same-fill-and-stroke` | not started |
 |  | `win.select-same-fill` | not started |
@@ -813,15 +814,15 @@ Action count: 349.
 | <shift><alt>a | `win.select-same-object-type` | not started |
 | exclam, <shift>exclam | `win.select-invert` | not started |
 | <alt>exclam, <shift><alt>exclam | `win.select-invert-all` | not started |
-| Escape | `win.select-none` | not started |
-| plus, equal, KP_Add | `win.canvas-zoom-in` | not started |
-| minus, underscore, KP_Subtract | `win.canvas-zoom-out` | not started |
+| Escape | `win.select-none` | simplified | Escape clears the selection. |
+| plus, equal, KP_Add | `win.canvas-zoom-in` | simplified | + zooms in. |
+| minus, underscore, KP_Subtract | `win.canvas-zoom-out` | simplified | − zooms out. |
 | 1, KP_1 | `win.canvas-zoom-1-1` | not started |
 | 2, KP_2 | `win.canvas-zoom-1-2` | not started |
 |  | `win.canvas-zoom-2-1` | not started |
 | 3, KP_3 | `win.canvas-zoom-selection` | not started |
 | 4, KP_4 | `win.canvas-zoom-drawing` | not started |
-| 5, KP_5 | `win.canvas-zoom-page` | not started |
+| 5, KP_5 | `win.canvas-zoom-page` | simplified | 5 fits the page. |
 | 6, <primary>e, KP_6 | `win.canvas-zoom-page-width` | not started |
 | 7, KP_7 | `win.canvas-transform-toggle` | not started |
 | <alt>7, <alt>KP_7 | `win.canvas-transform-save` | not started |
@@ -847,7 +848,7 @@ Action count: 349.
 | <alt>6, <alt>KP_6 | `win.canvas-split-mode(2)` | not started |
 | <alt>5, <alt>KP_5 | `win.canvas-color-mode` | not started |
 |  | `win.canvas-color-manage` | not started |
-| <shift>numbersign, numbersign | `doc.show-grids` | not started |
+| <shift>numbersign, numbersign | `doc.show-grids` | simplified | # toggles the page grid. |
 | <shift>bar, bar | `doc.show-all-guides` | not started |
 |  | `doc.lock-all-guides` | not started |
 |  | `win.canvas-commands-bar` | not started |
@@ -891,8 +892,8 @@ Action count: 349.
 |  | `win.layer-unlock-all` | not started |
 |  | `win.layer-lock-toggle` | not started |
 |  | `win.layer-lock-toggle-others` | not started |
-| <primary>g, <primary><shift>u | `app.selection-group` | not started |
-| <primary><shift>g, <primary>u | `app.selection-ungroup` | not started |
+| <primary>g, <primary><shift>u | `app.selection-group` | simplified | Ctrl+G groups. |
+| <primary><shift>g, <primary>u | `app.selection-ungroup` | simplified | Ctrl+Shift+G ungroups. |
 |  | `app.selection-ungroup-pop` | not started |
 |  | `app.selection-lock` | not started |
 |  | `app.unlock-all` | not started |
@@ -1041,9 +1042,9 @@ Notes from source, not from memory:
 
 | Area | Status | Notes |
 |---|---|---|
-| Snapping | not started | Desktop Inkscape snap settings and on-canvas snap |
-| Guides | not started |  |
-| Grids | not started |  |
+| Snapping | simplified | Snap bar can snap to grids, guides, bounding boxes, and the page. Not Inkscape's full snap engine. |
+| Guides | simplified | Drag guides from the rulers. Show, hide, create around the page, and delete. |
+| Grids | simplified | Rectangular page grid with spacing in Document Properties. |
 | SVG output identical to desktop Inkscape | not started | Combined editor writes SVG that desktop Inkscape can open. That is not identity. |
 | Layout matching Inkscape | simplified | Combined editor has menus, toolbox, rulers, dock, floating panels, palette, and status bar. It is not the GTK window. |
 
