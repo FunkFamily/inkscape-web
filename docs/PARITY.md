@@ -44,8 +44,8 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 
 | Tool | Source enum | Status | Notes |
 |---|---|---|---|
-| Select | `TOOLS_SELECT` | simplified | Select, rubber-band, move, scale, and rotate work. Not Inkscape parity. |
-| Node | `TOOLS_NODES` | simplified | Path node and handle dragging works. Node type buttons and multi-path node editing are missing. |
+| Select | `TOOLS_SELECT` | simplified | Click, Shift-click, rubber-band, move, scale, rotate/skew handles, and arrow nudge are in place. A desktop check showed a 10,20 move matching Inkscape `transform-translate`. The full Select tool is not yet one-for-one. |
+| Node | `TOOLS_NODES` | simplified | Node drag, insert, delete, and cusp/smooth/line/curve controls are in place. A desktop check showed Object to Path corners matching the rectangle. Node dragging was not compared with the desktop Node tool. |
 | Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
 | Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
 | Rect | `TOOLS_SHAPES_RECT` | simplified | Drag to draw a rectangle. Not Inkscape parity. |
@@ -80,7 +80,7 @@ Tool count: 26.
 | `FillStroke` | Fill and Stroke | Basic | simplified | Fill, stroke paint, and stroke style tabs change the selection. Not the GTK dialog. |
 | `Objects` | Layers and Objects | Basic | simplified | Layers and objects tree with hide, lock, rename, add, duplicate, and delete. Not the GTK tree. |
 | `AlignDistribute` | Align and Distribute | Basic | simplified | Align and distribute buttons move the selection. Not every Inkscape align option. |
-| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, and Skew tabs change the selection. Matrix tab is missing. |
+| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs apply to the selection. Desktop checks showed move, scale, and 90° rotate bounding boxes matching Inkscape. Not marked parity: skew, matrix, and the full GTK dialog were not shown to match. |
 | `ObjectProperties` | Object Properties | Basic | simplified | Label, hide, and lock can be set. Interactivity fields are missing. |
 | `Export` | Export | Basic | simplified | Export dialog can save SVG or PNG. Batch export and other formats are missing. |
 | `Swatches` | Swatches | Basic | simplified | Swatch grid sets fill or stroke. Not Inkscape swatch palettes. |
@@ -1042,9 +1042,9 @@ Notes from source, not from memory:
 
 | Area | Status | Notes |
 |---|---|---|
-| Snapping | simplified | Snap bar can snap to grids, guides, bounding boxes, and the page. Not Inkscape's full snap engine. |
-| Guides | simplified | Drag guides from the rulers. Show, hide, create around the page, and delete. |
-| Grids | simplified | Rectangular page grid with spacing in Document Properties. |
+| Snapping | simplified | Snap uses a 10 px screen tolerance and can snap to grids, guides, bounding boxes, nodes, and the page. Grid nearest-point math is in place. Not compared with desktop Inkscape snap. |
+| Guides | simplified | Drag guides from the rulers. Horizontal, vertical, and angled guides can be stored in namedview. Not the full desktop guide editor. |
+| Grids | simplified | Rectangular page grid with origin, spacing, and major lines. Not axonometric or the full desktop grid dialog. |
 | SVG output identical to desktop Inkscape | not started | Combined editor writes SVG that desktop Inkscape can open. That is not identity. |
 | Layout matching Inkscape | simplified | Combined editor has menus, toolbox, rulers, dock, floating panels, palette, and status bar. It is not the GTK window. |
 
