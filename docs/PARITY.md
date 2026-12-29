@@ -15,7 +15,7 @@ Status values:
 
 - `not started` — not in the web app yet
 - `simplified` — a stand-in exists, but it is not one-for-one Inkscape
-- `parity` — matches desktop Inkscape. Nothing is in this state yet.
+- `parity` — matches desktop Inkscape. A row is marked parity only after a desktop comparison passes.
 
 ## Current counts
 
@@ -25,9 +25,9 @@ These counts are for this menus-and-shortcuts build, started from the tools-and-
 |---|---:|---:|---:|---:|---:|
 | Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
-| Menu items | 226 | 0 | 226 | 125 | 101 |
-| Actions | 349 | 0 | 349 | 101 | 248 |
-| Shortcuts | 280 | 0 | 280 | 152 | 128 |
+| Menu items | 226 | 14 | 212 | 111 | 101 |
+| Actions | 349 | 14 | 335 | 87 | 248 |
+| Shortcuts | 280 | 14 | 266 | 138 | 128 |
 | Export formats | 33 | 0 | 33 | 3 | 30 |
 
 Honest notes:
@@ -37,7 +37,9 @@ Honest notes:
 - Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - Every Inkscape menu item, action name, and default shortcut row is now listed. Gray menu items are present, but their commands are not implemented yet.
-- Duplicate, Union, and Group were compared with desktop Inkscape 1.2.2. The drawings changed in the same general way, but the SVG output was not identical, so those rows stay simplified.
+- Compared with desktop Inkscape 1.4.4. Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, Raise, Lower, Raise to Top, and Lower to Bottom save the same drawing tree as desktop Inkscape on `web/samples/two-rects.svg`.
+- Division, Cut Path, Flip, and Rotate still do not match desktop Inkscape.
+- The saved file still differs in document chrome such as namedview and XML formatting. The drawing objects, ids, styles, and path data match for the commands marked parity.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
 
 Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & Distribute, Transform, Text & Font, XML Editor, Path Effects/LPEs, Filters, Export, Document Properties, Swatches, Symbols, Preferences. They are included below under the names Inkscape itself uses.
@@ -152,7 +154,7 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit / Paste Options | Paste Width Onto Selection Separately | `app.paste-width-separately` | not started | Listed in the menu. The command is not implemented yet. |
 | Edit / Paste Options | Paste Height Onto Selection Separately | `app.paste-height-separately` | not started | Listed in the menu. The command is not implemented yet. |
 | Edit | Find/Replace... | `win.dialog-open` | simplified | Opens the simplified Find/Replace dialog. |
-| Edit | Duplicate | `app.duplicate` | simplified | Ctrl+D and Edit → Duplicate. |
+| Edit | Duplicate | `app.duplicate` | parity | Duplicate copies the selection in place. The saved drawing matches desktop Inkscape 1.4.4. |
 | Edit / Clone | Create Clone | `app.clone` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Edit / Clone | Create Tiled Clones... | `win.dialog-open` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Edit / Clone | Unlink Clone | `app.clone-unlink` | not started | Listed in the menu. The command is not implemented yet. |
@@ -161,7 +163,7 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Edit / Clone | Select Original | `app.select-original` | not started | Listed in the menu. The command is not implemented yet. |
 | Edit / Clone | Clone original path (LPE) | `app.clone-link-lpe` | not started | Listed in the menu. The command is not implemented yet. |
 | Edit | Make a Bitmap Copy | `app.selection-make-bitmap-copy` | not started | Listed in the menu. The command is not implemented yet. |
-| Edit | Delete | `app.delete` | simplified | Deletes the selection. |
+| Edit | Delete | `app.delete` | parity | Delete removes the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | Edit | Select All | `win.select-all` | simplified | Ctrl+A selects objects in the current layer. |
 | Edit | Select All in All Layers | `win.select-all-layers` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Edit / Select Same | Fill and Stroke | `win.select-same-fill-and-stroke` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
@@ -252,8 +254,8 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Object | Object Properties... | `win.dialog-open` | simplified | Opens Object Properties. |
 | Object | Symbols... | `win.dialog-open` | simplified | Opens Symbols. |
 | Object | Selectors and CSS... | `win.dialog-open` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
-| Object | Group | `app.selection-group` | simplified | Ctrl+G groups the selection. |
-| Object | Ungroup | `app.selection-ungroup` | simplified | Ctrl+Shift+G ungroups. |
+| Object | Group | `app.selection-group` | parity | Group wraps the selection. The saved drawing matches desktop Inkscape 1.4.4. |
+| Object | Ungroup | `app.selection-ungroup` | parity | Ungroup releases the group. The saved drawing matches desktop Inkscape 1.4.4. |
 | Object | Pop Selected Objects out of Group | `app.selection-ungroup-pop` | not started | Listed in the menu. The command is not implemented yet. |
 | Object / Clip | Set Clip | `app.object-set-clip` | not started | Listed in the menu. The command is not implemented yet. |
 | Object / Clip | Set Inverse Clip (LPE) | `app.object-set-inverse-clip` | not started | Listed in the menu. The command is not implemented yet. |
@@ -266,10 +268,10 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Object / Pattern | Pattern to Objects | `app.pattern-to-object` | not started | Listed in the menu. The command is not implemented yet. |
 | Object | Objects to Marker | `app.object-to-marker` | not started | Listed in the menu. The command is not implemented yet. |
 | Object | Objects to Guides | `app.object-to-guides` | not started | Listed in the menu. The command is not implemented yet. |
-| Object | Raise to Top | `app.selection-top` | simplified | To front / Raise to Front. |
-| Object | Raise | `app.selection-raise` | simplified | Raise button and Object menu. |
-| Object | Lower | `app.selection-lower` | simplified | Lower button and Object menu. |
-| Object | Lower to Bottom | `app.selection-bottom` | simplified | To back / Lower to Back. |
+| Object | Raise to Top | `app.selection-top` | parity | Raise to Top moves the selection to the top. The saved drawing matches desktop Inkscape 1.4.4. |
+| Object | Raise | `app.selection-raise` | parity | Raise moves the selection up one step. The saved drawing matches desktop Inkscape 1.4.4. |
+| Object | Lower | `app.selection-lower` | parity | Lower moves the selection down one step. The saved drawing matches desktop Inkscape 1.4.4. |
+| Object | Lower to Bottom | `app.selection-bottom` | parity | Lower to Bottom moves the selection to the bottom. The saved drawing matches desktop Inkscape 1.4.4. |
 | Object | Rotate 90° CW | `app.object-rotate-90-cw` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Object | Rotate 90° CCW | `app.object-rotate-90-ccw` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Object | Flip Horizontal | `app.object-flip-horizontal` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
@@ -278,16 +280,16 @@ Top-level menus in `share/ui/menus.ui`: File, Edit, View, Layer, Object, Path, T
 | Object | Unlock All | `app.unlock-all` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
 | Object | Transform... | `win.dialog-open` | simplified | Opens Transform with Move, Scale, Rotate, and Skew. |
 | Object | Align and Distribute... | `win.dialog-open` | simplified | Opens Align and Distribute with working buttons. |
-| Path | Object to Path | `app.object-to-path` | simplified | To path / Convert to Path. |
+| Path | Object to Path | `app.object-to-path` | parity | Object to Path converts the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | Path | Stroke to Path | `app.object-stroke-to-path` | not started | Listed in the menu. The command is not implemented yet. |
 | Path | Trace Bitmap... | `win.dialog-open` | simplified | Listed in the menu. Uses the existing simplified command. Not desktop parity. |
-| Path | Union | `app.path-union` | simplified | Union uses Inkscape livarot booleans, with a simplified UI. |
-| Path | Difference | `app.path-difference` | simplified | Difference uses Inkscape livarot booleans, with a simplified UI. |
-| Path | Intersection | `app.path-intersection` | simplified | Intersection uses Inkscape livarot booleans, with a simplified UI. |
-| Path | Exclusion | `app.path-exclusion` | simplified | Path → Exclusion uses livarot. |
+| Path | Union | `app.path-union` | parity | Union keeps the bottom object id and style. The saved drawing matches desktop Inkscape 1.4.4. |
+| Path | Difference | `app.path-difference` | parity | Difference subtracts the top object from the bottom object. The saved drawing matches desktop Inkscape 1.4.4. |
+| Path | Intersection | `app.path-intersection` | parity | Intersection keeps the overlap. The saved drawing matches desktop Inkscape 1.4.4. |
+| Path | Exclusion | `app.path-exclusion` | parity | Exclusion keeps the non-overlapping parts. The saved drawing matches desktop Inkscape 1.4.4. |
 | Path | Division | `app.path-division` | simplified | Path → Division uses livarot slice. |
 | Path | Cut Path | `app.path-cut` | simplified | Path → Cut Path uses livarot cut. |
-| Path | Combine | `app.path-combine` | simplified | Combine joins selected paths. |
+| Path | Combine | `app.path-combine` | parity | Combine joins the selected paths. The saved drawing matches desktop Inkscape 1.4.4. |
 | Path | Break Apart | `app.path-break-apart` | simplified | Break Apart splits subpaths. |
 | Path | Split Path | `app.path-split` | not started | Listed in the menu. The command is not implemented yet. |
 | Path | Fracture | `app.path-fracture` | not started | Listed in the menu. The command is not implemented yet. |
@@ -400,7 +402,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `create-guides-around-page` |  |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `cut` | Cut | <primary>x, <shift>Delete | simplified | Ctrl+X cuts. Not the full Inkscape clipboard. |
 | `debug-info` | Debug Info |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `delete` | Delete | Delete, KP_Delete, BackSpace | simplified | Delete and Backspace remove the selection. |
+| `delete` | Delete | Delete, KP_Delete, BackSpace | parity | Delete removes the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | `delete-all-guides` |  |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `delete-selection` | Delete Items |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `dialog-open` |  | <primary><shift>a, <primary><shift>d, <primary><shift>e, <primary><shift>f, <primary>f, <primary>ampersand, <primary><shift>7, <primary><shift>o, <primary><shift>l, <primary><shift>q, <primary><alt>k, <primary><shift>w, <primary><shift>y, <primary><shift>t, <alt><shift>b, <primary><shift>m, <primary><shift>h, <primary><shift>x | simplified | Dialogs open from menus, the icon strip, or shortcuts. The dialogs are simplified, not the GTK dialogs. |
@@ -418,7 +420,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `document-save-as` | Save As | <primary><shift>s | not started | Listed in the action catalog. The command is not implemented yet. |
 | `document-save-copy` | Save a Copy | <primary><shift><alt>s | not started | Listed in the action catalog. The command is not implemented yet. |
 | `document-save-template` | Save Template |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `duplicate` | Duplicate | <primary>d | simplified | Ctrl+D duplicates the selection. |
+| `duplicate` | Duplicate | <primary>d | parity | Duplicate copies the selection in place. The saved drawing matches desktop Inkscape 1.4.4. |
 | `duplicate-transform` | Duplicate and Transform | <primary><alt>d | not started | Listed in the action catalog. The command is not implemented yet. |
 | `edit-remove-filter` | Remove Filters |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `element-a-open-link` | Open link |  | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -552,7 +554,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `object-stroke-to-path` | Stroke to Path | <primary><alt>c | not started | Listed in the action catalog. The command is not implemented yet. |
 | `object-to-guides` | Objects to Guides | <shift>g | not started | Listed in the action catalog. The command is not implemented yet. |
 | `object-to-marker` | Objects to Marker |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `object-to-path` | Object to Path | <primary><shift>c | simplified | To path button. Ctrl+Shift+C is not wired. |
+| `object-to-path` | Object to Path | <primary><shift>c | parity | Object to Path converts the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | `object-to-pattern` | Objects to Pattern | <alt>i | not started | Listed in the action catalog. The command is not implemented yet. |
 | `object-trace` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `object-unlink-clones` | Unlink Clones |  | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -575,18 +577,18 @@ These are the current Gio action names. Labels come from the action data tables 
 | `paste-width` | Paste Width |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `paste-width-separately` | Paste Width Separately |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-break-apart` | Break Apart | <primary><shift>k | simplified | Break Apart splits subpaths. |
-| `path-combine` | Combine | <primary>k | simplified | Combine joins selected paths. |
+| `path-combine` | Combine | <primary>k | parity | Combine joins the selected paths. The saved drawing matches desktop Inkscape 1.4.4. |
 | `path-cut` | Cut Path | <primary><alt>slash, <primary><alt><shift>slash | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
-| `path-difference` | Difference | <primary>minus, <primary><shift>minus, <primary>underscore, <primary><shift>underscore, <primary>KP_Subtract | simplified | Difference button and Path menu. |
+| `path-difference` | Difference | <primary>minus, <primary><shift>minus, <primary>underscore, <primary><shift>underscore, <primary>KP_Subtract | parity | Difference subtracts the top object from the bottom object. The saved drawing matches desktop Inkscape 1.4.4. |
 | `path-division` | Division | <primary>slash, <primary><shift>slash, <primary>KP_Divide | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `path-effect-parameter-next` | Next path effect parameter | <alt><shift>7 | not started | Listed in the action catalog. The command is not implemented yet. |
-| `path-exclusion` | Exclusion | <primary>asciicircum, <primary><shift>asciicircum | simplified | Path menu Exclusion. Shortcut is not wired. |
+| `path-exclusion` | Exclusion | <primary>asciicircum, <primary><shift>asciicircum | parity | Exclusion keeps the non-overlapping parts. The saved drawing matches desktop Inkscape 1.4.4. |
 | `path-fill-between-paths` | Fill between paths |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-flatten` |  | <shift>f | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-fracture` | Fracture | <shift><alt>f | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-inset` | Inset | <primary>parenleft, <primary><shift>parenleft, <primary>9, <primary><shift>9 | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-inset-screen` | Inset Screen | <alt>parenleft, <primary><alt>parenleft | not started | Listed in the action catalog. The command is not implemented yet. |
-| `path-intersection` | Intersection | <primary>asterisk, <primary><shift>asterisk, <primary>KP_Multiply | simplified | Intersection button and Path menu. |
+| `path-intersection` | Intersection | <primary>asterisk, <primary><shift>asterisk, <primary>KP_Multiply | parity | Intersection keeps the overlap. The saved drawing matches desktop Inkscape 1.4.4. |
 | `path-offset` | Offset | <primary>parenright, <primary><shift>parenright, <primary>0, <primary><shift>0 | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-offset-dynamic` | Dynamic Offset | <primary>j | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-offset-linked` | Linked Offset | <primary><alt>j | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -594,7 +596,7 @@ These are the current Gio action names. Labels come from the action data tables 
 | `path-reverse` | Reverse |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-simplify` | Simplify | <primary>l | not started | Listed in the action catalog. The command is not implemented yet. |
 | `path-split` | Split Apart | <primary><shift><alt>k | not started | Listed in the action catalog. The command is not implemented yet. |
-| `path-union` | Union | <primary>plus, <primary><shift>plus, <primary>KP_Add | simplified | Union button and Path menu. |
+| `path-union` | Union | <primary>plus, <primary><shift>plus, <primary>KP_Add | parity | Union keeps the bottom object id and style. The saved drawing matches desktop Inkscape 1.4.4. |
 | `pattern-to-object` | Pattern to Objects | <alt><shift>i | not started | Listed in the action catalog. The command is not implemented yet. |
 | `preferences` | Open Preferences | <primary><shift>p, <Meta>comma | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `prune-inkscape-namespaces` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -627,23 +629,23 @@ These are the current Gio action names. Labels come from the action data tables 
 | `select-same-object-type` | Object Type | <shift><alt>a | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `select-same-stroke-color` | Stroke Color |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `select-same-stroke-style` | Stroke Style |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
-| `selection-bottom` | Lower to Bottom | End, KP_End | simplified | To back button. End key is not wired. |
-| `selection-group` |  | <primary>g, <primary><shift>u | simplified | Ctrl+G groups. |
+| `selection-bottom` | Lower to Bottom | End, KP_End | parity | Lower to Bottom moves the selection to the bottom. The saved drawing matches desktop Inkscape 1.4.4. |
+| `selection-group` |  | <primary>g, <primary><shift>u | parity | Group wraps the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | `selection-group-enter` | Enter Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-group-exit` | Exit Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-hide` | Hide selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `selection-link` |  |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-lock` | Lock selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
-| `selection-lower` | Lower | Page_Down, KP_Page_Down | simplified | Lower button. Page Down is not wired. |
+| `selection-lower` | Lower | Page_Down, KP_Page_Down | parity | Lower moves the selection down one step. The saved drawing matches desktop Inkscape 1.4.4. |
 | `selection-make-bitmap-copy` | Make a Bitmap Copy | <alt>b | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-move-to-layer` | Move Selection to Layer... |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-move-to-layer-above` | Move Selection to Layer Above | <shift>Page_Up, <shift>KP_Page_Up | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `selection-move-to-layer-below` | Move Selection to Layer Below | <shift>Page_Down, <shift>KP_Page_Down | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
-| `selection-raise` | Raise | Page_Up, KP_Page_Up | simplified | Raise button. Page Up is not wired. |
+| `selection-raise` | Raise | Page_Up, KP_Page_Up | parity | Raise moves the selection up one step. The saved drawing matches desktop Inkscape 1.4.4. |
 | `selection-stack-down` | Move down the Stack |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-stack-up` | Move up the Stack |  | not started | Listed in the action catalog. The command is not implemented yet. |
-| `selection-top` | Raise to Top | Home, KP_Home | simplified | To front button. Home key is not wired. |
-| `selection-ungroup` | Ungroup | <primary><shift>g, <primary>u | simplified | Ctrl+Shift+G ungroups. |
+| `selection-top` | Raise to Top | Home, KP_Home | parity | Raise to Top moves the selection to the top. The saved drawing matches desktop Inkscape 1.4.4. |
+| `selection-ungroup` | Ungroup | <primary><shift>g, <primary>u | parity | Ungroup releases the group. The saved drawing matches desktop Inkscape 1.4.4. |
 | `selection-ungroup-pop` | Pop Selected Objects out of Group |  | not started | Listed in the action catalog. The command is not implemented yet. |
 | `selection-unhide` | Unhide selection |  | simplified | Listed in the action catalog. Uses the existing simplified command. Not desktop parity. |
 | `selection-unhide-below` | Unhide descendents |  | not started | Listed in the action catalog. The command is not implemented yet. |
@@ -796,7 +798,7 @@ Action count: 349.
 |  | `app.paste-size-separately` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `app.paste-width-separately` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `app.paste-height-separately` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
-| <primary>d | `app.duplicate` | simplified | Ctrl+D duplicates. |
+| <primary>d | `app.duplicate` | parity | Duplicate copies the selection in place. The saved drawing matches desktop Inkscape 1.4.4. |
 | <primary><alt>d | `app.duplicate-transform` | not started | Shortcut is bound. The command is not implemented yet. |
 | <alt>d | `app.clone` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 | <alt><shift>d | `app.clone-unlink` | not started | Shortcut is bound. The command is not implemented yet. |
@@ -805,7 +807,7 @@ Action count: 349.
 |  | `app.clone-link-lpe` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 | <shift>d | `app.select-original` | not started | Shortcut is bound. The command is not implemented yet. |
 | <alt>b | `app.selection-make-bitmap-copy` | not started | Shortcut is bound. The command is not implemented yet. |
-| Delete, KP_Delete, BackSpace | `app.delete` | simplified | Delete and Backspace remove the selection. |
+| Delete, KP_Delete, BackSpace | `app.delete` | parity | Delete removes the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | <primary><shift>r | `app.page-fit-to-selection` | not started | Shortcut is bound. The command is not implemented yet. |
 | <Shift>x | `app.swap-fill-and-stroke` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 | <primary>a | `win.select-all` | simplified | Ctrl+A selects objects in the current layer. |
@@ -894,8 +896,8 @@ Action count: 349.
 |  | `win.layer-unlock-all` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `win.layer-lock-toggle` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
 |  | `win.layer-lock-toggle-others` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
-| <primary>g, <primary><shift>u | `app.selection-group` | simplified | Ctrl+G groups. |
-| <primary><shift>g, <primary>u | `app.selection-ungroup` | simplified | Ctrl+Shift+G ungroups. |
+| <primary>g, <primary><shift>u | `app.selection-group` | parity | Group wraps the selection. The saved drawing matches desktop Inkscape 1.4.4. |
+| <primary><shift>g, <primary>u | `app.selection-ungroup` | parity | Ungroup releases the group. The saved drawing matches desktop Inkscape 1.4.4. |
 |  | `app.selection-ungroup-pop` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 |  | `app.selection-lock` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
 |  | `app.unlock-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
@@ -911,10 +913,10 @@ Action count: 349.
 | <alt><shift>i | `app.pattern-to-object` | not started | Shortcut is bound. The command is not implemented yet. |
 |  | `app.object-to-marker` | not started | This Inkscape shortcut row has no default key. The command is not implemented yet. |
 | <shift>g | `app.object-to-guides` | not started | Shortcut is bound. The command is not implemented yet. |
-| Home, KP_Home | `app.selection-top` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| Page_Up, KP_Page_Up | `app.selection-raise` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| Page_Down, KP_Page_Down | `app.selection-lower` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| End, KP_End | `app.selection-bottom` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
+| Home, KP_Home | `app.selection-top` | parity | Raise to Top moves the selection to the top. The saved drawing matches desktop Inkscape 1.4.4. |
+| Page_Up, KP_Page_Up | `app.selection-raise` | parity | Raise moves the selection up one step. The saved drawing matches desktop Inkscape 1.4.4. |
+| Page_Down, KP_Page_Down | `app.selection-lower` | parity | Lower moves the selection down one step. The saved drawing matches desktop Inkscape 1.4.4. |
+| End, KP_End | `app.selection-bottom` | parity | Lower to Bottom moves the selection to the bottom. The saved drawing matches desktop Inkscape 1.4.4. |
 | h | `app.object-flip-horizontal` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 | v | `app.object-flip-vertical` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 | <primary><alt>1, <primary><alt>KP_1 | `app.object-align('vcenter pref')` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
@@ -942,15 +944,15 @@ Action count: 349.
 | <alt>bracketleft | `win.transform-rotate-screen(-1.0)` | not started | Shortcut is bound. The command is not implemented yet. |
 |  | `win.unhide-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
 |  | `win.unlock-all` | simplified | This Inkscape shortcut row has no default key. Uses the existing simplified command. Not desktop parity. |
-| <primary><shift>c | `app.object-to-path` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
+| <primary><shift>c | `app.object-to-path` | parity | Object to Path converts the selection. The saved drawing matches desktop Inkscape 1.4.4. |
 | <primary><alt>c | `app.object-stroke-to-path` | not started | Shortcut is bound. The command is not implemented yet. |
-| <primary>plus, <primary><shift>plus, <primary>KP_Add | `app.path-union` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| <primary>minus, <primary><shift>minus, <primary>underscore, <primary><shift>underscore, <primary>KP_Subtract | `app.path-difference` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| <primary>asterisk, <primary><shift>asterisk, <primary>KP_Multiply | `app.path-intersection` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| <primary>asciicircum, <primary><shift>asciicircum | `app.path-exclusion` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
+| <primary>plus, <primary><shift>plus, <primary>KP_Add | `app.path-union` | parity | Union keeps the bottom object id and style. The saved drawing matches desktop Inkscape 1.4.4. |
+| <primary>minus, <primary><shift>minus, <primary>underscore, <primary><shift>underscore, <primary>KP_Subtract | `app.path-difference` | parity | Difference subtracts the top object from the bottom object. The saved drawing matches desktop Inkscape 1.4.4. |
+| <primary>asterisk, <primary><shift>asterisk, <primary>KP_Multiply | `app.path-intersection` | parity | Intersection keeps the overlap. The saved drawing matches desktop Inkscape 1.4.4. |
+| <primary>asciicircum, <primary><shift>asciicircum | `app.path-exclusion` | parity | Exclusion keeps the non-overlapping parts. The saved drawing matches desktop Inkscape 1.4.4. |
 | <primary>slash, <primary><shift>slash, <primary>KP_Divide | `app.path-division` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 | <primary><alt>slash, <primary><alt><shift>slash | `app.path-cut` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
-| <primary>k | `app.path-combine` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
+| <primary>k | `app.path-combine` | parity | Combine joins the selected paths. The saved drawing matches desktop Inkscape 1.4.4. |
 | <primary><shift>k | `app.path-break-apart` | simplified | Shortcut is bound. Uses the existing simplified command. Not desktop parity. |
 | <primary><shift><alt>k | `app.path-split` | not started | Shortcut is bound. The command is not implemented yet. |
 | <shift><alt>f | `app.path-fracture` | not started | Shortcut is bound. The command is not implemented yet. |

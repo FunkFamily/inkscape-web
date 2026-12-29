@@ -268,6 +268,9 @@ def main() -> None:
         env["CDP_PORT"] = str(CDP_PORT)
         env["TEST_URL"] = f"{BASE}/?reset=1"
         subprocess.check_call(["node", str(ROOT / "tests" / "chrome-desktop-compare.mjs")], env=env)
+        env["OUT_DIR"] = "/tmp/ink-parity"
+        subprocess.check_call(["node", str(ROOT / "tests" / "chrome-command-svg.mjs")], env=env)
+        subprocess.check_call([sys.executable, str(ROOT / "tests" / "test_command_svg_parity.py")])
         test_desktop_inkscape()
     finally:
         if server:

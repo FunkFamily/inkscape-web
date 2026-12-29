@@ -328,7 +328,7 @@
     "select-all": async () => run("selectAll"),
     "select-all-layers": async () => run("selectAllLayers"),
     "select-invert": async () => run("invertSelection"),
-    "select-invert-all": async () => run("invertSelection"),
+    "select-invert-all": async () => run("invertSelectionAll"),
     "select-none": async () => call("clearSelection"),
     "select-clear": async () => call("clearSelection"),
     "select-same-fill": async () => selectSame("fill"),

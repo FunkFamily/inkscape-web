@@ -59,7 +59,8 @@ A sample file is in `web/samples/two-rects.svg`. Use **Open** to load it.
 - Mouse wheel zooms. Hold Space and drag to pan.
 - Tool keys match Inkscape where this build can: **S** Select, **R** Rectangle, **E** Ellipse, **B** Pen, **P** Pencil, **T** Text, **Z** Zoom.
 - The node tool lets you drag path points.
-- **Undo** is Ctrl+Z. **Duplicate** is Ctrl+D. **Group** is Ctrl+G.
+- **Undo** is Ctrl+Z. **Duplicate** is Ctrl+D. **Group** is Ctrl+G. **Union** is Ctrl++.
+- Duplicate, Group, Ungroup, Union, Difference, Intersection, Exclusion, Combine, Object to Path, Delete, and the Raise/Lower commands were compared with desktop Inkscape 1.4.4. On the sample drawing, the saved objects match.
 - The menus now list every Inkscape menu item, including submenus such as **Edit → Paste Options** and **View → Zoom**. Gray items are listed, but that command is not ready yet.
 - Press **?** to open the command palette and search for an action.
 - Drag a dialog tab off the right dock to float it. Drag the floating window back onto the dock to attach it.
@@ -93,6 +94,7 @@ To check the menu and shortcut lists:
 
 ```bash
 python3 tests/test_menus_shortcuts.py
+python3 tests/test_command_svg_parity.py
 ```
 
 ## License
