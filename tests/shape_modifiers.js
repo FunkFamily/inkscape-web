@@ -1,4 +1,6 @@
-/* Modifier checks against Inkscape snap_rectangular_box and star/spiral angle snap. */
+/* Web helper self-check only. This does not compare the browser tool with desktop Inkscape.
+   Parity requires the shape the browser tool actually draws, including drag, Ctrl, Shift,
+   on-canvas handles, and toolbar controls, against Inkscape 1.5-dev (5ebced1). */
 const G = require("../web/js/tools/shape-geom.js");
 
 function assert(cond, msg) {

@@ -24,7 +24,7 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 
 | Area | Total | Match desktop Inkscape | Do not match | Of the misses: simplified | Of the misses: not started |
 |---|---:|---:|---:|---:|---:|
-| Tools | 26 | 5 | 21 | 21 | 0 |
+| Tools | 26 | 0 | 26 | 26 | 0 |
 | Dialogs | 29 | 0 | 29 | 29 | 0 |
 | Menu items | 226 | 0 | 226 | 50 | 176 |
 | Actions | 349 | 0 | 349 | 32 | 317 |
@@ -33,9 +33,10 @@ These counts are for this tools-and-dialogs build, started from the combined GPU
 
 Honest notes:
 
-- Rectangle, ellipse, star, spiral, and 3D box match desktop Inkscape 1.5-dev for the saved shape geometry. The other 21 tools still do useful work, but they are not one-for-one copies. Polygon is part of the Star tool, as in Inkscape.
+- All 26 Inkscape tools are on the toolbox and do useful work. None of them match desktop Inkscape one-for-one. Polygon is part of the Star tool, as in Inkscape.
+- Rectangle, ellipse, star, spiral, and 3D box stay `simplified`. A row may be marked `parity` only after a check compares the shape the browser tool actually draws with desktop Inkscape 1.5-dev (`5ebced1`, 2026-11-26). That check must cover drag, Ctrl, Shift, the on-canvas handles, and the toolbar controls that change the shape. One saved sample is not enough. `tests/shape_parity.py` can pass without proving the browser tool matches: if the saved file has no path data, it compares Inkscape's own Object to Path of the original shape with Inkscape's Object to Path of the saved file. `tests/shape_modifiers.js` only checks the web helper against itself, not against desktop Inkscape.
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
-- Snapping, guides, and a page grid work. They are not Inkscape's full snap engine.
+- Snapping, guides, and grids are closer to Inkscape 1.5-dev, including a 10 px tolerance, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
 - SVG save and browser PNG export exist. They are not identity Cairo/Inkscape export. PDF and the other formats are not in this editor.
 
@@ -45,15 +46,15 @@ Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & D
 
 | Tool | Source enum | Status | Notes |
 |---|---|---|---|
-| Select | `TOOLS_SELECT` | simplified | Select, rubber-band, move, scale, and rotate work. Not Inkscape parity. |
-| Node | `TOOLS_NODES` | simplified | Path node and handle dragging works. Node type buttons and multi-path node editing are missing. |
+| Select | `TOOLS_SELECT` | simplified | Click, Shift-add, enclosed and touch rubber-band, drag-move, 2 px nudge, second-click rotate handles, toolbar width, 90° rotate, flip, Tab cycle, and 2× scale were checked against Inkscape 1.5-dev. Still missing desktop pieces such as Alt-scroll cycling, full group enter/exit, and the GTK Select toolbar. |
+| Node | `TOOLS_NODES` | simplified | Node click, drag, insert, delete, join, break, reverse, and Object to Path were checked in the browser. Desktop Node GUI editing, LPE nodes, clip/mask editing, and sculpting are still not one-for-one. |
 | Booleans | `TOOLS_BOOLEANS` | simplified | Interactive Boolean tool runs union on a second click. Not the full Inkscape Boolean tool. |
 | Marker | `TOOLS_MARKER` | simplified | Clicking a shape can attach a simple arrow marker. Not Inkscape marker editing. |
-| Rect | `TOOLS_SHAPES_RECT` | parity | Rectangle and rounded-rectangle paths match Inkscape 1.5-dev. Ctrl snaps ratio, Shift draws from the start point. |
-| Arc | `TOOLS_SHAPES_ARC` | parity | Ellipse, slice, chord, and open-arc paths match Inkscape 1.5-dev. |
-| Star | `TOOLS_SHAPES_STAR` | parity | Star, rounded star, randomized star, and polygon paths match Inkscape 1.5-dev. |
-| 3DBox | `TOOLS_SHAPES_3DBOX` | parity | Perspective box faces match Inkscape 1.5-dev. |
-| Spiral | `TOOLS_SHAPES_SPIRAL` | parity | Spiral path matches Inkscape 1.5-dev. |
+| Rect | `TOOLS_SHAPES_RECT` | simplified | Drag, Ctrl, Shift, corner handles, and toolbar controls exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| Arc | `TOOLS_SHAPES_ARC` | simplified | Ellipse, slice, chord, and arc drawing exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| Star | `TOOLS_SHAPES_STAR` | simplified | Star and polygon drawing, handles, and toolbar controls exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| 3DBox | `TOOLS_SHAPES_3DBOX` | simplified | Perspective box drawing and corner handles exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
+| Spiral | `TOOLS_SHAPES_SPIRAL` | simplified | Spiral drawing, handles, and toolbar controls exist. Not counted as parity until a check compares the shape the browser tool draws with desktop Inkscape 1.5-dev. |
 | Pencil | `TOOLS_FREEHAND_PENCIL` | simplified | Freehand drag with smoothing. Not Inkscape pencil modes. |
 | Pen | `TOOLS_FREEHAND_PEN` | simplified | Click and drag Bézier pen. Not every Inkscape pen mode. |
 | Calligraphic | `TOOLS_CALLIGRAPHIC` | simplified | Drag to draw a width-and-angle stroke. Not Inkscape calligraphy. |
@@ -81,7 +82,7 @@ Tool count: 26.
 | `FillStroke` | Fill and Stroke | Basic | simplified | Fill, stroke paint, and stroke style tabs change the selection. Not the GTK dialog. |
 | `Objects` | Layers and Objects | Basic | simplified | Layers and objects tree with hide, lock, rename, add, duplicate, and delete. Not the GTK tree. |
 | `AlignDistribute` | Align and Distribute | Basic | simplified | Align and distribute buttons move the selection. Not every Inkscape align option. |
-| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, and Skew tabs change the selection. Matrix tab is missing. |
+| `Transform` | Transform | Basic | simplified | Move, Scale, Rotate, Skew, and Matrix tabs apply to the selection. Desktop checks showed move, scale, and 90° rotate bounding boxes matching Inkscape. Not marked parity: skew, matrix, and the full GTK dialog were not shown to match. |
 | `ObjectProperties` | Object Properties | Basic | simplified | Label, hide, and lock can be set. Interactivity fields are missing. |
 | `Export` | Export | Basic | simplified | Export dialog can save SVG or PNG. Batch export and other formats are missing. |
 | `Swatches` | Swatches | Basic | simplified | Swatch grid sets fill or stroke. Not Inkscape swatch palettes. |
@@ -1043,9 +1044,9 @@ Notes from source, not from memory:
 
 | Area | Status | Notes |
 |---|---|---|
-| Snapping | simplified | Snap bar can snap to grids, guides, bounding boxes, and the page. Not Inkscape's full snap engine. |
-| Guides | simplified | Drag guides from the rulers. Show, hide, create around the page, and delete. |
-| Grids | simplified | Rectangular page grid with spacing in Document Properties. |
+| Snapping | simplified | Snap uses a 10 px screen tolerance. Grid, guide, page-corner, global-off, and outside-tolerance checks passed. Alignment, distribution, perpendicular, tangential, mask, and clip snap are still missing. |
+| Guides | simplified | Guides drag from the rulers, persist in namedview, and can be edited. The full desktop guide dialog and guide-drag snapping are not complete. |
+| Grids | simplified | Rectangular and axonometric grids draw, and origin plus spacing persist in namedview. The full desktop Document Properties grid page is not one-for-one. |
 | SVG output identical to desktop Inkscape | not started | Combined editor writes SVG that desktop Inkscape can open. That is not identity. |
 | Layout matching Inkscape | simplified | Combined editor has menus, toolbox, rulers, dock, floating panels, palette, and status bar. It is not the GTK window. |
 

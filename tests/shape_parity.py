@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Compare web shape geometry with desktop Inkscape.
+"""Geometry helper for saved shape SVG. This is not a browser-tool parity check.
 
-A shape matches when Inkscape can open the generated SVG and the path
-Inkscape writes after Object to Path agrees with the web path.
+A pass here does not prove the browser rectangle, ellipse, star, spiral, or
+3D box tool matches desktop Inkscape. If the saved file has no path data,
+this script compares Inkscape's own Object to Path of the original shape
+with Inkscape's Object to Path of the saved file. Parity requires comparing
+the shape the browser tool actually draws, including drag, Ctrl, Shift,
+on-canvas handles, and toolbar controls, against Inkscape 1.5-dev (5ebced1).
+One saved sample is not enough.
 """
 from __future__ import annotations
 
@@ -241,7 +246,7 @@ def main():
         tool: {
             "passed": sum(1 for c in cases if c["ok"]),
             "total": len(cases),
-            "parity": all(c["ok"] for c in cases),
+            "geometry_helper_passed": all(c["ok"] for c in cases),
         }
         for tool, cases in results.items()
     }

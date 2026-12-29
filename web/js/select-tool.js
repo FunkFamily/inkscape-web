@@ -1,0 +1,525 @@
+/* Select tool. Behaviour follows current Inkscape SelectTool / SelTrans:
+ * click to select, Shift toggle, Ctrl into groups, rubberband, click again to
+ * toggle scale vs rotate/skew, Ctrl confine, Shift off-center, Alt increments,
+ * Tab cycle, Space stamp, arrow nudge, and the Select toolbar.
+ * Source: src/ui/tools/select-tool.cpp, src/seltrans.cpp, share/ui/toolbar-select.ui
+ */
+(function (global) {
+  const NUDGE = 2;
+  const CLICK_TOL_PX = 4;
+
+  function ready(fn) {
+    if (global.InkEditor) fn();
+    else global.addEventListener("ink-ready", fn, { once: true });
+  }
+
+  ready(() => {
+    const ed = global.InkEditor;
+    const state = {
+      mode: "scale",
+      lastClicked: null,
+      touchBox: false,
+      scaleStroke: true,
+      scaleCorners: true,
+      cycle: 0,
+      center: null,
+    };
+
+    function ensureToolbar() {
+      let bar = document.getElementById("select-toolbar");
+      if (bar) return bar;
+      bar = document.createElement("span");
+      bar.id = "select-toolbar";
+      bar.className = "tool-opt";
+      bar.innerHTML = [
+        '<button type="button" id="sel-all" title="Select all objects">All</button>',
+        '<button type="button" id="sel-all-layers" title="Select all in all layers">All layers</button>',
+        '<button type="button" id="sel-none" title="Deselect">None</button>',
+        '<label class="check" title="Select all touched objects"><input type="checkbox" id="sel-touch"> Touch</label>',
+        '<button type="button" id="sel-rot-ccw" title="Rotate 90° CCW">⟲</button>',
+        '<button type="button" id="sel-rot-cw" title="Rotate 90° CW">⟳</button>',
+        '<button type="button" id="sel-flip-h" title="Flip horizontal">Flip H</button>',
+        '<button type="button" id="sel-flip-v" title="Flip vertical">Flip V</button>',
+        '<button type="button" id="sel-raise" title="Raise">Raise</button>',
+        '<button type="button" id="sel-lower" title="Lower">Lower</button>',
+        '<button type="button" id="sel-front" title="To front">Front</button>',
+        '<button type="button" id="sel-back" title="To back">Back</button>',
+        '<label class="check" title="Scale stroke width"><input type="checkbox" id="sel-stroke" checked> Stroke</label>',
+        'X <input type="number" id="sel-x" step="0.1"> Y <input type="number" id="sel-y" step="0.1">',
+        'W <input type="number" id="sel-w" step="0.1"> H <input type="number" id="sel-h" step="0.1">',
+        '<label class="check"><input type="checkbox" id="sel-lock"> Lock</label>',
+      ].join(" ");
+      document.getElementById("tool-controls").appendChild(bar);
+      const applyBox = async () => {
+        const box = ed.bboxOfSelection();
+        if (!box) return;
+        const x = Number(document.getElementById("sel-x").value);
+        const y = Number(document.getElementById("sel-y").value);
+        let w = Number(document.getElementById("sel-w").value);
+        let h = Number(document.getElementById("sel-h").value);
+        if (document.getElementById("sel-lock").checked && box.w && box.h) {
+          if (document.activeElement && document.activeElement.id === "sel-h") w = box.w * (h / box.h);
+          else h = box.h * (w / box.w);
+        }
+        await InkEngine.call("beginUndo");
+        await InkEngine.call("translate", x - box.x, y - box.y);
+        const next = ed.bboxOfSelection();
+        if (next && next.w && next.h && w > 0 && h > 0) {
+          await scaleSelection(w / next.w, h / next.h, next.x, next.y);
+        }
+        await InkEngine.call("endUndo");
+        await ed.syncFromEngine();
+      };
+      ["sel-x", "sel-y", "sel-w", "sel-h"].forEach((id) => {
+        document.getElementById(id).addEventListener("change", applyBox);
+      });
+      document.getElementById("sel-all").onclick = async () => { await InkEngine.run("selectAll"); await ed.syncFromEngine(); };
+      document.getElementById("sel-all-layers").onclick = async () => { await InkEngine.run("selectAllLayers"); await ed.syncFromEngine(); };
+      document.getElementById("sel-none").onclick = async () => { await InkEngine.call("clearSelection"); await ed.syncFromEngine(); };
+      document.getElementById("sel-touch").onchange = (evt) => { state.touchBox = evt.target.checked; };
+      document.getElementById("sel-stroke").onchange = (evt) => { state.scaleStroke = evt.target.checked; };
+      document.getElementById("sel-rot-ccw").onclick = () => rotateBy(-90);
+      document.getElementById("sel-rot-cw").onclick = () => rotateBy(90);
+      document.getElementById("sel-flip-h").onclick = () => flip("horizontal");
+      document.getElementById("sel-flip-v").onclick = () => flip("vertical");
+      document.getElementById("sel-raise").onclick = async () => { await InkEngine.call("raise"); await ed.syncFromEngine(); };
+      document.getElementById("sel-lower").onclick = async () => { await InkEngine.call("lower"); await ed.syncFromEngine(); };
+      document.getElementById("sel-front").onclick = async () => { await InkEngine.call("raiseFront"); await ed.syncFromEngine(); };
+      document.getElementById("sel-back").onclick = async () => { await InkEngine.call("lowerBack"); await ed.syncFromEngine(); };
+      return bar;
+    }
+
+    function geomBox() {
+      const objs = ed.selectedObjects();
+      if (objs.length === 1 && objs[0].type === "rect") {
+        const o = objs[0];
+        const m = o._world || [1, 0, 0, 1, 0, 0];
+        const pts = [[o.x, o.y], [o.x + o.w, o.y], [o.x, o.y + o.h], [o.x + o.w, o.y + o.h]]
+          .map(([x, y]) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] }));
+        const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+        return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      }
+      return ed.bboxOfSelection();
+    }
+
+    function refreshToolbar() {
+      const bar = ensureToolbar();
+      const active = document.querySelector(".tool.active");
+      bar.hidden = !active || active.dataset.tool !== "select";
+      const box = ed.bboxOfSelection();
+      if (!box) return;
+      document.getElementById("sel-x").value = box.x.toFixed(2);
+      document.getElementById("sel-y").value = box.y.toFixed(2);
+      document.getElementById("sel-w").value = box.w.toFixed(2);
+      document.getElementById("sel-h").value = box.h.toFixed(2);
+    }
+
+    function centerOf(box) {
+      if (state.center) return state.center;
+      return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    }
+
+    async function scaleSelection(sx, sy, ox, oy) {
+      const before = ed.selectedObjects().map((o) => ({ id: o.id, sw: o.strokeWidth || 0 }));
+      await InkEngine.call("scale", sx, sy, ox, oy);
+      if (state.scaleStroke) {
+        const factor = Math.sqrt(Math.abs(sx * sy)) || 1;
+        for (const item of before) {
+          await InkEngine.call("select", item.id, 0);
+          await InkEngine.call("setStrokeWidth", Math.max(0, item.sw * factor));
+        }
+        const ids = before.map((item) => item.id).join(",");
+        if (ids) await InkEngine.call("select", ids, 0);
+      }
+    }
+
+    async function rotateBy(deg) {
+      const box = geomBox();
+      if (!box) return;
+      const c = centerOf(box);
+      await InkEngine.call("beginUndo");
+      await InkEngine.call("rotate", deg, c.x, c.y);
+      await InkEngine.call("endUndo");
+      await ed.syncFromEngine();
+    }
+
+    async function flip(dir) {
+      await InkEngine.call("beginUndo");
+      await InkEngine.run("flip", dir);
+      await InkEngine.call("endUndo");
+      await ed.syncFromEngine();
+    }
+
+    function draw(overlay, svgEl, view) {
+      const box = ed.bboxOfSelection();
+      if (!box) return;
+      overlay.appendChild(svgEl("rect", {
+        x: box.x, y: box.y, width: box.w, height: box.h,
+        fill: "none", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
+        "stroke-dasharray": `${4 / view.scale} ${3 / view.scale}`,
+      }));
+      const hs = 7 / view.scale;
+      const handles = [
+        ["nw", box.x, box.y], ["ne", box.x + box.w, box.y], ["sw", box.x, box.y + box.h], ["se", box.x + box.w, box.y + box.h],
+        ["n", box.x + box.w / 2, box.y], ["s", box.x + box.w / 2, box.y + box.h],
+        ["w", box.x, box.y + box.h / 2], ["e", box.x + box.w, box.y + box.h / 2],
+      ];
+      handles.forEach(([name, x, y]) => {
+        overlay.appendChild(svgEl("rect", {
+          class: "handle", "data-handle": name, "data-mode": state.mode,
+          x: x - hs / 2, y: y - hs / 2, width: hs, height: hs,
+          fill: state.mode === "rotate" ? "#f6c453" : "#fff",
+          stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
+        }));
+      });
+      const c = centerOf(box);
+      overlay.appendChild(svgEl("circle", {
+        class: "handle", "data-handle": "center",
+        cx: c.x, cy: c.y, r: 3.5 / view.scale,
+        fill: "#fff", stroke: "#2b6cb0", "stroke-width": 1 / view.scale,
+      }));
+      overlay.appendChild(svgEl("path", {
+        d: `M ${c.x - 5 / view.scale} ${c.y} H ${c.x + 5 / view.scale} M ${c.x} ${c.y - 5 / view.scale} V ${c.y + 5 / view.scale}`,
+        stroke: "#2b6cb0", "stroke-width": 1 / view.scale, fill: "none",
+      }));
+    }
+
+    function itemsInBox(a, b, touch) {
+      const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
+      const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+      return ed.scene.drawList.filter((item) => {
+        if (touch) return !(item.box.x1 < x0 || item.box.x0 > x1 || item.box.y1 < y0 || item.box.y0 > y1);
+        return item.box.x0 >= x0 && item.box.y0 >= y0 && item.box.x1 <= x1 && item.box.y1 <= y1;
+      }).map((item) => item.id);
+    }
+
+    function hitSelectHandle(p) {
+      const box = ed.bboxOfSelection();
+      if (!box) return null;
+      const hs = 5 / ed.view.scale;
+      const handles = [
+        ["nw", box.x, box.y], ["ne", box.x + box.w, box.y], ["sw", box.x, box.y + box.h], ["se", box.x + box.w, box.y + box.h],
+        ["n", box.x + box.w / 2, box.y], ["s", box.x + box.w / 2, box.y + box.h],
+        ["w", box.x, box.y + box.h / 2], ["e", box.x + box.w, box.y + box.h / 2],
+      ];
+      for (const [name, x, y] of handles) {
+        if (Math.abs(p.x - x) <= hs && Math.abs(p.y - y) <= hs) return name;
+      }
+      if (state.mode === "rotate") {
+        const c = centerOf(box);
+        if (Math.hypot(p.x - c.x, p.y - c.y) <= hs) return "center";
+      }
+      return null;
+    }
+
+    async function onDown(ctx) {
+      const { snapshot, preciseHit } = ctx;
+      const p = ctx.raw || ctx.p;
+      const data = { handle: hitSelectHandle(p) };
+      if (data.handle === "center") {
+        ctx.setDrag({ kind: "center", last: p });
+        return true;
+      }
+      if (data.handle && data.handle !== "center") {
+        const box = ed.bboxOfSelection();
+        if (!box) return true;
+        const c = centerOf(box);
+        if (state.mode === "rotate") {
+          if (data.handle.length === 2) {
+            ctx.setDrag({ kind: "rotate", cx: c.x, cy: c.y, last: p, start: p, handle: data.handle, box });
+          } else {
+            ctx.setDrag({ kind: "skew", handle: data.handle, box, start: p, cx: c.x, cy: c.y });
+          }
+        } else {
+          ctx.setDrag({ kind: "scale", handle: data.handle, box, start: p });
+        }
+        await InkEngine.call("beginUndo");
+        return true;
+      }
+      let id = preciseHit(p.x, p.y);
+      if (snapshot.ctrlKey && id) {
+        const obj = ed.scene.find(id);
+        if (obj && obj.parent && obj.parent !== ed.scene.currentLayer) id = obj.id;
+      }
+      const selected = (ed.state() && ed.state().selection) || [];
+      if (id && !(snapshot.shiftKey && snapshot.altKey)) {
+        const already = selected.includes(id);
+        if (!snapshot.shiftKey && !already) await InkEngine.call("select", id, 0);
+        else if (snapshot.shiftKey && !snapshot.ctrlKey && !already) await InkEngine.call("select", id, 1);
+        state.lastClicked = id;
+        ctx.setDrag({
+          kind: "move", last: p, start: p, moved: false,
+          already, id, shift: snapshot.shiftKey, box: ed.bboxOfSelection(),
+        });
+        await InkEngine.call("beginUndo");
+        await ed.syncFromEngine();
+        return true;
+      }
+      ctx.setDrag({
+        kind: snapshot.altKey ? "touchpath" : "rubber",
+        start: p, current: p, points: [p],
+        touch: state.touchBox, add: snapshot.shiftKey, remove: snapshot.shiftKey && snapshot.ctrlKey,
+      });
+      if (!snapshot.shiftKey) await InkEngine.call("clearSelection");
+      state.mode = "scale";
+      await ed.syncFromEngine();
+      return true;
+    }
+
+    async function onMove(ctx) {
+      const { drag, evt } = ctx;
+      const p = ctx.raw || ctx.p;
+      if (!drag) return false;
+      if (drag.kind === "center") {
+        state.center = { x: p.x, y: p.y };
+        ed.paint();
+        return true;
+      }
+      if (drag.kind === "move") {
+        const dist = Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * ed.view.scale;
+        if (!drag.moved && dist < CLICK_TOL_PX) return true;
+        drag.moved = true;
+        let dx = p.x - drag.last.x;
+        let dy = p.y - drag.last.y;
+        if (evt.ctrlKey) {
+          if (Math.abs(p.x - drag.start.x) >= Math.abs(p.y - drag.start.y)) {
+            dy = 0;
+            dx = p.x - drag.last.x;
+          } else {
+            dx = 0;
+            dy = p.y - drag.last.y;
+          }
+        }
+        const box = ed.bboxOfSelection();
+        if (box && global.InkSnap && !evt.shiftKey) {
+          const ignore = new Set(ed.state().selection || []);
+          const snapped = InkSnap.snapTranslation(box, dx, dy, ed.namedview(), ed.scene, ed.view.scale, ignore);
+          dx = snapped.dx;
+          dy = snapped.dy;
+        }
+        await InkEngine.call("translate", dx, dy);
+        drag.last = { x: drag.last.x + dx, y: drag.last.y + dy };
+        if (evt.code === "Space" || drag.stamp) {
+          /* stamp handled on keydown */
+        }
+        await ed.syncFromEngine();
+        return true;
+      }
+      if (drag.kind === "scale") {
+        if (!drag.base) {
+          drag.base = await InkEngine.saveSvg();
+          drag.selection = (InkEngine.state().selection || []).join(",");
+          drag.strokes = ed.selectedObjects().map((o) => ({ id: o.id, sw: o.strokeWidth || 0 }));
+        }
+        await InkEngine.call("loadSvg", drag.base);
+        await InkEngine.call("select", drag.selection, 0);
+        const box = drag.box;
+        const c = centerOf(box);
+        let sx = 1, sy = 1, ox = box.x, oy = box.y;
+        if (drag.handle.includes("e")) { sx = (p.x - box.x) / Math.max(box.w, 0.001); ox = box.x; }
+        if (drag.handle.includes("s")) { sy = (p.y - box.y) / Math.max(box.h, 0.001); oy = box.y; }
+        if (drag.handle.includes("w")) { sx = (box.x + box.w - p.x) / Math.max(box.w, 0.001); ox = box.x + box.w; }
+        if (drag.handle.includes("n")) { sy = (box.y + box.h - p.y) / Math.max(box.h, 0.001); oy = box.y + box.h; }
+        if (evt.shiftKey) { ox = c.x; oy = c.y; }
+        if (evt.ctrlKey) {
+          if (drag.handle.length === 1) {
+            const s = drag.handle === "e" || drag.handle === "w" ? sx : sy;
+            sx = s; sy = s;
+          } else {
+            const s = Math.max(Math.abs(sx), Math.abs(sy));
+            sx = Math.sign(sx || 1) * s;
+            sy = Math.sign(sy || 1) * s;
+          }
+        }
+        if (evt.altKey) {
+          const snapFactor = (v) => (Math.abs(v) > 1 ? Math.round(v) : (v === 0 ? v : 1 / Math.round(1 / Math.min(Math.abs(v), 10))) * Math.sign(v));
+          sx = snapFactor(sx);
+          sy = snapFactor(sy);
+        }
+        await scaleSelection(sx, sy, ox, oy);
+        await ed.syncFromEngine();
+        return true;
+      }
+      if (drag.kind === "rotate") {
+        if (!drag.base) {
+          drag.base = await InkEngine.saveSvg();
+          drag.selection = (InkEngine.state().selection || []).join(",");
+        }
+        await InkEngine.call("loadSvg", drag.base);
+        await InkEngine.call("select", drag.selection, 0);
+        let cx = drag.cx, cy = drag.cy;
+        if (evt.shiftKey && drag.box) {
+          const opp = { nw: "se", ne: "sw", sw: "ne", se: "nw" }[drag.handle] || "center";
+          const box = drag.box;
+          const map = {
+            nw: [box.x, box.y], ne: [box.x + box.w, box.y], sw: [box.x, box.y + box.h], se: [box.x + box.w, box.y + box.h],
+          };
+          if (map[opp]) { cx = map[opp][0]; cy = map[opp][1]; }
+        }
+        const a0 = Math.atan2(drag.start.y - cy, drag.start.x - cx);
+        const a1 = Math.atan2(p.y - cy, p.x - cx);
+        let deg = ((a1 - a0) * 180) / Math.PI;
+        if (evt.ctrlKey || evt.altKey) deg = Math.round(deg / 15) * 15;
+        await InkEngine.call("rotate", deg, cx, cy);
+        await ed.syncFromEngine();
+        return true;
+      }
+      if (drag.kind === "skew") {
+        const box = drag.box;
+        const c = { x: drag.cx, y: drag.cy };
+        let skx = 0, sky = 0;
+        if (drag.handle === "n" || drag.handle === "s") skx = (p.x - drag.start.x) / Math.max(box.h, 0.001);
+        if (drag.handle === "e" || drag.handle === "w") sky = (p.y - drag.start.y) / Math.max(box.w, 0.001);
+        if (evt.ctrlKey || evt.altKey) {
+          const step = Math.PI / 12;
+          if (skx) skx = Math.tan(Math.round(Math.atan(skx) / step) * step);
+          if (sky) sky = Math.tan(Math.round(Math.atan(sky) / step) * step);
+        }
+        if (!drag.base) {
+          drag.base = await InkEngine.saveSvg();
+          drag.selection = (InkEngine.state().selection || []).join(",");
+        }
+        await InkEngine.call("loadSvg", drag.base);
+        await InkEngine.call("select", drag.selection, 0);
+        await InkEngine.run("skew", "", "", skx, sky, c.x, c.y);
+        await ed.syncFromEngine();
+        return true;
+      }
+      if (drag.kind === "rubber" || drag.kind === "touchpath") {
+        drag.current = p;
+        if (drag.kind === "touchpath") drag.points.push(p);
+        ed.paint();
+        return true;
+      }
+      return false;
+    }
+
+    async function onUp(ctx) {
+      const { drag, snapshot } = ctx;
+      if (!drag) return false;
+      if (drag.kind === "move") {
+        if (!drag.moved) {
+          if (snapshot.shiftKey && snapshot.ctrlKey) {
+            /* already removed on down */
+          } else if (snapshot.shiftKey) {
+            const selected = (ed.state() && ed.state().selection) || [];
+            if (drag.already) {
+              const next = selected.filter((item) => item !== drag.id);
+              await InkEngine.call("clearSelection");
+              if (next.length) await InkEngine.call("select", next.join(","), 0);
+            }
+          } else if (drag.already && selectedCount() === 1) {
+            state.mode = state.mode === "scale" ? "rotate" : "scale";
+          }
+          await ed.syncFromEngine();
+        }
+        return true;
+      }
+      if (drag.kind === "rubber") {
+        const ids = itemsInBox(drag.start, drag.current, drag.touch || state.touchBox);
+        if (drag.remove) {
+          const selected = new Set((ed.state() && ed.state().selection) || []);
+          ids.forEach((id) => selected.delete(id));
+          await InkEngine.call("clearSelection");
+          if (selected.size) await InkEngine.call("select", [...selected].join(","), 0);
+        } else if (ids.length) {
+          await InkEngine.call("select", ids.join(","), drag.add ? 1 : 0);
+        }
+        await ed.syncFromEngine();
+        return true;
+      }
+      if (drag.kind === "touchpath") {
+        const ids = [];
+        (drag.points || []).forEach((pt) => {
+          const id = ed.preciseHit(pt.x, pt.y);
+          if (id && !ids.includes(id)) ids.push(id);
+        });
+        if (ids.length) await InkEngine.call("select", ids.join(","), drag.add ? 1 : 0);
+        await ed.syncFromEngine();
+        return true;
+      }
+      return drag.kind === "scale" || drag.kind === "rotate" || drag.kind === "skew" || drag.kind === "center";
+    }
+
+    function selectedCount() {
+      return ((ed.state() && ed.state().selection) || []).length;
+    }
+
+    async function onDblClick(p) {
+      const selected = ed.selectedObjects();
+      if (!selected.length) return false;
+      const obj = selected[0];
+      if (obj.type === "group" || obj.type === "layer") {
+        await InkEngine.call("clearSelection");
+        await ed.syncFromEngine();
+        ed.setStatus("Entered group. Ctrl+Backspace leaves the group.");
+        return true;
+      }
+      await ed.setTool("node");
+      return true;
+    }
+
+    async function cycle(dir) {
+      const items = ed.scene.drawList.map((item) => item.id);
+      if (!items.length) return;
+      const selected = (ed.state() && ed.state().selection) || [];
+      let idx = selected.length ? items.indexOf(selected[selected.length - 1]) : -1;
+      idx = (idx + dir + items.length) % items.length;
+      await InkEngine.call("select", items[idx], 0);
+      state.mode = "scale";
+      await ed.syncFromEngine();
+    }
+
+    async function nudge(dx, dy) {
+      if (!(ed.state() && ed.state().selection && ed.state().selection.length)) return;
+      await InkEngine.call("beginUndo");
+      await InkEngine.call("translate", dx, dy);
+      await InkEngine.call("endUndo");
+      await ed.syncFromEngine();
+    }
+
+    async function stamp() {
+      if (!(ed.state() && ed.state().selection && ed.state().selection.length)) return;
+      const svg = await InkEngine.saveSvg();
+      const sel = (ed.state().selection || []).join(",");
+      await InkEngine.run("duplicate");
+      await InkEngine.call("select", sel, 0);
+      await ed.syncFromEngine();
+      return svg;
+    }
+
+    global.addEventListener("keydown", async (evt) => {
+      if (evt.target && evt.target.matches && evt.target.matches("input, textarea, select")) return;
+      const active = document.querySelector(".tool.active");
+      if (!active || active.dataset.tool !== "select") return;
+      const step = evt.shiftKey ? NUDGE * 10 : (evt.altKey ? NUDGE / 10 : NUDGE);
+      if (evt.key === "ArrowLeft") { evt.preventDefault(); await nudge(-step, 0); }
+      if (evt.key === "ArrowRight") { evt.preventDefault(); await nudge(step, 0); }
+      if (evt.key === "ArrowUp") { evt.preventDefault(); await nudge(0, -step); }
+      if (evt.key === "ArrowDown") { evt.preventDefault(); await nudge(0, step); }
+      if (evt.key === "Tab") { evt.preventDefault(); await cycle(evt.shiftKey ? -1 : 1); }
+      if (evt.code === "Space") { await stamp(); }
+      if (evt.key === "Escape") { await InkEngine.call("clearSelection"); await ed.syncFromEngine(); }
+      if (evt.key === "[" || evt.key === "]") {
+        const box = geomBox();
+        if (!box) return;
+        const f = evt.key === "]" ? 1.05 : 1 / 1.05;
+        await InkEngine.call("beginUndo");
+        await scaleSelection(f, f, box.x + box.w / 2, box.y + box.h / 2);
+        await InkEngine.call("endUndo");
+        await ed.syncFromEngine();
+      }
+      if (evt.key === "<" || evt.key === "," || evt.key === ">" || evt.key === ".") {
+        await rotateBy((evt.key === ">" || evt.key === ".") ? 15 : -15);
+      }
+    });
+
+    global.addEventListener("ink-sync", refreshToolbar);
+    document.getElementById("toolbox").addEventListener("click", () => setTimeout(refreshToolbar, 0));
+
+    global.InkSelect = {
+      draw, onDown, onMove, onUp, onDblClick, refreshToolbar, state, stamp, itemsInBox, geomBox,
+    };
+    refreshToolbar();
+  });
+})(window);
