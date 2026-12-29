@@ -146,22 +146,54 @@
   function projectPoint(m, x, y) {
     const X = m[0] * x + m[4] * y + m[12];
     const Y = m[1] * x + m[5] * y + m[13];
+    const Z = m[2] * x + m[6] * y + m[14];
     const W = m[3] * x + m[7] * y + m[15];
     const w = Math.abs(W) < 1e-6 ? 1 : W;
-    return { x: X / w, y: Y / w };
+    return { x: X / w, y: Y / w, z: Z / w };
+  }
+
+  function parentPerspective(el) {
+    let node = el.parentElement;
+    while (node) {
+      const cs = getComputedStyle(node);
+      if (cs.perspective && cs.perspective !== "none") {
+        const distance = parseFloat(cs.perspective);
+        if (distance > 0) {
+          const box = untransformedBox(node);
+          const origin = String(cs.perspectiveOrigin || "50% 50%").trim().split(/\s+/);
+          return {
+            distance,
+            x: box.x + (px(origin[0], box.w) || box.w / 2),
+            y: box.y + (px(origin[1] || "50%", box.h) || box.h / 2),
+          };
+        }
+      }
+      node = node.parentElement;
+    }
+    return null;
   }
 
   function readTransform(el, cs) {
+    const perspective = parentPerspective(el);
+    if ((!cs.transform || cs.transform === "none") && !perspective) return null;
     if (!cs.transform || cs.transform === "none") return null;
     const box = untransformedBox(el);
     const matrix3d = parseMatrix3d(cs.transform);
-    if (matrix3d) {
+    if (matrix3d || perspective) {
       const origin = String(cs.transformOrigin || "50% 50%").trim().split(/\s+/);
       const ox = px(origin[0], box.w) || box.w / 2;
       const oy = px(origin[1] || "50%", box.h) || box.h / 2;
+      const matrix = matrix3d || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
       const corners = [[0, 0], [box.w, 0], [box.w, box.h], [0, box.h]].map(([x, y]) => {
-        const p = projectPoint(matrix3d, x - ox, y - oy);
-        return { x: box.x + ox + p.x, y: box.y + oy + p.y };
+        const p = projectPoint(matrix, x - ox, y - oy);
+        let pageX = box.x + ox + p.x;
+        let pageY = box.y + oy + p.y;
+        if (perspective) {
+          const scale = perspective.distance / (perspective.distance - p.z);
+          pageX = perspective.x + (pageX - perspective.x) * scale;
+          pageY = perspective.y + (pageY - perspective.y) * scale;
+        }
+        return { x: pageX, y: pageY };
       });
       warnings.push("A 3D transform was saved as the flat outline visible on the page, because SVG cannot store a 3D transform.");
       return { css: cs.transform, origin: cs.transformOrigin || "50% 50%", box, quad: corners, flat3d: true };

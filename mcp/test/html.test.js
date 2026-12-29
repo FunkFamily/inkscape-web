@@ -198,6 +198,34 @@ describe("apply_html", () => {
     assert.match(svg, /A 16 /);
   });
 
+  it("includes parent perspective in a 3D outline", async () => {
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="perspective:240px"><div style="margin:40px;width:80px;height:40px;background:#e85d4c;transform:rotateY(40deg)"></div></div>`,
+      mode: "replace", target: "new", width: 220, height: 160,
+    }, 33);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    const path = svg.match(/d="M ([^"]+)"/);
+    assert.ok(path, svg);
+    const nums = path[1].match(/-?\d*\.?\d+/g).map(Number);
+    const left = Math.hypot(nums[6] - nums[0], nums[7] - nums[1]);
+    const right = Math.hypot(nums[4] - nums[2], nums[5] - nums[3]);
+    assert.ok(Math.abs(left - right) > 1, svg);
+  });
+
+  it("sizes a cover background from the picture's natural size", async () => {
+    const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const res = await callTool(server.port, session, "apply_html", {
+      html: `<div style="width:80px;height:40px;background-image:url('${pixel}');background-size:cover;background-repeat:no-repeat"></div>`,
+      mode: "replace", target: "new", width: 100, height: 60,
+    }, 34);
+    assert.equal(res.json.result.isError, undefined, JSON.stringify(res.json));
+    const svg = res.json.result.structuredContent.svg;
+    assert.match(svg, /<image /);
+    assert.match(svg, /width="80"/);
+    assert.match(svg, /height="80"/);
+  });
+
   it("blocks script and external fetches", async () => {
     const res = await callTool(server.port, session, "apply_html", {
       html: MALICIOUS, mode: "replace", target: "new", width: 120, height: 80,

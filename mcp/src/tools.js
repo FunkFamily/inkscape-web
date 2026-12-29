@@ -395,16 +395,43 @@ function lengthPx(token, size, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function dataUriSize(href) {
+  const match = String(href || "").match(/^data:image\/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) return null;
+  const buf = Buffer.from(match[2], "base64");
+  const kind = match[1].toLowerCase();
+  if (kind === "png" && buf.length >= 24) return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  if (kind === "gif" && buf.length >= 10) return { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) };
+  if ((kind === "jpeg" || kind === "jpg") && buf.length > 4) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) break;
+      const marker = buf[i + 1];
+      const size = buf.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xc3) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+      i += 2 + size;
+    }
+  }
+  if (kind === "webp" && buf.length >= 30 && buf.toString("ascii", 12, 16) === "VP8X") {
+    return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+  }
+  return null;
+}
+
 function backgroundBox(layer, item) {
   const sizeParts = String(layer.size || "auto").trim().split(/\s+/);
-  let w = item.w;
-  let h = item.h;
+  const natural = dataUriSize(layer.href) || { w: item.w, h: item.h };
+  let w = natural.w;
+  let h = natural.h;
   if (sizeParts[0] === "contain" || sizeParts[0] === "cover") {
-    w = item.w;
-    h = item.h;
-  } else {
-    w = lengthPx(sizeParts[0], item.w, item.w);
-    h = lengthPx(sizeParts[1] || "auto", item.h, sizeParts[0] && sizeParts[0] !== "auto" ? w : item.h);
+    const scale = sizeParts[0] === "cover"
+      ? Math.max(item.w / natural.w, item.h / natural.h)
+      : Math.min(item.w / natural.w, item.h / natural.h);
+    w = natural.w * scale;
+    h = natural.h * scale;
+  } else if (sizeParts[0] && sizeParts[0] !== "auto") {
+    w = lengthPx(sizeParts[0], item.w, natural.w);
+    h = lengthPx(sizeParts[1] || "auto", item.h, natural.h * (w / natural.w));
   }
   const pos = String(layer.position || "0% 0%").trim().split(/\s+/);
   const x = item.x + lengthPx(pos[0], item.w - w, 0);
@@ -448,6 +475,9 @@ function paintRect(engine, item, created, seq, warnings) {
         radii,
       );
       const ids = importShape(engine, `<path d="${outer} ${inner}" fill-rule="evenodd" clip-path="url(#${clipId})"${blurAttr} style="fill:${shadow.color};stroke:none"/>`);
+      created.push(...ids);
+    } else if (blurAttr) {
+      const ids = importShape(engine, `<rect x="${item.x + shadow.dx - shadow.spread}" y="${item.y + shadow.dy - shadow.spread}" width="${item.w + shadow.spread * 2}" height="${item.h + shadow.spread * 2}" rx="${radii.tl.rx + shadow.spread}" ry="${radii.tl.ry + shadow.spread}"${blurAttr} style="fill:${shadow.color || "rgba(0,0,0,0.35)"};stroke:none"/>`);
       created.push(...ids);
     } else {
       const id = engine.addRect(
