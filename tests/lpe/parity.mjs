@@ -1,6 +1,8 @@
-/* Compare web live path effects with desktop Inkscape.
- * A case passes only with a tight geometric match. An effect is recorded as
- * matching only when every normal-setting case for that effect passes.
+/* Compare web live path effects with desktop Inkscape 1.5.
+ * A case passes only when desktop Inkscape changed the path and the web
+ * result stays within 1 px. An effect matches only when every normal-setting
+ * case for that effect passes, with at least three cases.
+ * Ubuntu Inkscape 1.2.2 is not a valid baseline.
  */
 import { spawnSync } from "child_process";
 import fs from "fs";
@@ -20,24 +22,33 @@ const E = g.InkLPEEffects;
 const TIGHT_TOL = 1.0;
 const MIN_CASES = 3;
 
+function inkscapeVersionOf(bin) {
+  const r = spawnSync(bin, ["--version"], { encoding: "utf8" });
+  return (r.stdout || r.stderr || "").trim().split("\n").filter((l) => /Inkscape/.test(l)).pop() || "";
+}
+
+function isInkscape15(version) {
+  return /Inkscape 1\.5/.test(version);
+}
+
 function inkscapeBin() {
-  if (process.env.INKSCAPE_BIN) return process.env.INKSCAPE_BIN;
-  const candidates = [
-    "/tmp/inkscape-15/squashfs-root/AppRun",
-    "inkscape",
-  ];
+  const candidates = [];
+  if (process.env.INKSCAPE_BIN) candidates.push(process.env.INKSCAPE_BIN);
+  candidates.push("/tmp/inkscape-15/squashfs-root/AppRun");
   for (const bin of candidates) {
-    const r = spawnSync(bin, ["--version"], { encoding: "utf8" });
-    if (r.status === 0) return bin;
+    const version = inkscapeVersionOf(bin);
+    if (isInkscape15(version)) return bin;
+    if (version) {
+      console.error(`Skipping ${bin}: ${version}. Path-effect parity requires desktop Inkscape 1.5.`);
+    }
   }
-  throw new Error("desktop Inkscape is required for LPE parity tests");
+  throw new Error("Desktop Inkscape 1.5 is required for LPE parity tests. Inkscape 1.2.2 results are not counted.");
 }
 
 const INKSCAPE = inkscapeBin();
 
 function inkscapeVersion() {
-  const r = spawnSync(INKSCAPE, ["--version"], { encoding: "utf8" });
-  return (r.stdout || r.stderr || "").trim().split("\n").filter((l) => /Inkscape/.test(l)).pop();
+  return inkscapeVersionOf(INKSCAPE);
 }
 
 function svgDoc(effectAttrs, d, extra = "") {
@@ -62,7 +73,8 @@ function desktopApply(svgText) {
   const inp = path.join(dir, "in.svg");
   const out = path.join(dir, "out.svg");
   fs.writeFileSync(inp, svgText);
-  const r = spawnSync(INKSCAPE, [inp, "--actions", `select-by-id:p1;transform-translate:0,0;export-filename:${out};export-do`], { encoding: "utf8" });
+  // Click-based effects stay unready unless Inkscape opens the document with the GUI fix.
+  const r = spawnSync(INKSCAPE, ["--with-gui", "--batch-process", inp, "--actions", `select-by-id:p1;transform-translate:0,0;export-filename:${out};export-do`], { encoding: "utf8", timeout: 30000 });
   if (!fs.existsSync(out)) {
     throw new Error("Inkscape did not write output: " + (r.stderr || r.stdout || ""));
   }
@@ -145,6 +157,7 @@ const CASES = [
   { key: "bspline", name: "bspline-zigzag", attrs: 'effect="bspline" is_visible="true" weight="33.3333"', d: "M 20,100 L 60,40 L 100,100 L 140,40 L 180,100" },
   { key: "bspline", name: "bspline-open", attrs: 'effect="bspline" is_visible="true"', d: "M 20,80 L 70,30 L 120,90 L 180,40" },
   { key: "bspline", name: "bspline-closed", attrs: 'effect="bspline" is_visible="true"', d: "M 40,40 L 140,40 L 140,120 L 40,120 Z" },
+  { key: "bspline", name: "bspline-curve", attrs: 'effect="bspline" is_visible="true"', d: "M 20,100 C 20,40 80,40 80,100 C 80,160 160,160 160,100" },
 
   { key: "clone_original", name: "clone-triangle", attrs: 'effect="clone_original" is_visible="true" linkedpath="#src"', d: "M 10,10 L 20,10", extra: '<path id="src" d="M 40,40 L 120,40 L 80,120 Z"/>', objects: { src: { d: "M 40,40 L 120,40 L 80,120 Z", originalD: "M 40,40 L 120,40 L 80,120 Z" } } },
   { key: "clone_original", name: "clone-rect", attrs: 'effect="clone_original" is_visible="true" linkedpath="#src"', d: "M 10,10 L 20,10", extra: '<path id="src" d="M 50,50 L 150,50 L 150,130 L 50,130 Z"/>', objects: { src: { d: "M 50,50 L 150,50 L 150,130 L 50,130 Z", originalD: "M 50,50 L 150,50 L 150,130 L 50,130 Z" } } },
@@ -203,7 +216,7 @@ const CASES = [
   { key: "angle_bisector", name: "ang-b", attrs: 'effect="angle_bisector" is_visible="true" length-left="20" length-right="60"', d: "M 30,80 L 100,40 L 170,90" },
   { key: "angle_bisector", name: "ang-c", attrs: 'effect="angle_bisector" is_visible="true"', d: "M 40,160 L 80,40 L 160,150" },
 
-  { key: "line_segment", name: "seg-closed", attrs: 'effect="line_segment" is_visible="true" end_type="closed"', d: "M 40,40 L 160,120" },
+  { key: "line_segment", name: "seg-end", attrs: 'effect="line_segment" is_visible="true" end_type="open_end"', d: "M 40,40 L 160,120" },
   { key: "line_segment", name: "seg-open", attrs: 'effect="line_segment" is_visible="true" end_type="open_both"', d: "M 40,40 L 160,120" },
   { key: "line_segment", name: "seg-start", attrs: 'effect="line_segment" is_visible="true" end_type="open_start"', d: "M 60,50 L 180,140" },
 
@@ -245,7 +258,7 @@ for (const c of CASES) {
     name, key: c.key, tight, dist, desktopMoved, err,
     desktopD: desktopD.slice(0, 140), webD: webD.slice(0, 140),
   });
-  const mark = tight ? "PASS" : "FAIL";
+  const mark = tight && desktopMoved ? "PASS" : "FAIL";
   console.log(`${mark} ${name} dist=${Number.isFinite(dist) ? dist.toFixed(3) : "inf"} moved=${desktopMoved}${err ? " " + err : ""}`);
   if (!tight) {
     console.log("  desktop:", desktopD.slice(0, 160));
@@ -262,7 +275,7 @@ results.forEach((r) => {
 });
 Object.keys(byKey).forEach((key) => {
   const e = byKey[key];
-  e.match = e.cases >= MIN_CASES && e.tightPasses === e.cases;
+  e.match = e.cases >= MIN_CASES && e.tightPasses === e.cases && e.desktopMoved === e.cases;
 });
 
 const summary = {

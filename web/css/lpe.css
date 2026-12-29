@@ -13,12 +13,14 @@
   padding: 6px;
 }
 .lpe-cat { font-size: 11px; color: var(--muted, #bbb); margin: 6px 0 2px; }
+.lpe-pick-row { display: flex; gap: 4px; align-items: center; }
 .lpe-pick {
   display: block;
-  width: 100%;
+  flex: 1;
   text-align: left;
   margin: 1px 0;
 }
+.lpe-fav { min-width: 1.6em; }
 .lpe-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .lpe-row {
   display: flex;

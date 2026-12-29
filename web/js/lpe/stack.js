@@ -279,10 +279,10 @@
     const effects = readEffects(doc);
     const ids = selectedIds();
     if (ids.length !== 1) {
-      return { ids, effects: [], label: ids.length ? "Select one path to edit effects." : "Select a path or shape, then add an effect." };
+      return { ids, effects: [], label: ids.length ? "Select only one path, shape, clone or group" : "Select a path, shape, clone or group" };
     }
     const el = doc.getElementById(ids[0]);
-    if (!el) return { ids, effects: [], label: "Select a path to add an effect." };
+    if (!el) return { ids, effects: [], label: "Select a path, shape, clone or group" };
     const stack = stackFor(el, effects).map((fx) => {
       const meta = global.InkLPECatalog.byKey(fx.effect) || { label: fx.effect, key: fx.effect };
       return { id: fx.id, key: fx.effect, label: meta.label, visible: fx.is_visible !== "false", params: fx };

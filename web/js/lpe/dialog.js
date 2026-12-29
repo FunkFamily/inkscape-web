@@ -20,11 +20,11 @@
         <label class="check lpe-exp"><input type="checkbox" id="lpe-experimental"> Show experimental</label>
         <div class="lpe-gallery" id="lpe-gallery" hidden></div>
       </div>
-      <p class="hint" id="lpe-selection">Select a path or shape, then add an effect.</p>
+      <p class="hint" id="lpe-selection">Select a path, shape, clone or group</p>
       <div class="lpe-list" id="lpe-list"></div>
       <div class="lpe-params" id="lpe-params"></div>
       <div class="lpe-actions">
-        <button type="button" id="lpe-flatten">Flatten</button>
+        <button type="button" id="lpe-flatten" title="Flatten path effect(s)">Flatten</button>
       </div>
     `;
     const search = el.querySelector("#lpe-search");
@@ -53,18 +53,24 @@
       if (!q) return true;
       return e.label.toLowerCase().includes(q) || e.key.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
     });
+    const favs = favoriteKeys();
     const groups = {};
     items.forEach((e) => {
-      const cat = global.InkLPECatalog.CATEGORY_LABEL[e.category] || e.category;
+      const cat = favs.includes(e.key) ? "Favorites" : (global.InkLPECatalog.CATEGORY_LABEL[e.category] || e.category);
       (groups[cat] || (groups[cat] = [])).push(e);
     });
+    Object.keys(groups).forEach((cat) => groups[cat].sort((a, b) => a.label.localeCompare(b.label)));
     gallery.replaceChildren();
-    Object.keys(groups).forEach((cat) => {
+    const order = ["Favorites", "Edit/Tools", "Distort", "Generate", "Convert", "Experimental"];
+    order.concat(Object.keys(groups).filter((cat) => !order.includes(cat))).forEach((cat) => {
+      if (!groups[cat]) return;
       const h = document.createElement("div");
       h.className = "lpe-cat";
       h.textContent = cat;
       gallery.appendChild(h);
       groups[cat].forEach((effect) => {
+        const row = document.createElement("div");
+        row.className = "lpe-pick-row";
         const b = document.createElement("button");
         b.type = "button";
         b.className = "lpe-pick";
@@ -77,9 +83,34 @@
           await refresh();
           if (global.InkEditor) await global.InkEditor.syncFromEngine();
         };
-        gallery.appendChild(b);
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "lpe-fav";
+        star.title = favs.includes(effect.key) ? "Remove from favorites" : "Add to favorites";
+        star.textContent = favs.includes(effect.key) ? "★" : "☆";
+        star.onclick = (evt) => {
+          evt.stopPropagation();
+          toggleFavorite(effect.key);
+          fillGallery(query);
+        };
+        row.append(b, star);
+        gallery.appendChild(row);
       });
     });
+  }
+
+  function favoriteKeys() {
+    try {
+      return JSON.parse(localStorage.getItem("lpe-favorites") || "[]");
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function toggleFavorite(key) {
+    const favs = favoriteKeys();
+    const next = favs.includes(key) ? favs.filter((k) => k !== key) : favs.concat([key]);
+    localStorage.setItem("lpe-favorites", JSON.stringify(next));
   }
 
   function paramControl(effect, spec) {

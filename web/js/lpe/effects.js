@@ -108,6 +108,19 @@
       const p1 = P().add(vertex, P().mul(n1, dist));
       const p2 = P().add(vertex, P().mul(n2, dist));
       if (join === "bevel") {
+        // Desktop inset bevel on a rectangle stays sharp, matching miter.
+        if (dist < 0) {
+          const m = P().add(n1, n2);
+          const ml = P().len(m);
+          if (ml < 1e-8) {
+            out.push(p1); out.push(p2);
+            return;
+          }
+          const mu = P().mul(m, 1 / ml);
+          const denom = P().dot(mu, n1) || 1e-8;
+          out.push(P().add(vertex, P().mul(mu, dist / denom)));
+          return;
+        }
         out.push(p1); out.push(p2);
         return;
       }
@@ -239,7 +252,6 @@
     const dx = B.x - A.x, dy = B.y - A.y;
     const hits = [];
     function hit(t, x, y) {
-      if (t >= -1e-9 && t <= 1 + 1e-9) return;
       if (x >= box.x0 - 1e-6 && x <= box.x1 + 1e-6 && y >= box.y0 - 1e-6 && y <= box.y1 + 1e-6) hits.push({ t, x, y });
     }
     if (Math.abs(dx) > 1e-12) {
@@ -253,8 +265,8 @@
     hits.sort((a, b) => a.t - b.t);
     const end = params.end_type || "open_both";
     if (hits.length >= 2) {
-      if (end === "open_initial" || end === "open_both") A = { x: hits[0].x, y: hits[0].y };
-      if (end === "open_final" || end === "open_both") B = { x: hits[hits.length - 1].x, y: hits[hits.length - 1].y };
+      if (end === "open_start" || end === "open_initial" || end === "open_both") A = { x: hits[0].x, y: hits[0].y };
+      if (end === "open_end" || end === "open_final" || end === "open_both") B = { x: hits[hits.length - 1].x, y: hits[hits.length - 1].y };
     }
     return [P().polylinePath([A, B], false)];
   }
@@ -265,7 +277,9 @@
     const A = P().startOf(path);
     const B = P().endOf(path);
     const M = P().mul(P().add(A, B), 0.5);
-    const dir = P().unit(P().ccw(P().sub(B, A)));
+    // lib2geom Point::ccw() is (y, -x), which matches desktop Inkscape's left side.
+    const delta = P().sub(B, A);
+    const dir = P().unit({ x: delta.y, y: -delta.x });
     const left = num(params["length-left"], 200);
     const right = num(params["length-right"], 200);
     return [P().polylinePath([P().add(M, P().mul(dir, left)), P().sub(M, P().mul(dir, right))], false)];
@@ -295,7 +309,10 @@
     const offset = pt(params.offset_pt, P().add(P().mul(P().add(A, B), 0.5), P().mul(P().ccw(dir), 100)));
     const left = num(params["length-left"], 150);
     const right = num(params["length-right"], 150);
-    return [P().polylinePath([P().sub(offset, P().mul(dir, left)), P().add(offset, P().mul(dir, right))], false)];
+    // Desktop Inkscape returns the parallel segment plus the unit direction.
+    const C = P().add(P().sub(offset, P().mul(dir, left)), dir);
+    const D = P().add(P().add(offset, P().mul(dir, right)), dir);
+    return [P().polylinePath([C, D], false)];
   }
 
   function applyExtrude(paths, params) {
@@ -379,7 +396,7 @@
       const pts = P().nodesOf(path);
       if (pts.length < 2) return path;
       if (type === "Linear") return P().polylinePath(pts, false);
-      if (type === "CentripetalCatmullRom") return catmullRom(pts, false); // desktop sample matched uniform /6
+      if (type === "CentripetalCatmullRom") return catmullRom(pts, false);
       return catmullRom(pts, type.indexOf("Catmull") >= 0);
     });
   }
@@ -661,21 +678,31 @@
     const dir = params.mark_dir || "left";
     const sign = dir === "right" ? 1 : -1;
     const offset = num(params.offset, 0);
+    const border = params.border_marks || "both";
+    function addMark(path, s, major) {
+      const L = P().pathLength(path);
+      const A = P().pointAtLength(path, Math.min(Math.max(s, 0), L));
+      const t = P().tangentAtLength(path, Math.min(Math.max(s, 0), L));
+      let n = P().mul(P().ccw(t), sign);
+      if (dir === "both") n = P().ccw(t);
+      const ml = major ? majorL : minorL;
+      if (dir === "both") {
+        out.push(P().polylinePath([P().sub(A, P().mul(n, ml / 2)), P().add(A, P().mul(n, ml / 2))], false));
+      } else {
+        out.push(P().polylinePath([A, P().add(A, P().mul(n, ml))], false));
+      }
+    }
     paths.forEach((path) => {
       const L = P().pathLength(path);
       let i = 0;
-      for (let s = offset; s < L + 1e-6; s += dist, i++) {
-        const A = P().pointAtLength(path, Math.min(s, L));
-        const t = P().tangentAtLength(path, Math.min(s, L));
-        let n = P().mul(P().ccw(t), sign);
-        if (dir === "both") n = P().ccw(t);
-        const major = (i % steps) === shift;
-        const ml = major ? majorL : minorL;
-        if (dir === "both") {
-          out.push(P().polylinePath([P().sub(A, P().mul(n, ml / 2)), P().add(A, P().mul(n, ml / 2))], false));
-        } else {
-          out.push(P().polylinePath([A, P().add(A, P().mul(n, ml))], false));
-        }
+      for (let s = offset; s < L - 1e-9; s += dist, i++) {
+        addMark(path, s, (i % steps) === shift);
+      }
+      if ((border === "start" || border === "both") && (offset !== 0 || shift !== 0)) {
+        addMark(path, 0, true);
+      }
+      if (border === "end" || border === "both") {
+        addMark(path, L, true);
       }
     });
     return out;
