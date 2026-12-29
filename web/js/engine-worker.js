@@ -75,8 +75,10 @@ self.onmessage = async (evt) => {
     }
     if (!handle) throw new Error("engine worker is not ready");
     let result = null;
+    let changes = null;
     if (msg.cmd === "call") {
       result = api[msg.name](handle, ...(msg.args || []));
+      changes = snapshot();
     } else if (msg.cmd === "saveSvg") {
       result = api.saveSvg(handle);
     } else if (msg.cmd === "nodes") {
@@ -90,7 +92,16 @@ self.onmessage = async (evt) => {
       throw new Error("unknown worker command");
     }
     const error = api.lastError(handle);
-    self.postMessage({ id: msg.id, ok: true, result, error, ...snapshot() });
+    const payload = {
+      id: msg.id,
+      ok: true,
+      result,
+      error,
+      undoBytes: api.undoBytes(handle),
+      undoDepth: api.undoDepth(handle),
+    };
+    if (changes) Object.assign(payload, changes);
+    self.postMessage(payload);
   } catch (err) {
     self.postMessage({ id: msg.id, ok: false, error: String(err && err.message ? err.message : err) });
   }

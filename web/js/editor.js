@@ -18,8 +18,14 @@
   let nodesCache = [];
   let frameQueued = false;
   let persistTimer = 0;
+  let pointerQueue = Promise.resolve();
   const hitCanvas = document.createElement("canvas");
   const hitCtx = hitCanvas.getContext("2d");
+
+  function queuePointer(task) {
+    pointerQueue = pointerQueue.then(task, task);
+    return pointerQueue;
+  }
 
   function setStatus(text) {
     statusEl.textContent = text;
@@ -118,6 +124,7 @@
 
   function paint() {
     if (!gpu || !state) return;
+    resizeGpu();
     renderer.render(gpu, view, wrap.clientWidth, wrap.clientHeight, dpr());
     drawOverlay();
   }
@@ -352,80 +359,90 @@
     return el && el.dataset ? el.dataset : {};
   }
 
-  wrap.addEventListener("pointerdown", async (evt) => {
+  wrap.addEventListener("pointerdown", (evt) => {
+    if (evt.target !== gpuCanvas && evt.target !== wrap) return;
     gpuCanvas.setPointerCapture(evt.pointerId);
-    const p = clientToDoc(evt);
-    const pan = tool === "pan" || spaceDown || evt.button === 1;
-    if (pan) {
-      drag = { kind: "pan", x: evt.clientX, y: evt.clientY, vx: view.x, vy: view.y };
-      renderer.interacting = true;
-      return;
-    }
-    const data = overlayHandle(evt);
-    if (tool === "select") {
-      if (data.handle === "rotate") {
-        const box = bboxOfSelection();
-        await InkEngine.call("beginUndo");
-        drag = { kind: "rotate", cx: box.x + box.w / 2, cy: box.y + box.h / 2, last: p };
+    const snapshot = {
+      clientX: evt.clientX,
+      clientY: evt.clientY,
+      button: evt.button,
+      shiftKey: evt.shiftKey,
+      pointerId: evt.pointerId,
+    };
+    queuePointer(async () => {
+      const p = clientToDoc(snapshot);
+      const pan = tool === "pan" || spaceDown || snapshot.button === 1;
+      if (pan) {
+        drag = { kind: "pan", x: snapshot.clientX, y: snapshot.clientY, vx: view.x, vy: view.y };
+        renderer.interacting = true;
         return;
       }
-      if (data.handle) {
-        const box = bboxOfSelection();
-        await InkEngine.call("beginUndo");
-        drag = { kind: "scale", handle: data.handle, box, start: p };
+      const data = overlayHandle(snapshot);
+      if (tool === "select") {
+        if (data.handle === "rotate") {
+          const box = bboxOfSelection();
+          drag = { kind: "rotate", cx: box.x + box.w / 2, cy: box.y + box.h / 2, last: p };
+          await InkEngine.call("beginUndo");
+          return;
+        }
+        if (data.handle) {
+          const box = bboxOfSelection();
+          drag = { kind: "scale", handle: data.handle, box, start: p };
+          await InkEngine.call("beginUndo");
+          return;
+        }
+        const id = preciseHit(p.x, p.y);
+        if (id) {
+          drag = { kind: "move", last: p };
+          await InkEngine.call("select", id, snapshot.shiftKey ? 1 : 0);
+          await InkEngine.call("beginUndo");
+          await syncFromEngine();
+        } else {
+          await InkEngine.call("clearSelection");
+          await syncFromEngine();
+        }
         return;
       }
-      const id = preciseHit(p.x, p.y);
-      if (id) {
-        await InkEngine.call("select", id, evt.shiftKey ? 1 : 0);
-        await InkEngine.call("beginUndo");
-        drag = { kind: "move", last: p };
-        await syncFromEngine();
-      } else {
-        await InkEngine.call("clearSelection");
-        await syncFromEngine();
-      }
-      return;
-    }
-    if (tool === "node") {
-      if (data.node !== undefined) {
-        await InkEngine.call("beginUndo");
-        drag = { kind: data.handle ? "handle" : "node", node: Number(data.node), handle: Number(data.handle || 0) };
+      if (tool === "node") {
+        if (data.node !== undefined) {
+          drag = { kind: data.handle ? "handle" : "node", node: Number(data.node), handle: Number(data.handle || 0) };
+          await InkEngine.call("beginUndo");
+          return;
+        }
+        const id = preciseHit(p.x, p.y);
+        if (id) {
+          await InkEngine.call("select", id, 0);
+          await InkEngine.call("convertToPath");
+          await syncFromEngine();
+        }
         return;
       }
-      const id = preciseHit(p.x, p.y);
-      if (id) {
-        await InkEngine.call("select", id, 0);
-        await InkEngine.call("convertToPath");
-        await syncFromEngine();
-      }
-      return;
-    }
-    if (tool === "pen") {
-      if (!pen) pen = { points: [], cursor: p };
-      const first = pen.points[0];
-      if (first && Math.hypot(p.x - first.x, p.y - first.y) < 8 / view.scale && pen.points.length > 1) {
-        await finishPen(true);
+      if (tool === "pen") {
+        if (!pen) pen = { points: [], cursor: p };
+        const first = pen.points[0];
+        if (first && Math.hypot(p.x - first.x, p.y - first.y) < 8 / view.scale && pen.points.length > 1) {
+          await finishPen(true);
+          return;
+        }
+        pen.points.push({ x: p.x, y: p.y });
+        drag = { kind: "pen-handle", index: pen.points.length - 1, start: p };
+        paint();
         return;
       }
-      pen.points.push({ x: p.x, y: p.y });
-      drag = { kind: "pen-handle", index: pen.points.length - 1, start: p };
-      paint();
-      return;
-    }
-    if (tool === "text") {
-      const editor = document.getElementById("text-editor");
-      const input = document.getElementById("text-input");
-      editor.hidden = false;
-      editor.style.left = evt.clientX - wrap.getBoundingClientRect().left + "px";
-      editor.style.top = evt.clientY - wrap.getBoundingClientRect().top + "px";
-      input.value = "Text";
-      input.focus();
-      input.select();
-      drag = { kind: "text", x: p.x, y: p.y };
-      return;
-    }
-    drag = { kind: "draw", start: p, current: p, shift: evt.shiftKey };
+      if (tool === "text") {
+        const editor = document.getElementById("text-editor");
+        const input = document.getElementById("text-input");
+        editor.hidden = false;
+        editor.style.left = snapshot.clientX - wrap.getBoundingClientRect().left + "px";
+        editor.style.top = snapshot.clientY - wrap.getBoundingClientRect().top + "px";
+        input.value = "Text";
+        input.focus();
+        input.select();
+        drag = { kind: "text", x: p.x, y: p.y };
+        return;
+      }
+      drag = { kind: "draw", start: p, current: p, shift: snapshot.shiftKey };
+    });
   });
 
   wrap.addEventListener("pointermove", async (evt) => {
@@ -524,36 +541,39 @@
     else if (tool === "star" || tool === "polygon") overlay.appendChild(svgEl("circle", { cx: a.x, cy: a.y, r: Math.hypot(b.x - a.x, b.y - a.y), fill: "none", stroke: "#2b6cb0", "stroke-dasharray": "4 3" }));
   }
 
-  wrap.addEventListener("pointerup", async (evt) => {
-    if (!drag) return;
-    const p = clientToDoc(evt);
-    if (drag.kind === "draw") {
-      let x1 = drag.start.x, y1 = drag.start.y, x2 = p.x, y2 = p.y;
-      if (evt.shiftKey) {
-        const s = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        x2 = x1 + Math.sign(x2 - x1 || 1) * s;
-        y2 = y1 + Math.sign(y2 - y1 || 1) * s;
+  wrap.addEventListener("pointerup", (evt) => {
+    const snapshot = { clientX: evt.clientX, clientY: evt.clientY, shiftKey: evt.shiftKey };
+    queuePointer(async () => {
+      if (!drag) return;
+      const p = clientToDoc(snapshot);
+      if (drag.kind === "draw") {
+        let x1 = drag.start.x, y1 = drag.start.y, x2 = p.x, y2 = p.y;
+        if (snapshot.shiftKey) {
+          const s = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+          x2 = x1 + Math.sign(x2 - x1 || 1) * s;
+          y2 = y1 + Math.sign(y2 - y1 || 1) * s;
+        }
+        const sides = Number(document.getElementById("shape-sides").value) || 5;
+        if (tool === "rect") await InkEngine.call("addRect", x1, y1, x2 - x1, y2 - y1);
+        if (tool === "ellipse") await InkEngine.call("addEllipse", (x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
+        if (tool === "star") {
+          const r = Math.hypot(x2 - x1, y2 - y1);
+          await InkEngine.call("addStar", x1, y1, r, r * 0.45, sides);
+        }
+        if (tool === "polygon") {
+          const r = Math.hypot(x2 - x1, y2 - y1);
+          await InkEngine.call("addPolygon", x1, y1, r, sides);
+        }
       }
-      const sides = Number(document.getElementById("shape-sides").value) || 5;
-      if (tool === "rect") await InkEngine.call("addRect", x1, y1, x2 - x1, y2 - y1);
-      if (tool === "ellipse") await InkEngine.call("addEllipse", (x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
-      if (tool === "star") {
-        const r = Math.hypot(x2 - x1, y2 - y1);
-        await InkEngine.call("addStar", x1, y1, r, r * 0.45, sides);
+      if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "node" || drag.kind === "handle") {
+        await InkEngine.call("endUndo");
       }
-      if (tool === "polygon") {
-        const r = Math.hypot(x2 - x1, y2 - y1);
-        await InkEngine.call("addPolygon", x1, y1, r, sides);
-      }
-    }
-    if (drag.kind === "move" || drag.kind === "rotate" || drag.kind === "scale" || drag.kind === "node" || drag.kind === "handle") {
-      await InkEngine.call("endUndo");
-    }
-    const wasPan = drag.kind === "pan";
-    drag = null;
-    renderer.interacting = false;
-    if (wasPan) paint();
-    else await syncFromEngine();
+      const wasPan = drag.kind === "pan";
+      drag = null;
+      renderer.interacting = false;
+      if (wasPan) paint();
+      else await syncFromEngine();
+    });
   });
 
   wrap.addEventListener("dblclick", () => { if (tool === "pen") finishPen(false); });
@@ -644,15 +664,18 @@
   document.getElementById("opacity").onchange = async (e) => { await InkEngine.call("setOpacity", Number(e.target.value)); await syncFromEngine(); };
 
   window.addEventListener("keydown", async (evt) => {
-    if (evt.target.matches("input, textarea")) return;
+    if (evt.target.matches("input, textarea, select")) return;
     if (evt.code === "Space") { spaceDown = true; evt.preventDefault(); }
-    if (evt.key === "v" || evt.key === "V") setTool("select");
-    if (evt.key === "n" || evt.key === "N") setTool("node");
-    if (evt.key === "r" || evt.key === "R") setTool("rect");
-    if (evt.key === "e" || evt.key === "E") setTool("ellipse");
-    if (evt.key === "t" || evt.key === "T") setTool("text");
-    if (evt.key === "b" || evt.key === "B") setTool("pen");
-    if (evt.key === "h" || evt.key === "H") setTool("pan");
+    const chord = evt.ctrlKey || evt.metaKey || evt.altKey;
+    if (!chord) {
+      if (evt.key === "v" || evt.key === "V") setTool("select");
+      if (evt.key === "n" || evt.key === "N") setTool("node");
+      if (evt.key === "r" || evt.key === "R") setTool("rect");
+      if (evt.key === "e" || evt.key === "E") setTool("ellipse");
+      if (evt.key === "t" || evt.key === "T") setTool("text");
+      if (evt.key === "b" || evt.key === "B") setTool("pen");
+      if (evt.key === "h" || evt.key === "H") setTool("pan");
+    }
     if (evt.key === "Delete" || evt.key === "Backspace") { await InkEngine.call("deleteSelection"); await syncFromEngine(); }
     if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "z") {
       evt.preventDefault();
@@ -669,6 +692,9 @@
   });
   window.addEventListener("keyup", (evt) => { if (evt.code === "Space") spaceDown = false; });
   window.addEventListener("resize", () => { if (state) paint(); });
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => { if (state) paint(); }).observe(wrap);
+  }
 
   async function boot() {
     const t0 = performance.now();
