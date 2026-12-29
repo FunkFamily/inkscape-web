@@ -128,7 +128,11 @@ window.InkTest = {
   async reset() {
     localStorage.removeItem("inkscape-web-document");
     await InkEngine.call("newDocument", 800, 600);
+    InkEditor.view.x = 40;
+    InkEditor.view.y = 40;
+    InkEditor.view.scale = 1;
     await InkEditor.syncFromEngine();
+    InkEditor.paint();
   },
   docToClient(x, y) {
     const wrap = document.getElementById("canvas-wrap").getBoundingClientRect();
@@ -266,16 +270,20 @@ async function main() {
       await InkEditor.syncFromEngine();
     })()`);
     await cdp.eval("InkEngine.call('clearSelection')");
+    await cdp.eval("InkEditor.syncFromEngine()");
     await cdp.eval("InkTest.tool('select')");
     await cdp.eval("InkTest.click(240, 80)");
+    const selected = await cdp.eval("InkEditor.state().selection");
     await cdp.eval("InkTest.tool('dropper')");
     await cdp.eval("InkTest.click(80, 80)");
     const fills = await cdp.eval("InkEditor.scene.drawList.map((d) => d.obj.fill)");
+    const status = await cdp.eval("document.getElementById('status').textContent");
+    const view = await cdp.eval("InkTest.view()");
     if (!fills.some((f) => String(f).toLowerCase() === "#cc0000")) {
       throw new Error("dropper did not apply picked fill: " + JSON.stringify(fills));
     }
     const greenGone = fills.filter((f) => String(f).toLowerCase() === "#00aa44").length === 0;
-    if (!greenGone) throw new Error("second object still green after dropper: " + JSON.stringify(fills));
+    if (!greenGone) throw new Error("second object still green after dropper: " + JSON.stringify({ fills, selected, status, view }));
     let svg = await cdp.eval("InkTest.svg()");
     await cdp.eval("InkTest.click(80, 80, {shiftKey:true})");
     svg = await cdp.eval("InkTest.svg()");
