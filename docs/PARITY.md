@@ -30,7 +30,7 @@ These counts are for this export build, started from the tools-and-dialogs edito
 | Menu items | 226 | 0 | 226 | 50 | 176 |
 | Actions | 349 | 0 | 349 | 32 | 317 |
 | Shortcuts | 280 | 0 | 280 | 51 | 229 |
-| Export formats | 33 | 14 | 19 | 19 | 0 |
+| Export formats | 33 | 17 | 16 | 16 | 0 |
 
 Honest notes:
 
@@ -38,7 +38,7 @@ Honest notes:
 - All 29 dialogs open with working controls. They are simplified browser dialogs, not the GTK dialogs. Trace Bitmap and Extension Gallery open, but tracing and Python extensions still do not run.
 - Snapping, guides, and grids were rechecked against Inkscape 1.5-dev (5ebced1, 2026-11-26). They are closer, including a 10 px tolerance, alignment, distribution, clip, mask, perpendicular, and tangential snap, namedview persistence, and an axonometric grid. They are still not the full desktop snap engine.
 - Menus, the commands bar, toolbox, rulers, dock, floating panels, colour palette, and status bar copy Inkscape's layout. They are not the GTK window.
-- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Fourteen export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, compressed plain SVG, optimized SVG, PNG, JPEG, TIFF, PDF, WebP, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
+- The Export dialog and File export can write the Inkscape format list in the browser. The pinned baseline is `Inkscape 1.5-dev (5ebced1, 2026-11-26)`. Seventeen export rows matched that build: Inkscape SVG, plain SVG, compressed Inkscape SVG, compressed plain SVG, optimized SVG, PNG, JPEG, TIFF, PDF, WebP, DXF R14, DXF R12, HPGL, GIMP palette, HTML5 canvas, FXG, and LaTeX. Optimized PNG is not a match: the browser does not run optipng, and matching pixels after the desktop optimizer is not the same as writing the optimized file. Matches against 1.2.2, 1.4.2, or 1.4.4 do not count. See the export table and [`PARITY-HARNESS.md`](PARITY-HARNESS.md).
 
 Austin named these dialogs as required: Fill & Stroke, Objects/Layers, Align & Distribute, Transform, Text & Font, XML Editor, Path Effects/LPEs, Filters, Export, Document Properties, Swatches, Symbols, Preferences. They are included below under the names Inkscape itself uses.
 
@@ -993,15 +993,15 @@ Shortcut binding count: 280.
 
 ## Export formats
 
-Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Fourteen rows passed.
+Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and the sample `web/samples/two-rects.svg`. Pass rule: both sides wrote a file, and the harness comparison matched. Pixel compares required zero differing channel values. A match against 1.2.2, 1.4.2, or 1.4.4 does not count. Optimized PNG counts only when the browser writes the optimized file. Seventeen rows passed.
 
 | Kind | Extension | Id | Name | Source | Status | Notes |
 |---|---|---|---|---|---|---|
-| extension | `.dxf` | `org.ekips.output.dxf_outlines` | Desktop Cutting Plotter R14 | `dxf_outlines.inx` | simplified | Browser writes DXF. Compared with desktop Inkscape; rendered pixels differed. |
-| extension | `.dxf` | `org.inkscape.output.dxf_twelve` | Desktop Cutting Plotter R12 | `dxf12_outlines.inx` | simplified | Browser writes DXF R12. Compared with desktop Inkscape; rendered pixels differed. |
+| extension | `.dxf` | `org.ekips.output.dxf_outlines` | Desktop Cutting Plotter R14 | `dxf_outlines.inx` | parity | Compared with the desktop R14 DXF extension after drawing both files to PNG. Pixels matched. |
+| extension | `.dxf` | `org.inkscape.output.dxf_twelve` | Desktop Cutting Plotter R12 | `dxf12_outlines.inx` | parity | Compared with the desktop R12 DXF extension after drawing both files to PNG. Pixels matched. |
 | extension | `.fxg` | `org.inkscape.output.fxg` | FXG Output | `svg2fxg.inx` | parity | Compared with desktop Inkscape FXG. Bytes matched. |
 | extension | `.gpl` | `com.kaioa.export_gimp_palette` | Export as GIMP Palette | `export_gimp_palette.inx` | parity | Compared with desktop Inkscape GIMP palette. Bytes matched. |
-| extension | `.hpgl` | `org.ekips.output.hpgl_output` | HPGL Output | `hpgl_output.inx` | simplified | Browser writes HPGL. Compared with desktop Inkscape; bytes differed. |
+| extension | `.hpgl` | `org.ekips.output.hpgl_output` | HPGL Output | `hpgl_output.inx` | parity | Compared with desktop Inkscape HPGL. Bytes matched. |
 | extension | `.html` | `org.inkscape.output.html5canvas` | Convert to html5 canvas | `ink2canvas.inx` | parity | Compared with desktop Inkscape HTML5 canvas. Bytes matched. |
 | extension | `.jpg` | `org.inkscape.raster.jpg_output` | Export to JPEG | `raster_output_jpg.inx` | parity | Compared with the desktop raster pipeline: Inkscape PNG, then the JPEG extension at quality 90. Pixels matched. |
 | extension | `.pdf` | `com.activdesign.export.scribus` | Export to PDF via Scribus | `scribus_export_pdf.inx` | simplified | Browser writes a PDF stand-in. Scribus is not installed here, so this row was not compared. Scribus cannot run inside a browser. |
@@ -1031,7 +1031,7 @@ Comparison used the pinned baseline `Inkscape 1.5-dev (5ebced1, 2026-11-26)` and
 | internal | `.tex` | `org.inkscape.output.latex` | LaTeX Output | `latex-pstricks-out.cpp` | parity | Compared with desktop Inkscape LaTeX. Bytes matched. |
 | internal | `.wmf` | `org.inkscape.output.wmf` | WMF Output | `wmf-inout.cpp` | simplified | Browser writes WMF. Compared with desktop Inkscape after drawing both files to PNG; page sizes differed. |
 
-Export row count: 33. Match count: 14. Compared and different: 16. Not compared: 3.
+Export row count: 33. Match count: 17. Compared and different: 13. Not compared: 3.
 
 Notes from source, not from memory:
 

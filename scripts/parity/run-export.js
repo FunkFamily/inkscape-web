@@ -34,7 +34,7 @@ const CASES = [
   { id: "pov", parityId: "org.inkscape.output.pov", desktop: { filenameExt: ".pov" }, ext: ".pov", compare: "bytes" },
   { id: "odg", parityId: "org.inkscape.output.odf", desktop: { filenameExt: ".odg" }, ext: ".odg", compare: "render" },
   { id: "tex", parityId: "org.inkscape.output.latex", desktop: { filenameExt: ".tex" }, ext: ".tex", compare: "bytes" },
-  { id: "dxf", parityId: "org.ekips.output.dxf_outlines", desktop: { filenameExt: ".dxf" }, ext: ".dxf", compare: "render" },
+  { id: "dxf", parityId: "org.ekips.output.dxf_outlines", desktop: { extension: "org.ekips.output.dxf_outlines" }, ext: ".dxf", compare: "render" },
   { id: "dxf12", parityId: "org.inkscape.output.dxf_twelve", desktop: { extension: "org.inkscape.output.dxf_twelve" }, ext: ".dxf", compare: "render" },
   { id: "hpgl", parityId: "org.ekips.output.hpgl_output", desktop: { filenameExt: ".hpgl" }, ext: ".hpgl", compare: "bytes" },
   { id: "html", parityId: "org.inkscape.output.html5canvas", desktop: { filenameExt: ".html" }, ext: ".html", compare: "bytes" },

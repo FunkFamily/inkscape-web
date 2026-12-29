@@ -1083,14 +1083,15 @@
     return "";
   }
 
-  function walkObjects(nodes, matrix, selection, visit) {
+  function walkObjects(nodes, matrix, selection, visit, layerLabel) {
     for (const node of nodes || []) {
       const next = multiply(matrix, parseTransform(node.transform));
       if (node.type === "layer" || node.type === "group") {
-        walkObjects(node.children, next, selection, visit);
+        const nextLabel = node.type === "layer" ? (node.label || node.id || layerLabel || "Layer 1") : layerLabel;
+        walkObjects(node.children, next, selection, visit, nextLabel);
         continue;
       }
-      visit(node, next, selection);
+      visit(node, next, selection, layerLabel || "Layer 1");
     }
   }
 
@@ -1101,7 +1102,7 @@
     const idFilter = String(options.ids || "").split(";").map((s) => s.trim()).filter(Boolean);
     const idSet = idFilter.length ? new Set(idFilter) : null;
     const items = [];
-    walkObjects(state && state.layers, [1, 0, 0, 1, 0, 0], selection, (obj, matrix) => {
+    walkObjects(state && state.layers, [1, 0, 0, 1, 0, 0], selection, (obj, matrix, _selection, layerLabel) => {
       if (obj.visible === false) return;
       if (idSet && !idSet.has(obj.id) && options.idOnly) return;
       if (options.area === "selection" && selection.size && !selection.has(obj.id)) return;
@@ -1112,6 +1113,7 @@
         items.push({
           type: "text",
           id: obj.id,
+          layer: layerLabel,
           x: p.x,
           y: p.y,
           text: obj.text || "",
@@ -1125,6 +1127,7 @@
       items.push({
         type: "path",
         id: obj.id,
+        layer: layerLabel,
         cmds,
         fill: obj.fill === "none" ? null : fill,
         stroke: obj.stroke === "none" ? null : (stroke || parseColor(obj.stroke, { r: 0, g: 0, b: 0, a: 1 })),
@@ -1594,44 +1597,343 @@
     return utf8Encode(lines.join("\n") + "\n");
   }
 
-  function writeDxf(scene, options, r12) {
-    const lines = ["0", "SECTION", "2", "HEADER", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
+  const DXF14_HEADER_TXT = "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1014\n  9\n$HANDSEED\n  5\nFFFF\n  9\n$INSUNITS\n 70\n     <unit specifier>\n  9\n$MEASUREMENT\n 70\n     1\n  0\nENDSEC\n  0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nVPORT\n  5\n8\n330\n0\n100\nAcDbSymbolTable\n 70\n     4\n  0\nVPORT\n  5\n2E\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n  2\n*ACTIVE\n 70\n     0\n 10\n0.0\n 20\n0.0\n 11\n1.0\n 21\n1.0\n 12\n210.0\n 22\n148.5\n 13\n0.0\n 23\n0.0\n 14\n10.0\n 24\n10.0\n 15\n10.0\n 25\n10.0\n 16\n0.0\n 26\n0.0\n 36\n1.0\n 17\n0.0\n 27\n0.0\n 37\n0.0\n 40\n341.0\n 41\n1.24\n 42\n50.0\n 43\n0.0\n 44\n0.0\n 50\n0.0\n 51\n0.0\n 71\n     0\n 72\n   100\n 73\n     1\n 74\n     3\n 75\n     0\n 76\n     0\n 77\n     0\n 78\n     0\n  0\nENDTAB\n  0\nTABLE\n  2\nLTYPE\n  5\n5\n330\n0\n100\nAcDbSymbolTable\n 70\n     1\n  0\nLTYPE\n  5\n14\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nBYBLOCK\n 70\n     0\n  3\n\n 72\n    65\n 73\n     0\n 40\n0.0\n  0\nLTYPE\n  5\n15\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nBYLAYER\n 70\n     0\n  3\n\n 72\n    65\n 73\n     0\n 40\n0.0\n  0\nLTYPE\n  5\n16\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nCONTINUOUS\n 70\n     0\n  3\nSolid line\n 72\n    65\n 73\n     0\n 40\n0.0\n  0\nENDTAB\n  0\nTABLE\n";
+  const DXF14_STYLE_TXT = "  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE\n  5\n3\n330\n0\n100\nAcDbSymbolTable\n 70\n     1\n  0\nSTYLE\n  5\n11\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\nSTANDARD\n 70\n     0\n 40\n0.0\n 41\n1.0\n 50\n0.0\n 71\n     0\n 42\n2.5\n  3\ntxt\n  4\n\n  0\nENDTAB\n  0\nTABLE\n  2\nVIEW\n  5\n6\n330\n0\n100\nAcDbSymbolTable\n 70\n     0\n  0\nENDTAB\n  0\nTABLE\n  2\nUCS\n  5\n7\n330\n0\n100\nAcDbSymbolTable\n 70\n     0\n  0\nENDTAB\n  0\nTABLE\n  2\nAPPID\n  5\n9\n330\n0\n100\nAcDbSymbolTable\n 70\n     2\n  0\nAPPID\n  5\n12\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nACAD\n 70\n     0\n  0\nENDTAB\n  0\nTABLE\n  2\nDIMSTYLE\n  5\nA\n330\n0\n100\nAcDbSymbolTable\n 70\n     1\n  0\nDIMSTYLE\n105\n27\n330\nA\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\nISO-25\n 70\n     0\n  3\n\n  4\n\n  5\n\n  6\n\n  7\n\n 40\n1.0\n 41\n2.5\n 42\n0.625\n 43\n3.75\n 44\n1.25\n 45\n0.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n140\n2.5\n141\n2.5\n142\n0.0\n143\n0.03937007874016\n144\n1.0\n145\n0.0\n146\n1.0\n147\n0.625\n 71\n     0\n 72\n     0\n 73\n     0\n 74\n     0\n 75\n     0\n 76\n     0\n 77\n     1\n 78\n     8\n170\n     0\n171\n     3\n172\n     1\n173\n     0\n174\n     0\n175\n     0\n176\n     0\n177\n     0\n178\n     0\n270\n     2\n271\n     2\n272\n     2\n273\n     2\n274\n     3\n340\n11\n275\n     0\n280\n     0\n281\n     0\n282\n     0\n283\n     0\n284\n     8\n285\n     0\n286\n     0\n287\n     3\n288\n     0\n  0\nENDTAB\n  0\nTABLE\n  2\nBLOCK_RECORD\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n     1\n  0\nBLOCK_RECORD\n  5\n1F\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*MODEL_SPACE\n  0\nBLOCK_RECORD\n  5\n1B\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*PAPER_SPACE\n  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS\n  0\nBLOCK\n  5\n20\n330\n1F\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*MODEL_SPACE\n 70\n     0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*MODEL_SPACE\n  1\n\n  0\nENDBLK\n  5\n21\n330\n1F\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nBLOCK\n  5\n1C\n330\n1B\n100\nAcDbEntity\n 67\n     1\n  8\n0\n100\nAcDbBlockBegin\n  2\n*PAPER_SPACE\n  1\n\n  0\nENDBLK\n  5\n1D\n330\n1B\n100\nAcDbEntity\n 67\n     1\n  8\n0\n100\nAcDbBlockEnd\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n";
+  const DXF14_FOOTER_TXT = "  0\nENDSEC\n  0\nSECTION\n  2\nOBJECTS\n  0\nDICTIONARY\n  5\nC\n330\n0\n100\nAcDbDictionary\n  3\nACAD_GROUP\n350\nD\n  3\nACAD_MLINESTYLE\n350\n17\n  0\nDICTIONARY\n  5\nD\n330\nC\n100\nAcDbDictionary\n  0\nDICTIONARY\n  5\n1A\n330\nC\n100\nAcDbDictionary\n  0\nDICTIONARY\n  5\n17\n330\nC\n100\nAcDbDictionary\n  3\nSTANDARD\n350\n18\n  0\nDICTIONARY\n  5\n19\n330\nC\n100\nAcDbDictionary\n  0\nENDSEC\n  0\nEOF\n";
+  const DXF12_COLORS = ["PAD", "#FF0000", "#FFFF00", "#00FF00", "#00FFFF", "#0000FF", "#FF00FF", "#000000", "#808080", "#C0C0C0", "#FF0000", "#FF7F7F", "#CC0000", "#CC6666", "#990000", "#994C4C", "#7F0000", "#7F3F3F", "#4C0000", "#4C2626", "#FF3F00", "#FF9F7F", "#CC3300", "#CC7F66", "#992600", "#995F4C", "#7F1F00", "#7F4F3F", "#4C1300", "#4C2F26", "#FF7F00", "#FFBF7F", "#CC6600", "#CC9966", "#994C00", "#99724C", "#7F3F00", "#7F5F3F", "#4C2600", "#4C3926", "#FFBF00", "#FFDF7F", "#CC9900", "#CCB266", "#997200", "#99854C", "#7F5F00", "#7F6F3F", "#4C3900", "#4C4226", "#FFFF00", "#FFFF7F", "#CCCC00", "#CCCC66", "#989800", "#98984C", "#7F7F00", "#7F7F3F", "#4C4C00", "#4C4C26", "#BFFF00", "#DFFF7F", "#99CC00", "#B2CC66", "#729800", "#85984C", "#5F7F00", "#6F7F3F", "#394C00", "#424C26", "#7FFF00", "#BFFF7F", "#66CC00", "#99CC66", "#4C9800", "#72984C", "#3F7F00", "#5F7F3F", "#264C00", "#394C26", "#3FFF00", "#9FFF7F", "#33CC00", "#7FCC66", "#269800", "#5F984C", "#1F7F00", "#4F7F3F", "#134C00", "#2F4C26", "#00FF00", "#7FFF7F", "#00CC00", "#66CC66", "#009800", "#4C984C", "#007F00", "#3F7F3F", "#004C00", "#264C26", "#00FF3F", "#7FFF9F", "#00CC33", "#66CC7F", "#009826", "#4C985F", "#007F1F", "#3F7F4F", "#004C13", "#264C2F", "#00FF7F", "#7FFFBF", "#00CC66", "#66CC99", "#00984C", "#4C9872", "#007F3F", "#3F7F5F", "#004C26", "#264C39", "#00FFBF", "#7FFFDF", "#00CC99", "#66CCB2", "#009872", "#4C9885", "#007F5F", "#3F7F6F", "#004C39", "#264C42", "#00FFFF", "#7FFFFF", "#00CCCC", "#66CCCC", "#009898", "#4C9898", "#007F7F", "#3F7F7F", "#004C4C", "#264C4C", "#00BFFF", "#7FDFFF", "#0099CC", "#66B2CC", "#007298", "#4C8598", "#005F7F", "#3F6F7F", "#00394C", "#26424C", "#007FFF", "#7FBFFF", "#0066CC", "#6699CC", "#004C98", "#4C7298", "#003F7F", "#3F5F7F", "#00264C", "#26394C", "#003FFF", "#7F9FFF", "#0033CC", "#667FCC", "#002698", "#4C5F98", "#001F7F", "#3F4F7F", "#00134C", "#262F4C", "#0000FF", "#7F7FFF", "#0000CC", "#6666CC", "#000098", "#4C4C98", "#00007F", "#3F3F7F", "#00004C", "#26264C", "#3F00FF", "#9F7FFF", "#3300CC", "#7F66CC", "#260098", "#5F4C98", "#1F007F", "#4F3F7F", "#13004C", "#2F264C", "#7F00FF", "#BF7FFF", "#6600CC", "#9966CC", "#4C0098", "#724C98", "#3F007F", "#5F3F7F", "#26004C", "#39264C", "#BF00FF", "#DF7FFF", "#9900CC", "#B266CC", "#720098", "#854C98", "#5F007F", "#6F3F7F", "#39004C", "#42264C", "#FF00FF", "#FF7FFF", "#CC00CC", "#CC66CC", "#980098", "#984C98", "#7F007F", "#7F3F7F", "#4C004C", "#4C264C", "#FF00BF", "#FF7FDF", "#CC0099", "#CC66B2", "#980072", "#984C85", "#7F005F", "#7F3F6F", "#4C0039", "#4C2642", "#FF007F", "#FF7FBF", "#CC0066", "#CC6699", "#98004C", "#984C72", "#7F003F", "#7F3F5F", "#4C0026", "#4C2639", "#FF003F", "#FF7F9F", "#CC0033", "#CC667F", "#980026", "#984C5F", "#7F001F", "#7F3F4F", "#4C0013", "#4C262F", "#333333", "#5B5B5B", "#848484", "#ADADAD", "#D6D6D6", "#FFFFFF"];
+
+  function dxfFloat(value) {
+    return Number(value).toFixed(6);
+  }
+
+  function dxfStrokeRgb(item) {
+    const stroke = item.stroke || { r: 0, g: 0, b: 0 };
+    return [
+      Math.round(stroke.r * 255),
+      Math.round(stroke.g * 255),
+      Math.round(stroke.b * 255),
+    ];
+  }
+
+  function dxf12Color(rgb, mappings, used) {
+    const key = rgb.join(",");
+    if (mappings[key] != null) return mappings[key];
+    let exact = -1;
+    for (let i = 1; i < DXF12_COLORS.length; i++) {
+      const hex = DXF12_COLORS[i];
+      if (!hex || hex === "PAD") continue;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      if (r === rgb[0] && g === rgb[1] && b === rgb[2]) { exact = i; break; }
+    }
+    if (exact >= 0 && !used.has(exact)) {
+      mappings[key] = exact;
+      used.add(exact);
+      return exact;
+    }
+    let best = 256;
+    let bestDist = Infinity;
+    for (let i = 1; i < DXF12_COLORS.length; i++) {
+      if (used.has(i)) continue;
+      const hex = DXF12_COLORS[i];
+      if (!hex || hex === "PAD") continue;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      const dist = (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2;
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    mappings[key] = best;
+    if (best !== 256) used.add(best);
+    return best;
+  }
+
+  function dxf14Color(item) {
+    const rgb = dxfStrokeRgb(item);
+    const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const light = (max + min) / 2;
+    if (!light) return 7;
+    let hue = 0;
+    const delta = max - min;
+    if (delta) {
+      if (max === r) hue = ((g - b) / delta) % 6;
+      else if (max === g) hue = (b - r) / delta + 2;
+      else hue = (r - g) / delta + 4;
+      hue *= 60;
+      if (hue < 0) hue += 360;
+    }
+    return 1 + (Math.floor(6 * (hue / 360) + 0.5) % 6);
+  }
+
+  function pathClosed(cmds) {
+    return (cmds || []).some((cmd) => cmd.c === "Z");
+  }
+
+  function writeDxf12(scene) {
+    const unit = 25.4 / 96;
+    const scale = Math.round(unit * 1e6) / 1e6;
+    const height = Number(scene.height) || 600;
+    const lines = [];
+    const add = (code, value) => { lines.push(String(code), String(value)); };
+    add(999, '"DXF R12 Output" (www.mydxf.blogspot.com)');
+    lines.push(" 0 ", "SECTION", " 2 ", "HEADER", " 9 ", "$ACADVER", " 1 ", "AC1009", " 9 ", "$EXTMIN", " 10 ", " 0 ", " 20 ", " 0 ", " 9 ", "$EXTMAX", " 10 ", " 8.5 ", " 20 ", " 11 ", " 0 ", "ENDSEC", " 0 ", "SECTION", " 2 ", "ENTITIES");
+    const mappings = {};
+    const used = new Set();
     for (const item of scene.items) {
       if (item.type !== "path") continue;
-      const pts = flattenPath(item.cmds, options.FLATTENBEZ ? 12 : 8);
+      dxf12Color(dxfStrokeRgb(item), mappings, used);
+    }
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const layer = item.layer || "Layer 1";
+      const color = dxf12Color(dxfStrokeRgb(item), mappings, used);
+      const pts = flattenPath(item.cmds, 8).map((p) => [p.x * scale, height * unit - p.y * scale]);
       if (pts.length < 2) continue;
-      if (r12 || options.POLY === false) {
-        for (let i = 1; i < pts.length; i++) {
-          lines.push("0", "LINE", "8", "0", "10", String(pts[i - 1].x), "20", String(-pts[i - 1].y), "11", String(pts[i].x), "21", String(-pts[i].y));
-        }
-      } else {
-        lines.push("0", "LWPOLYLINE", "8", "0", "90", String(pts.length), "70", "0");
-        for (const p of pts) lines.push("10", String(p.x), "20", String(-p.y));
+      add(0, "POLYLINE");
+      add(8, layer);
+      add(62, color);
+      add(70, 0);
+      add(10, dxfFloat(0));
+      add(20, dxfFloat(0));
+      add(66, 1);
+      for (const pt of pts) {
+        add(0, "VERTEX");
+        add(8, layer);
+        add(10, dxfFloat(pt[0]));
+        add(20, dxfFloat(pt[1]));
+        add(70, 0);
+      }
+      add(0, "SEQEND");
+      add(8, layer);
+    }
+    lines.push(" 0 ", "ENDSEC", " 0 ", "EOF");
+    return utf8Encode(lines.join("\n") + "\n");
+  }
+
+  function writeDxf14(scene) {
+    const height = Number(scene.height) || 600;
+    const layers = ["0"];
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const layer = String(item.layer || "Layer 1").replace(/ /g, "_");
+      if (layer && !layers.includes(layer)) layers.push(layer);
+    }
+    let out = DXF14_HEADER_TXT.replace("<unit specifier>", "0");
+    out += "  2\nLAYER\n  5\n2\n100\nAcDbSymbolTable\n 70\n" + layers.length + "\n";
+    for (let i = 0; i < layers.length; i++) {
+      out += "  0\nLAYER\n  5\n" + (i + 80).toString(16) + "\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n" + layers[i] + "\n 70\n0\n  6\nCONTINUOUS\n";
+    }
+    out += DXF14_STYLE_TXT;
+    let handle = 255;
+    for (const item of scene.items) {
+      if (item.type !== "path") continue;
+      const layer = String(item.layer || "Layer 1").replace(/ /g, "_");
+      const color = dxf14Color(item);
+      const pts = flattenPath(item.cmds, 8).map((p) => [p.x, height - p.y]);
+      if (pts.length < 2) continue;
+      const closed = pathClosed(item.cmds) || (Math.abs(pts[0][0] - pts[pts.length - 1][0]) < 0.0001 && Math.abs(pts[0][1] - pts[pts.length - 1][1]) < 0.0001);
+      const count = closed ? pts.length - 1 : pts.length;
+      handle += 1;
+      out += "  0\nLWPOLYLINE\n  5\n" + handle.toString(16) + "\n100\nAcDbEntity\n  8\n" + layer + "\n 62\n" + color + "\n100\nAcDbPolyline\n 90\n" + count + "\n 70\n" + (closed ? 1 : 0) + "\n";
+      for (let i = 0; i < count; i++) {
+        out += " 10\n" + dxfFloat(pts[i][0]) + "\n 20\n" + dxfFloat(pts[i][1]) + "\n 30\n0.0\n";
       }
     }
-    lines.push("0", "ENDSEC", "0", "EOF");
-    return utf8Encode(lines.join("\n") + "\n");
+    out += DXF14_FOOTER_TXT;
+    return utf8Encode(out);
+  }
+
+  function writeDxf(scene, options, r12) {
+    return r12 ? writeDxf12(scene) : writeDxf14(scene);
   }
 
   function writeHpgl(scene, options) {
     const resX = Number(options.resolutionX) || 1016;
     const resY = Number(options.resolutionY) || 1016;
     const pen = Number(options.pen) || 1;
-    const sx = resX / 96;
-    const sy = resY / 96;
-    const parts = ["IN;", `SP${pen};`];
-    if (Number(options.force) > 0) parts.push(`FS${Math.round(options.force)};`);
-    if (Number(options.speed) > 0) parts.push(`VS${Math.round(options.speed)};`);
+    const scaleX = resX / 96;
+    const scaleY = resY / 96;
+    const scaleXY = (scaleX + scaleY) / 2;
+    const mmToPx = 96 / 25.4;
+    const overcut = (options.overcut == null ? 1 : Number(options.overcut)) * mmToPx * scaleXY;
+    const toolOffset = (options.toolOffset == null ? 0.25 : Number(options.toolOffset)) * mmToPx * scaleXY;
+    const flat = (options.flat == null ? 1.2 : Number(options.flat)) / (1016 / ((resX + resY) / 2));
+    const toolOffsetFlat = toolOffset > 0 ? (flat / toolOffset) * 4.5 : 0;
+    const mirrorX = options.mirrorX ? -1 : 1;
+    const mirrorY = options.mirrorY ? 1 : -1;
+    const paths = [];
     for (const item of scene.items) {
       if (item.type !== "path") continue;
       const pts = flattenPath(item.cmds, 8);
-      if (!pts.length) continue;
-      parts.push(`PU${Math.round(pts[0].x * sx)},${Math.round(-pts[0].y * sy)};`);
-      const rest = pts.slice(1).map((p) => `${Math.round(p.x * sx)},${Math.round(-p.y * sy)}`).join(",");
-      if (rest) parts.push(`PD${rest};`);
+      if (pts.length) paths.push(pts);
     }
-    parts.push("PU;", "SP0;");
-    return utf8Encode(parts.join("\n") + "\n");
+
+    const state = {
+      hpgl: "",
+      dryRun: true,
+      lastPoint: ["", 0, 0],
+      lastPen: -1,
+      divergenceX: "False",
+      divergenceY: "False",
+      sizeX: "False",
+      sizeY: "False",
+      offsetX: 0,
+      offsetY: 0,
+      vData: [["", "False"], ["", "False"], ["", "False"], ["", "False"]],
+    };
+
+    function storePoint(command, point) {
+      let x = Math.round(point.x);
+      let y = Math.round(point.y);
+      if (state.lastPoint[0] === command && state.lastPoint[1] === x && state.lastPoint[2] === y) return;
+      if (state.dryRun) {
+        if (state.divergenceX === "False" || x < state.divergenceX) state.divergenceX = x;
+        if (state.divergenceY === "False" || y < state.divergenceY) state.divergenceY = y;
+        if (state.sizeX === "False" || x > state.sizeX) state.sizeX = x;
+        if (state.sizeY === "False" || y > state.sizeY) state.sizeY = y;
+      } else {
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (state.lastPen !== pen) state.hpgl += ";PU;SP" + pen;
+        if (command === "PD" && state.lastPoint[0] === "PD" && state.lastPen === pen) state.hpgl += "," + x + "," + y;
+        else state.hpgl += ";" + command + x + "," + y;
+        state.lastPen = pen;
+      }
+      state.lastPoint = [command, x, y];
+    }
+
+    function changeLength(p1, p2, offset) {
+      const dx = p1.x - p2.x;
+      const dy = p1.y - p2.y;
+      const len = Math.hypot(dx, dy);
+      if (!len) return { x: p1.x, y: p1.y };
+      return { x: p2.x - dx / len * offset, y: p2.y - dy / len * offset };
+    }
+
+    function processOffset(cmd, point) {
+      if (toolOffset === 0 || state.dryRun) {
+        storePoint(cmd, point);
+        return;
+      }
+      state.vData.shift();
+      state.vData.push([cmd, point]);
+      if (state.vData[2][1] === "False") return;
+      let pointThree;
+      if (state.vData[1][1] === "False") {
+        storePoint(state.vData[2][0], state.vData[2][1]);
+        return;
+      }
+      if (state.vData[2][0] === "PD") {
+        pointThree = changeLength(state.vData[1][1], state.vData[2][1], toolOffset);
+        storePoint("PD", pointThree);
+      } else if (state.vData[0][1] !== "False") {
+        pointThree = changeLength(state.vData[0][1], state.vData[1][1], toolOffset);
+        pointThree = {
+          x: state.vData[2][1].x - (state.vData[1][1].x - pointThree.x),
+          y: state.vData[2][1].y - (state.vData[1][1].y - pointThree.y),
+        };
+        storePoint("PU", pointThree);
+      } else {
+        pointThree = state.vData[2][1];
+        storePoint("PU", pointThree);
+      }
+      if (state.vData[3][0] === "PD") {
+        const segLen = Math.hypot(state.vData[3][1].x - state.vData[2][1].x, state.vData[3][1].y - state.vData[2][1].y);
+        const pointFour = segLen >= toolOffset
+          ? changeLength(state.vData[3][1], state.vData[2][1], -toolOffset)
+          : changeLength(state.vData[2][1], state.vData[3][1], toolOffset - segLen);
+        const angleStart = Math.atan2(pointThree.y - state.vData[2][1].y, pointThree.x - state.vData[2][1].x);
+        let angleVector = Math.atan2(pointFour.y - state.vData[2][1].y, pointFour.x - state.vData[2][1].x) - angleStart;
+        if (angleVector > Math.PI) angleVector -= Math.PI * 2;
+        else if (angleVector < -Math.PI) angleVector += Math.PI * 2;
+        if (angleVector >= 0) {
+          for (let angle = angleStart + toolOffsetFlat; angle < angleStart + angleVector; angle += toolOffsetFlat) {
+            storePoint("PD", {
+              x: state.vData[2][1].x + toolOffset * Math.cos(angle),
+              y: state.vData[2][1].y + toolOffset * Math.sin(angle),
+            });
+          }
+        } else {
+          for (let angle = angleStart - toolOffsetFlat; angle > angleStart + angleVector; angle -= toolOffsetFlat) {
+            storePoint("PD", {
+              x: state.vData[2][1].x + toolOffset * Math.cos(angle),
+              y: state.vData[2][1].y + toolOffset * Math.sin(angle),
+            });
+          }
+        }
+        storePoint("PD", pointFour);
+      }
+    }
+
+    function mapPoint(point, live) {
+      const mapped = { x: mirrorX * scaleX * point.x, y: mirrorY * scaleY * point.y };
+      if (live) {
+        mapped.x += -Number(state.divergenceX) + state.offsetX;
+        mapped.y += -Number(state.divergenceY) + state.offsetY;
+      }
+      return mapped;
+    }
+
+    function processPaths(live) {
+      for (const path of paths) {
+        let oldX = 0;
+        let oldY = 0;
+        let nonEmpty = false;
+        const pts = path.map((point) => mapPoint(point, live));
+        pts.forEach((point, index) => {
+          if (Math.round(point.x) !== Math.round(oldX) || Math.round(point.y) !== Math.round(oldY)) {
+            nonEmpty = true;
+            processOffset(index ? "PD" : "PU", point);
+            oldX = point.x;
+            oldY = point.y;
+          }
+        });
+        if (overcut > 0 && live && nonEmpty && pts.length && Math.round(oldX) === Math.round(pts[0].x) && Math.round(oldY) === Math.round(pts[0].y)) {
+          let overcutLength = 0;
+          for (const point of pts) {
+            if (Math.round(point.x) !== Math.round(oldX) || Math.round(point.y) !== Math.round(oldY)) {
+              overcutLength += Math.hypot(point.x - oldX, point.y - oldY);
+              if (overcutLength >= overcut) {
+                const back = overcutLength - overcut;
+                const dx = point.x - oldX;
+                const dy = point.y - oldY;
+                const len = Math.hypot(dx, dy) || 1;
+                processOffset("PD", { x: point.x - dx / len * back, y: point.y - dy / len * back });
+                break;
+              }
+              processOffset("PD", point);
+              oldX = point.x;
+              oldY = point.y;
+            }
+          }
+        }
+      }
+    }
+
+    processPaths(false);
+    state.dryRun = false;
+    if (options.autoAlign !== false && options.center) {
+      state.offsetX -= (Number(state.sizeX) - Number(state.divergenceX)) / 2;
+      state.offsetY -= (Number(state.sizeY) - Number(state.divergenceY)) / 2;
+    } else if (options.autoAlign === false) {
+      state.divergenceX = 0;
+      state.divergenceY = 0;
+    }
+    if (!options.center && toolOffset > 0) {
+      state.offsetX += toolOffset;
+      state.offsetY += toolOffset;
+    }
+    state.vData = [["", "False"], ["", "False"], ["", "False"], ["", "False"]];
+    state.lastPoint = ["", 0, 0];
+    if (toolOffset > 0 && options.precut !== false) {
+      processOffset("PU", { x: 0, y: 0 });
+      processOffset("PD", { x: 0, y: toolOffset * 8 });
+    }
+    processPaths(true);
+    if (toolOffset > 0) processOffset("PU", { x: 0, y: 0 });
+    return utf8Encode("IN" + state.hpgl + ";SP0;PU0,0;IN; ");
   }
 
   function writePov(scene) {
